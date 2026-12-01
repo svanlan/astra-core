@@ -1,0 +1,6 @@
+{
+  "url": "https://dl.google.com/android/repository/android-ndk-r29-darwin.zip",
+  "entry": "android-ndk-r29/toolchains/llvm/prebuilt/darwin-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so",
+  "sha256": "0c52cfab2df0d957d8b346a2bdc5ae8d71feca2591924d77e1cd724d5bf74352",
+  "scope": "One shared C++ runtime for all Android native libraries; existing SDK unchanged"
+}

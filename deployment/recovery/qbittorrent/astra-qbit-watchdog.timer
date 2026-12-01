@@ -1,0 +1,8 @@
+[Unit]
+Description=Check qBittorrent startup health on FILES
+[Timer]
+OnBootSec=1min
+OnUnitInactiveSec=1min
+AccuracySec=5s
+[Install]
+WantedBy=timers.target

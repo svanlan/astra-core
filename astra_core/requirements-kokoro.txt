@@ -1,0 +1,6 @@
+-r requirements.txt
+# Published Kokoro/Misaki 0.9.4 require Python >=3.10,<3.13.
+# Keep this stack explicit; do not bypass Requires-Python on newer interpreters.
+kokoro==0.9.4
+misaki[en]==0.9.4
+espeakng-loader>=0.2,<1

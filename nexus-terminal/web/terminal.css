@@ -1,0 +1,24 @@
+:root{color-scheme:dark;--bg:#030708;--line:#354A52;--panel:#09141A;--surface:#132229;--text:#E7EEF1;--cyan:#57DDDA;--amber:#ffac45}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--text);font:16px system-ui,sans-serif;min-height:100dvh}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 18px;background:linear-gradient(#20313b,var(--panel));border-bottom:1px solid var(--line)}
+h1{font-size:19px;margin:0}h1 strong{color:var(--cyan)}h1 span{margin-left:12px;font-weight:500}
+h2{font-size:19px}main{padding:12px 18px}nav,form,#controls{display:flex;gap:7px;align-items:center;flex-wrap:wrap;margin:5px 0}
+button,input,select{font:inherit;color:inherit;background:var(--surface);border:1px solid #70869A;border-radius:5px;min-height:38px;padding:6px 10px}
+button:enabled{cursor:pointer}button[aria-current=true]{border-color:var(--amber);color:var(--amber)}:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+#auth{max-width:660px;border:1px solid var(--line);border-radius:9px;padding:14px;background:var(--panel)}
+#identity{font:13px ui-monospace,monospace;color:var(--cyan);margin-right:8px}
+.pane{height:max(240px,calc(100dvh - 230px));padding:10px;background:var(--panel);border:1px solid var(--line);border-radius:6px;overflow:hidden}
+#status{min-height:22px;color:#ACBEC7}.dim{color:#ACBEC7}
+@media(max-width:630px){header,main{padding:8px}.pane{height:55dvh}}
+@font-face{font-family:Rajdhani;src:url('/assets/Rajdhani.ttf') format('truetype');font-display:swap}
+body{font-family:Rajdhani,system-ui,sans-serif;display:flex;flex-direction:column;height:100dvh;overflow:hidden}
+header{padding:4px 10px;background:linear-gradient(115deg,#20313b,#081218 55%,#03080c)}
+h1{letter-spacing:.06em}h1 span{font-size:14px;color:#acbec7}
+main{padding:5px 8px;min-height:0;flex:1;display:flex;flex-direction:column;overflow:auto}
+#operator,#panes{display:flex;flex-direction:column;min-height:0;flex:1}
+button,input,select{min-height:30px;padding:3px 8px;border-radius:3px;background:var(--panel);border-color:var(--line)}
+button:hover:not(:disabled),button[aria-current=true]{background:#38200d;border-color:#c98543;color:var(--amber)}
+:focus-visible{outline-color:#89d6b4}
+.pane{height:auto;min-height:0;flex:1;padding:5px}
+#status{margin:4px 0;min-height:15px;font:11px ui-monospace,monospace}

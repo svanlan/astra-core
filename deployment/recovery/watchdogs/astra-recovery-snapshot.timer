@@ -1,0 +1,8 @@
+[Unit]
+Description=Refresh the ASTRA-2 recovery snapshot for NEXUS
+[Timer]
+OnBootSec=75s
+OnUnitInactiveSec=2min
+AccuracySec=15s
+[Install]
+WantedBy=timers.target

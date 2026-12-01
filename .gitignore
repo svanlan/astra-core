@@ -1,0 +1,13 @@
+/build/
+/.venv*/
+__pycache__/
+.pytest_cache/
+.env
+
+.env.*
+!.env.example
+*.sqlite3
+*.sqlite3-*
+*.apk
+.DS_Store
+.qtcreator/

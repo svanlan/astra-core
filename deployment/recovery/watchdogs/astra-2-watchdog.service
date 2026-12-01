@@ -1,0 +1,8 @@
+[Unit]
+Description=Independent ASTRA-2 health observation
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 %h/.local/share/astra-recovery/watchdogs/watchdog.py astra-2 --history %h/.local/state/astra-recovery/recovery-history.sqlite3 --config %h/.config/astra-watchdog/config.json
+TimeoutStartSec=35s
+UMask=0077
+NoNewPrivileges=yes

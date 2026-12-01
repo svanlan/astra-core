@@ -1,0 +1,4671 @@
+{
+  "baseline": {
+    "label": "baseline",
+    "hardware": "AMD Ryzen 7 6800H / Ubuntu / CPU",
+    "samples": 20,
+    "synthetic_only": true,
+    "capture": "Manual push-to-talk in baseline; no automatic endpoint",
+    "first_audible_seconds": null,
+    "first_audible_note": "Requires native tablet playback instrumentation; HTTP completion is not acoustic output.",
+    "pipeline_first_request_seconds": 10.931966829000885,
+    "pipeline_complete": {
+      "samples": 20,
+      "p50_seconds": 4.517464238499997,
+      "p95_seconds": 4.96841221700015,
+      "min_seconds": 4.379655681999793,
+      "max_seconds": 5.087643664999632
+    },
+    "reply_characters": [
+      254,
+      254,
+      254,
+      254,
+      254,
+      254,
+      254,
+      254,
+      254,
+      254,
+      254,
+      254,
+      254,
+      254,
+      254,
+      254,
+      254,
+      254,
+      254,
+      254
+    ],
+    "provider_calls": [
+      {
+        "path": "/api/tags",
+        "seconds": 0.007639262999873608
+      },
+      {
+        "path": "/api/chat",
+        "seconds": 10.91702311699919,
+        "load_duration": 2793085241,
+        "prompt_eval_duration": 4268238999,
+        "eval_duration": 3843727000,
+        "prompt_eval_count": 261,
+        "eval_count": 59,
+        "prompt_characters": 1308
+      },
+      {
+        "path": "/api/tags",
+        "seconds": 0.007024525000815629
+      },
+      {
+        "path": "/api/chat",
+        "seconds": 4.368483857999308,
+        "load_duration": 758878,
+        "prompt_eval_duration": 495247000,
+        "eval_duration": 3860665000,
+        "prompt_eval_count": 340,
+        "eval_count": 59,
+        "prompt_characters": 1610
+      },
+      {
+        "path": "/api/tags",
+        "seconds": 0.007979469000929384
+      },
+      {
+        "path": "/api/chat",
+        "seconds": 4.402879142999154,
+        "load_duration": 626591,
+        "prompt_eval_duration": 513395999,
+        "eval_duration": 3876732000,
+        "prompt_eval_count": 419,
+        "eval_count": 59,
+        "prompt_characters": 1912
+      },
+      {
+        "path": "/api/tags",
+        "seconds": 0.007004357001278549
+      },
+      {
+        "path": "/api/chat",
+        "seconds": 4.547993029998906,
+        "load_duration": 604038,
+        "prompt_eval_duration": 529293000,
+        "eval_duration": 4006793000,
+        "prompt_eval_count": 498,
+        "eval_count": 59,
+        "prompt_characters": 2214
+      },
+      {
+        "path": "/api/tags",
+        "seconds": 0.007068787999742199
+      },
+      {
+        "path": "/api/chat",
+        "seconds": 4.638378850000663,
+        "load_duration": 529158,
+        "prompt_eval_duration": 547858000,
+        "eval_duration": 4078606000,
+        "prompt_eval_count": 577,
+        "eval_count": 59,
+        "prompt_characters": 2516
+      },
+      {
+        "path": "/api/tags",
+        "seconds": 0.00652283800081932
+      },
+      {
+        "path": "/api/chat",
+        "seconds": 4.652418792999015,
+        "load_duration": 707703,
+        "prompt_eval_duration": 566250000,
+        "eval_duration": 4073518000,
+        "prompt_eval_count": 656,
+        "eval_count": 59,
+        "prompt_characters": 2818
+      },
+      {
+        "path": "/api/tags",
+        "seconds": 0.0074867179991997546
+      },
+      {
+        "path": "/api/chat",
+        "seconds": 4.774714494998989,
+        "load_duration": 644043,
+        "prompt_eval_duration": 583703000,
+        "eval_duration": 4178008000,
+        "prompt_eval_count": 735,
+        "eval_count": 59,
+        "prompt_characters": 3120
+      },
+      {
+        "path": "/api/tags",
+        "seconds": 0.00713887900019472
+      },
+      {
+        "path": "/api/chat",
+        "seconds": 4.8237175949998345,
+        "load_duration": 735474,
+        "prompt_eval_duration": 601470000,
+        "eval_duration": 4208671000,
+        "prompt_eval_count": 814,
+        "eval_count": 59,
+        "prompt_characters": 3422
+      },
+      {
+        "path": "/api/tags",
+        "seconds": 0.014399916000911617
+      },
+      {
+        "path": "/api/chat",
+        "seconds": 4.869747168000686,
+        "load_duration": 888971,
+        "prompt_eval_duration": 619757000,
+        "eval_duration": 4235687000,
+        "prompt_eval_count": 893,
+        "eval_count": 59,
+        "prompt_characters": 3724
+      },
+      {
+        "path": "/api/tags",
+        "seconds": 0.007358539000051678
+      },
+      {
+        "path": "/api/chat",
+        "seconds": 4.956397338999523,
+        "load_duration": 803401,
+        "prompt_eval_duration": 635778000,
+        "eval_duration": 4306571000,
+        "prompt_eval_count": 972,
+        "eval_count": 59,
+        "prompt_characters": 4026
+      },
+      {
+        "path": "/api/tags",
+        "seconds": 0.006950646999030141
+      },
+      {
+        "path": "/api/chat",
+        "seconds": 5.076351796000381,
+        "load_duration": 660544,
+        "prompt_eval_duration": 653699000,
+        "eval_duration": 4406955000,
+        "prompt_eval_count": 1051,
+        "eval_count": 59,
+        "prompt_characters": 4328
+      },
+      {
+        "path": "/api/tags",
+        "seconds": 0.0073882339984265855
+      },
+      {
+        "path": "/api/chat",
+        "seconds": 4.503369112000655,
+        "load_duration": 622363,
+        "prompt_eval_duration": 79072000,
+        "eval_duration": 4409408000,
+        "prompt_eval_count": 1051,
+        "eval_count": 59,
+        "prompt_characters": 4328
+      },
+      {
+        "path": "/api/tags",
+        "seconds": 0.007438528000420774
+      },
+      {
+        "path": "/api/chat",
+        "seconds": 4.505378126999858,
+        "load_duration": 1199281,
+        "prompt_eval_duration": 79335000,
+        "eval_duration": 4411642000,
+        "prompt_eval_count": 1051,
+        "eval_count": 59,
+        "prompt_characters": 4328
+      },
+      {
+        "path": "/api/tags",
+        "seconds": 0.007884963000833523
+      },
+      {
+        "path": "/api/chat",
+        "seconds": 4.456726874999731,
+        "load_duration": 723813,
+        "prompt_eval_duration": 78019000,
+        "eval_duration": 4363792000,
+        "prompt_eval_count": 1051,
+        "eval_count": 59,
+        "prompt_characters": 4328
+      },
+      {
+        "path": "/api/tags",
+        "seconds": 0.006585625000298023
+      },
+      {
+        "path": "/api/chat",
+        "seconds": 4.460269894001613,
+        "load_duration": 684939,
+        "prompt_eval_duration": 78073000,
+        "eval_duration": 4369157000,
+        "prompt_eval_count": 1051,
+        "eval_count": 59,
+        "prompt_characters": 4328
+      },
+      {
+        "path": "/api/tags",
+        "seconds": 0.007328914000026998
+      },
+      {
+        "path": "/api/chat",
+        "seconds": 4.458903370999906,
+        "load_duration": 700749,
+        "prompt_eval_duration": 78004000,
+        "eval_duration": 4367034000,
+        "prompt_eval_count": 1051,
+        "eval_count": 59,
+        "prompt_characters": 4328
+      },
+      {
+        "path": "/api/tags",
+        "seconds": 0.0071095340008469066
+      },
+      {
+        "path": "/api/chat",
+        "seconds": 4.466820073001145,
+        "load_duration": 660073,
+        "prompt_eval_duration": 78979000,
+        "eval_duration": 4372592000,
+        "prompt_eval_count": 1051,
+        "eval_count": 59,
+        "prompt_characters": 4328
+      },
+      {
+        "path": "/api/tags",
+        "seconds": 0.007505624000259559
+      },
+      {
+        "path": "/api/chat",
+        "seconds": 4.460259514999052,
+        "load_duration": 626601,
+        "prompt_eval_duration": 78248000,
+        "eval_duration": 4367576000,
+        "prompt_eval_count": 1051,
+        "eval_count": 59,
+        "prompt_characters": 4328
+      },
+      {
+        "path": "/api/tags",
+        "seconds": 0.0073070329999609385
+      },
+      {
+        "path": "/api/chat",
+        "seconds": 4.50690930699966,
+        "load_duration": 569554,
+        "prompt_eval_duration": 79019000,
+        "eval_duration": 4413106000,
+        "prompt_eval_count": 1051,
+        "eval_count": 59,
+        "prompt_characters": 4328
+      },
+      {
+        "path": "/api/tags",
+        "seconds": 0.00721127399992838
+      },
+      {
+        "path": "/api/chat",
+        "seconds": 4.50838587600083,
+        "load_duration": 767614,
+        "prompt_eval_duration": 78388000,
+        "eval_duration": 4415271000,
+        "prompt_eval_count": 1051,
+        "eval_count": 59,
+        "prompt_characters": 4328
+      },
+      {
+        "path": "/api/tags",
+        "seconds": 0.007472601999324979
+      },
+      {
+        "path": "/api/chat",
+        "seconds": 4.470472857999994,
+        "load_duration": 682977,
+        "prompt_eval_duration": 79442000,
+        "eval_duration": 4376792000,
+        "prompt_eval_count": 1051,
+        "eval_count": 59,
+        "prompt_characters": 4328
+      }
+    ],
+    "model_loading_seconds": [
+      2.793085241,
+      0.000758878,
+      0.000626591,
+      0.000604038,
+      0.000529158,
+      0.000707703,
+      0.000644043,
+      0.000735474,
+      0.000888971,
+      0.000803401,
+      0.000660544,
+      0.000622363,
+      0.001199281,
+      0.000723813,
+      0.000684939,
+      0.000700749,
+      0.000660073,
+      0.000626601,
+      0.000569554,
+      0.000767614,
+      0.000682977
+    ],
+    "generation_tokens_per_second": [
+      15.349685344458647,
+      15.282341254680217,
+      15.219004047739178,
+      14.724993280161964,
+      14.465726770372035,
+      14.483795088176853,
+      14.121562237315008,
+      14.018677154854823,
+      13.929263422911086,
+      13.699994728985079,
+      13.387928853369276,
+      13.38048100788133,
+      13.373705300656763,
+      13.520351107477167,
+      13.503749121398016,
+      13.510313865200041,
+      13.493140910471409,
+      13.508637285304252,
+      13.369268719128886,
+      13.362713183403692,
+      13.48019279874392
+    ],
+    "upstream_stream_samples": [
+      {
+        "first_token_seconds": 0.5759866959997453,
+        "total_seconds": 3.8533977099996264,
+        "tokens": 51,
+        "load_seconds": 0.000520903
+      },
+      {
+        "first_token_seconds": 0.07095042699984333,
+        "total_seconds": 4.092184258999623,
+        "tokens": 62,
+        "load_seconds": 0.000498822
+      },
+      {
+        "first_token_seconds": 0.0700790880000568,
+        "total_seconds": 3.437244061999081,
+        "tokens": 52,
+        "load_seconds": 0.000530942
+      },
+      {
+        "first_token_seconds": 0.0689756669999042,
+        "total_seconds": 4.109406036999644,
+        "tokens": 62,
+        "load_seconds": 0.00054056
+      },
+      {
+        "first_token_seconds": 0.06931057200017676,
+        "total_seconds": 4.1703205710000475,
+        "tokens": 63,
+        "load_seconds": 0.000554206
+      },
+      {
+        "first_token_seconds": 0.07019355299962626,
+        "total_seconds": 4.17203831200095,
+        "tokens": 63,
+        "load_seconds": 0.000913858
+      },
+      {
+        "first_token_seconds": 0.06991217699942354,
+        "total_seconds": 4.099798215000192,
+        "tokens": 62,
+        "load_seconds": 0.000511465
+      },
+      {
+        "first_token_seconds": 0.07055104999926698,
+        "total_seconds": 3.964897600999393,
+        "tokens": 61,
+        "load_seconds": 0.000600712
+      },
+      {
+        "first_token_seconds": 0.06902856599845109,
+        "total_seconds": 3.25560902899997,
+        "tokens": 50,
+        "load_seconds": 0.000679961
+      },
+      {
+        "first_token_seconds": 0.06911035800112586,
+        "total_seconds": 3.9192848570000933,
+        "tokens": 60,
+        "load_seconds": 0.000693045
+      },
+      {
+        "first_token_seconds": 0.07059347900030843,
+        "total_seconds": 4.1043228290000116,
+        "tokens": 62,
+        "load_seconds": 0.000569354
+      },
+      {
+        "first_token_seconds": 0.07052799700068135,
+        "total_seconds": 4.2367308950015286,
+        "tokens": 64,
+        "load_seconds": 0.000515924
+      },
+      {
+        "first_token_seconds": 0.06992909800101188,
+        "total_seconds": 3.5022143559999677,
+        "tokens": 53,
+        "load_seconds": 0.00072236
+      },
+      {
+        "first_token_seconds": 0.07036671599962574,
+        "total_seconds": 4.105917758999567,
+        "tokens": 62,
+        "load_seconds": 0.000565417
+      },
+      {
+        "first_token_seconds": 0.07066043499980879,
+        "total_seconds": 3.305203142999744,
+        "tokens": 50,
+        "load_seconds": 0.000746144
+      },
+      {
+        "first_token_seconds": 0.0701188529983483,
+        "total_seconds": 3.975587805000032,
+        "tokens": 60,
+        "load_seconds": 0.000557802
+      },
+      {
+        "first_token_seconds": 0.07044722600039677,
+        "total_seconds": 3.1065539179999178,
+        "tokens": 47,
+        "load_seconds": 0.000580956
+      },
+      {
+        "first_token_seconds": 0.07042894199912553,
+        "total_seconds": 3.2393865279991587,
+        "tokens": 49,
+        "load_seconds": 0.000500315
+      },
+      {
+        "first_token_seconds": 0.06952077599999029,
+        "total_seconds": 4.038870586000485,
+        "tokens": 61,
+        "load_seconds": 0.000484926
+      },
+      {
+        "first_token_seconds": 0.07004075700024259,
+        "total_seconds": 3.172334105000118,
+        "tokens": 48,
+        "load_seconds": 0.000514572
+      }
+    ],
+    "upstream_first_token": {
+      "samples": 20,
+      "p50_seconds": 0.07015620299898728,
+      "p95_seconds": 0.07095042699984333,
+      "min_seconds": 0.0689756669999042,
+      "max_seconds": 0.5759866959997453
+    },
+    "deterministic_classification": {
+      "ASTRA, turn off the garage lights.": {
+        "matched": "lighting",
+        "samples": 1000,
+        "p50_seconds": 1.647099998081103e-05,
+        "p95_seconds": 3.0416998924920335e-05,
+        "min_seconds": 1.5458999769180082e-05,
+        "max_seconds": 0.00015352699847426265
+      },
+      "Pause the music": {
+        "matched": "media",
+        "samples": 1000,
+        "p50_seconds": 6.080999810365029e-06,
+        "p95_seconds": 6.281999958446249e-06,
+        "min_seconds": 5.721001798519865e-06,
+        "max_seconds": 1.6080000932561234e-05
+      },
+      "Set a 10-minute oven timer": {
+        "matched": null,
+        "samples": 1000,
+        "p50_seconds": 8.515999070368707e-06,
+        "p95_seconds": 8.6860000010347e-06,
+        "min_seconds": 8.345999958692119e-06,
+        "max_seconds": 1.8333999832975678e-05
+      },
+      "What's the time?": {
+        "matched": null,
+        "samples": 1000,
+        "p50_seconds": 7.603999620187096e-06,
+        "p95_seconds": 7.733999154879712e-06,
+        "min_seconds": 7.434000508510508e-06,
+        "max_seconds": 2.6370000341557898e-05
+      },
+      "Show me Earth": {
+        "matched": "observatory",
+        "samples": 1000,
+        "p50_seconds": 6.001999281579629e-06,
+        "p95_seconds": 6.172000212245621e-06,
+        "min_seconds": 5.819998477818444e-06,
+        "max_seconds": 1.4627001291955821e-05
+      }
+    },
+    "existing_worker_first_request_seconds": 0.7815910559984331,
+    "stt_fresh_instance_seconds": 2.013059830000202,
+    "stt_warm": {
+      "samples": 20,
+      "p50_seconds": 0.8008359190007468,
+      "p95_seconds": 0.8158916339998541,
+      "min_seconds": 0.7828970259997732,
+      "max_seconds": 0.8229386210005032
+    },
+    "tts_warm": {
+      "samples": 20,
+      "p50_seconds": 0.5500253894997513,
+      "p95_seconds": 0.5575156940012675,
+      "min_seconds": 0.5335265419998905,
+      "max_seconds": 0.5636070750006184
+    },
+    "synthetic_transcript": "ASTRA, what is a neutron star?",
+    "limitations": [
+      "No microphone initialization or silence endpoint measurement in this server-only run",
+      "No tablet rendering or acoustic output measurement",
+      "Cloud disabled; no paid provider calls",
+      "Synthetic command classification measures parsing, not external device execution"
+    ]
+  },
+  "http_before": {
+    "source": "/home/dadmin/astra-m85/before",
+    "streamed": false,
+    "scope": "Actual loopback HTTP on the Ryzen, identical prompts and unchanged model settings, isolated synthetic database",
+    "first_text": {
+      "samples": 20,
+      "p50_seconds": 10.195907244499722,
+      "p95_seconds": 16.60693917699973,
+      "min_seconds": 3.6899602379999124,
+      "max_seconds": 16.836027469000328
+    },
+    "complete": {
+      "samples": 20,
+      "p50_seconds": 10.195920238998951,
+      "p95_seconds": 16.606952342001023,
+      "min_seconds": 3.6899734920007177,
+      "max_seconds": 16.836047495999082
+    },
+    "samples": [
+      {
+        "first_text_seconds": 3.9399253989995486,
+        "complete_seconds": 3.9399444949995086,
+        "reply_characters": 234
+      },
+      {
+        "first_text_seconds": 4.527933530000155,
+        "complete_seconds": 4.527953057000559,
+        "reply_characters": 264
+      },
+      {
+        "first_text_seconds": 3.9059024920006777,
+        "complete_seconds": 3.905915035000362,
+        "reply_characters": 217
+      },
+      {
+        "first_text_seconds": 3.6899602379999124,
+        "complete_seconds": 3.6899734920007177,
+        "reply_characters": 206
+      },
+      {
+        "first_text_seconds": 3.8939353870009654,
+        "complete_seconds": 3.893948361001094,
+        "reply_characters": 212
+      },
+      {
+        "first_text_seconds": 4.145938523999575,
+        "complete_seconds": 4.145951597998646,
+        "reply_characters": 238
+      },
+      {
+        "first_text_seconds": 4.151963854999849,
+        "complete_seconds": 4.151974684999004,
+        "reply_characters": 215
+      },
+      {
+        "first_text_seconds": 3.949941199998648,
+        "complete_seconds": 3.9499538839991146,
+        "reply_characters": 223
+      },
+      {
+        "first_text_seconds": 4.382971328999702,
+        "complete_seconds": 4.382984915000634,
+        "reply_characters": 226
+      },
+      {
+        "first_text_seconds": 4.529896625999754,
+        "complete_seconds": 4.529909499999121,
+        "reply_characters": 247
+      },
+      {
+        "first_text_seconds": 16.60693917699973,
+        "complete_seconds": 16.606952342001023,
+        "reply_characters": 214
+      },
+      {
+        "first_text_seconds": 16.520960780000678,
+        "complete_seconds": 16.52097483599937,
+        "reply_characters": 234
+      },
+      {
+        "first_text_seconds": 16.535917225999583,
+        "complete_seconds": 16.53593463800098,
+        "reply_characters": 258
+      },
+      {
+        "first_text_seconds": 16.416905538999345,
+        "complete_seconds": 16.416918623999663,
+        "reply_characters": 214
+      },
+      {
+        "first_text_seconds": 16.559975157000736,
+        "complete_seconds": 16.55998915300006,
+        "reply_characters": 236
+      },
+      {
+        "first_text_seconds": 15.86191786299969,
+        "complete_seconds": 15.861930977998782,
+        "reply_characters": 212
+      },
+      {
+        "first_text_seconds": 16.519920246000765,
+        "complete_seconds": 16.519933060000767,
+        "reply_characters": 220
+      },
+      {
+        "first_text_seconds": 16.234941157999856,
+        "complete_seconds": 16.234954944000492,
+        "reply_characters": 230
+      },
+      {
+        "first_text_seconds": 16.836027469000328,
+        "complete_seconds": 16.836047495999082,
+        "reply_characters": 234
+      },
+      {
+        "first_text_seconds": 16.384907743999065,
+        "complete_seconds": 16.384927740999046,
+        "reply_characters": 241
+      }
+    ]
+  },
+  "http_streaming_only": {
+    "source": "/home/dadmin/astra-m85/after",
+    "streamed": true,
+    "scope": "Actual loopback HTTP on the Ryzen, identical prompts and unchanged model settings, isolated synthetic database",
+    "first_text": {
+      "samples": 20,
+      "p50_seconds": 0.5509476070001256,
+      "p95_seconds": 11.666054961000555,
+      "min_seconds": 0.10016352500133507,
+      "max_seconds": 12.939674477000153
+    },
+    "complete": {
+      "samples": 20,
+      "p50_seconds": 3.872210652999456,
+      "p95_seconds": 15.282336787000531,
+      "min_seconds": 3.6852221110002574,
+      "max_seconds": 16.6193584069988
+    },
+    "samples": [
+      {
+        "first_text_seconds": 0.5265017679994344,
+        "complete_seconds": 3.8990749739987223,
+        "reply_characters": 212
+      },
+      {
+        "first_text_seconds": 0.5440032759997848,
+        "complete_seconds": 3.792561864000163,
+        "reply_characters": 210
+      },
+      {
+        "first_text_seconds": 0.5578919380004663,
+        "complete_seconds": 3.84534633200019,
+        "reply_characters": 210
+      },
+      {
+        "first_text_seconds": 0.573567739000282,
+        "complete_seconds": 4.01608282000052,
+        "reply_characters": 210
+      },
+      {
+        "first_text_seconds": 0.5902317729996867,
+        "complete_seconds": 4.050419060999047,
+        "reply_characters": 210
+      },
+      {
+        "first_text_seconds": 0.6117202260011254,
+        "complete_seconds": 4.099760040000547,
+        "reply_characters": 210
+      },
+      {
+        "first_text_seconds": 0.6185258630011958,
+        "complete_seconds": 4.200715172000855,
+        "reply_characters": 210
+      },
+      {
+        "first_text_seconds": 0.6365280070003791,
+        "complete_seconds": 4.229198835999341,
+        "reply_characters": 210
+      },
+      {
+        "first_text_seconds": 0.6527139089994307,
+        "complete_seconds": 4.269595113999458,
+        "reply_characters": 210
+      },
+      {
+        "first_text_seconds": 0.6681768809994537,
+        "complete_seconds": 4.347101802999532,
+        "reply_characters": 210
+      },
+      {
+        "first_text_seconds": 12.939674477000153,
+        "complete_seconds": 16.6193584069988,
+        "reply_characters": 210
+      },
+      {
+        "first_text_seconds": 11.666054961000555,
+        "complete_seconds": 15.282336787000531,
+        "reply_characters": 210
+      },
+      {
+        "first_text_seconds": 0.1001908860016556,
+        "complete_seconds": 3.6852221110002574,
+        "reply_characters": 210
+      },
+      {
+        "first_text_seconds": 0.10016352500133507,
+        "complete_seconds": 3.727011790000688,
+        "reply_characters": 210
+      },
+      {
+        "first_text_seconds": 0.10200876899943978,
+        "complete_seconds": 3.7803178020003543,
+        "reply_characters": 210
+      },
+      {
+        "first_text_seconds": 0.10027810799874715,
+        "complete_seconds": 3.794105225999374,
+        "reply_characters": 210
+      },
+      {
+        "first_text_seconds": 0.10182127000007313,
+        "complete_seconds": 3.8028282830000535,
+        "reply_characters": 210
+      },
+      {
+        "first_text_seconds": 0.10183053699984157,
+        "complete_seconds": 3.7965057180008444,
+        "reply_characters": 210
+      },
+      {
+        "first_text_seconds": 0.10066929899949173,
+        "complete_seconds": 3.792497774000367,
+        "reply_characters": 210
+      },
+      {
+        "first_text_seconds": 0.10187038100048085,
+        "complete_seconds": 3.7850828689988703,
+        "reply_characters": 210
+      }
+    ],
+    "deterministic_clock_full_http": {
+      "samples": 20,
+      "p50_seconds": 0.04506942849911866,
+      "p95_seconds": 0.046015129000807065,
+      "min_seconds": 0.043927490998612484,
+      "max_seconds": 0.04612152700065053
+    }
+  },
+  "http_optimized": {
+    "source": "/home/dadmin/astra-m85/optimized",
+    "streamed": true,
+    "scope": "Actual loopback HTTP on the Ryzen, identical prompts and unchanged model settings, isolated synthetic database",
+    "first_text": {
+      "samples": 20,
+      "p50_seconds": 0.7117318625005282,
+      "p95_seconds": 1.3182610710009612,
+      "min_seconds": 0.5204433799990511,
+      "max_seconds": 1.4065173670005606
+    },
+    "complete": {
+      "samples": 20,
+      "p50_seconds": 5.3843847614998595,
+      "p95_seconds": 5.8066882679995615,
+      "min_seconds": 4.475690669998585,
+      "max_seconds": 5.993649984999138
+    },
+    "samples": [
+      {
+        "first_text_seconds": 0.5204433799990511,
+        "complete_seconds": 4.475690669998585,
+        "reply_characters": 261
+      },
+      {
+        "first_text_seconds": 0.5370847400008643,
+        "complete_seconds": 4.670218438001029,
+        "reply_characters": 263
+      },
+      {
+        "first_text_seconds": 1.3182610710009612,
+        "complete_seconds": 5.49217853600021,
+        "reply_characters": 261
+      },
+      {
+        "first_text_seconds": 0.5772589190000872,
+        "complete_seconds": 4.817753971999991,
+        "reply_characters": 261
+      },
+      {
+        "first_text_seconds": 0.5944939569999406,
+        "complete_seconds": 4.8340384350012755,
+        "reply_characters": 261
+      },
+      {
+        "first_text_seconds": 0.6169374010005413,
+        "complete_seconds": 4.9818095690006885,
+        "reply_characters": 261
+      },
+      {
+        "first_text_seconds": 0.631938235999769,
+        "complete_seconds": 5.034786236999935,
+        "reply_characters": 261
+      },
+      {
+        "first_text_seconds": 0.6488942929991026,
+        "complete_seconds": 5.117845156999465,
+        "reply_characters": 261
+      },
+      {
+        "first_text_seconds": 0.6664511229992058,
+        "complete_seconds": 5.198944828000094,
+        "reply_characters": 261
+      },
+      {
+        "first_text_seconds": 0.6849949440002092,
+        "complete_seconds": 5.285131839000314,
+        "reply_characters": 261
+      },
+      {
+        "first_text_seconds": 0.7022069089998695,
+        "complete_seconds": 5.361396288999458,
+        "reply_characters": 261
+      },
+      {
+        "first_text_seconds": 0.721256816001187,
+        "complete_seconds": 5.407373234000261,
+        "reply_characters": 261
+      },
+      {
+        "first_text_seconds": 0.73903322499973,
+        "complete_seconds": 5.531561596000756,
+        "reply_characters": 261
+      },
+      {
+        "first_text_seconds": 0.7571352919985657,
+        "complete_seconds": 5.589103059999616,
+        "reply_characters": 261
+      },
+      {
+        "first_text_seconds": 0.7712767529992561,
+        "complete_seconds": 5.614226349998717,
+        "reply_characters": 261
+      },
+      {
+        "first_text_seconds": 0.7930291470001976,
+        "complete_seconds": 5.759627539000576,
+        "reply_characters": 261
+      },
+      {
+        "first_text_seconds": 0.8116055999998935,
+        "complete_seconds": 5.8066882679995615,
+        "reply_characters": 261
+      },
+      {
+        "first_text_seconds": 0.8303392059988255,
+        "complete_seconds": 5.7836237129995425,
+        "reply_characters": 261
+      },
+      {
+        "first_text_seconds": 0.8495127549995232,
+        "complete_seconds": 5.993649984999138,
+        "reply_characters": 261
+      },
+      {
+        "first_text_seconds": 1.4065173670005606,
+        "complete_seconds": 5.593574660999366,
+        "reply_characters": 261
+      }
+    ],
+    "deterministic_clock_full_http": {
+      "samples": 20,
+      "p50_seconds": 0.04503387499880773,
+      "p95_seconds": 0.04599185300139652,
+      "min_seconds": 0.044424077999792644,
+      "max_seconds": 0.04607422799927008
+    }
+  },
+  "whisper_beam_comparison": {
+    "scope": "Same synthetic waveforms, same base CPU int8 model, 4 CPU threads; no production model restart",
+    "results": [
+      {
+        "beam": 5,
+        "samples": 19,
+        "p50_seconds": 0.768934066998554,
+        "p95_seconds": null,
+        "word_errors": 0,
+        "reference_words": 82,
+        "rows": [
+          {
+            "file": "am_michael-continuous-splice.wav",
+            "seconds": 0.8306351399987761,
+            "text": "Astro. What is a neutron star?",
+            "word_errors": 0,
+            "reference_words": 5
+          },
+          {
+            "file": "am_michael-paused.wav",
+            "seconds": 0.7716797060002136,
+            "text": "Astro What is a neutron star?",
+            "word_errors": 0,
+            "reference_words": 5
+          },
+          {
+            "file": "am_michael-natural.wav",
+            "seconds": 0.7554548740008613,
+            "text": "Astra, what is a neutron star?",
+            "word_errors": 0,
+            "reference_words": 5
+          },
+          {
+            "file": "bm_george-continuous-splice.wav",
+            "seconds": 0.7935389899994334,
+            "text": "Astro, what is a neutron star?",
+            "word_errors": 0,
+            "reference_words": 5
+          },
+          {
+            "file": "bm_george-paused.wav",
+            "seconds": 0.7865603459995327,
+            "text": "Astro. What is a neutron star?",
+            "word_errors": 0,
+            "reference_words": 5
+          },
+          {
+            "file": "bm_george-natural.wav",
+            "seconds": 0.7870466240001406,
+            "text": "Astra, what is a neutron star?",
+            "word_errors": 0,
+            "reference_words": 5
+          },
+          {
+            "file": "af_heart-continuous-splice.wav",
+            "seconds": 0.773817819001124,
+            "text": "Astro, what is a neutron star?",
+            "word_errors": 0,
+            "reference_words": 5
+          },
+          {
+            "file": "af_heart-paused.wav",
+            "seconds": 0.789124676000938,
+            "text": "Astro. What is a neutron star?",
+            "word_errors": 0,
+            "reference_words": 5
+          },
+          {
+            "file": "af_heart-natural.wav",
+            "seconds": 0.7749846079987037,
+            "text": "Astra, what is a neutron star?",
+            "word_errors": 0,
+            "reference_words": 5
+          },
+          {
+            "file": "negative-0.wav",
+            "seconds": 0.7539883450008347,
+            "text": "A star is bright.",
+            "word_errors": 0,
+            "reference_words": 4
+          },
+          {
+            "file": "negative-1.wav",
+            "seconds": 0.7523401470007229,
+            "text": "Astronomy is interesting.",
+            "word_errors": 0,
+            "reference_words": 3
+          },
+          {
+            "file": "negative-2.wav",
+            "seconds": 0.7508267409994005,
+            "text": "Extra Salt, please.",
+            "word_errors": 0,
+            "reference_words": 3
+          },
+          {
+            "file": "negative-3.wav",
+            "seconds": 0.7595555719999538,
+            "text": "Turn off the garage lights.",
+            "word_errors": 0,
+            "reference_words": 5
+          },
+          {
+            "file": "negative-4.wav",
+            "seconds": 0.7512508719992184,
+            "text": "Pause the radio.",
+            "word_errors": 0,
+            "reference_words": 3
+          },
+          {
+            "file": "negative-5.wav",
+            "seconds": 0.768934066998554,
+            "text": "An asteroid is approaching.",
+            "word_errors": 0,
+            "reference_words": 4
+          },
+          {
+            "file": "negative-6.wav",
+            "seconds": 0.7678672350011766,
+            "text": "Ask her about the weather.",
+            "word_errors": 0,
+            "reference_words": 5
+          },
+          {
+            "file": "negative-7.wav",
+            "seconds": 0.759046772000147,
+            "text": "Yesterday was Tuesday.",
+            "word_errors": 0,
+            "reference_words": 3
+          },
+          {
+            "file": "negative-8.wav",
+            "seconds": 0.7556624419994478,
+            "text": "Stop talking",
+            "word_errors": 0,
+            "reference_words": 2
+          },
+          {
+            "file": "negative-9.wav",
+            "seconds": 0.7732987689996662,
+            "text": "The master volume is low.",
+            "word_errors": 0,
+            "reference_words": 5
+          }
+        ]
+      },
+      {
+        "beam": 1,
+        "samples": 19,
+        "p50_seconds": 0.7703275699986989,
+        "p95_seconds": null,
+        "word_errors": 2,
+        "reference_words": 82,
+        "rows": [
+          {
+            "file": "am_michael-continuous-splice.wav",
+            "seconds": 0.772328696999466,
+            "text": "Astro. What is a neutron star?",
+            "word_errors": 0,
+            "reference_words": 5
+          },
+          {
+            "file": "am_michael-paused.wav",
+            "seconds": 0.7744208739986789,
+            "text": "Astro What is a neutron star?",
+            "word_errors": 0,
+            "reference_words": 5
+          },
+          {
+            "file": "am_michael-natural.wav",
+            "seconds": 0.7661151830016024,
+            "text": "Astra, what is a neutron star?",
+            "word_errors": 0,
+            "reference_words": 5
+          },
+          {
+            "file": "bm_george-continuous-splice.wav",
+            "seconds": 0.7685452009991423,
+            "text": "Astro, what is a neutron star?",
+            "word_errors": 0,
+            "reference_words": 5
+          },
+          {
+            "file": "bm_george-paused.wav",
+            "seconds": 0.7863827649998711,
+            "text": "Astro. What is a new Tron star?",
+            "word_errors": 2,
+            "reference_words": 5
+          },
+          {
+            "file": "bm_george-natural.wav",
+            "seconds": 0.7694964889997209,
+            "text": "Astra, what is a neutron star?",
+            "word_errors": 0,
+            "reference_words": 5
+          },
+          {
+            "file": "af_heart-continuous-splice.wav",
+            "seconds": 0.7702269820001675,
+            "text": "Astro, what is a neutron star?",
+            "word_errors": 0,
+            "reference_words": 5
+          },
+          {
+            "file": "af_heart-paused.wav",
+            "seconds": 0.7697362849994533,
+            "text": "Astro. What is a neutron star?",
+            "word_errors": 0,
+            "reference_words": 5
+          },
+          {
+            "file": "af_heart-natural.wav",
+            "seconds": 0.7842337820002285,
+            "text": "Astra, what is a neutron star?",
+            "word_errors": 0,
+            "reference_words": 5
+          },
+          {
+            "file": "negative-0.wav",
+            "seconds": 0.7666836450007395,
+            "text": "A star is bright.",
+            "word_errors": 0,
+            "reference_words": 4
+          },
+          {
+            "file": "negative-1.wav",
+            "seconds": 0.7809021290013334,
+            "text": "Astronomy is interesting.",
+            "word_errors": 0,
+            "reference_words": 3
+          },
+          {
+            "file": "negative-2.wav",
+            "seconds": 0.7774603010002465,
+            "text": "Extra Salt, please.",
+            "word_errors": 0,
+            "reference_words": 3
+          },
+          {
+            "file": "negative-3.wav",
+            "seconds": 0.7724453449991415,
+            "text": "Turn off the garage lights.",
+            "word_errors": 0,
+            "reference_words": 5
+          },
+          {
+            "file": "negative-4.wav",
+            "seconds": 0.7516662180005369,
+            "text": "Pause the radio.",
+            "word_errors": 0,
+            "reference_words": 3
+          },
+          {
+            "file": "negative-5.wav",
+            "seconds": 0.7792446839994227,
+            "text": "An asteroid is approaching.",
+            "word_errors": 0,
+            "reference_words": 4
+          },
+          {
+            "file": "negative-6.wav",
+            "seconds": 0.7664993710004637,
+            "text": "Ask her about the weather.",
+            "word_errors": 0,
+            "reference_words": 5
+          },
+          {
+            "file": "negative-7.wav",
+            "seconds": 0.7602731330007373,
+            "text": "Yesterday was Tuesday.",
+            "word_errors": 0,
+            "reference_words": 3
+          },
+          {
+            "file": "negative-8.wav",
+            "seconds": 0.7805685759994958,
+            "text": "Stop talking.",
+            "word_errors": 0,
+            "reference_words": 2
+          },
+          {
+            "file": "negative-9.wav",
+            "seconds": 0.7703275699986989,
+            "text": "The master volume is low.",
+            "word_errors": 0,
+            "reference_words": 5
+          }
+        ]
+      },
+      {
+        "beam": 2,
+        "samples": 19,
+        "p50_seconds": 0.7742629599997599,
+        "p95_seconds": null,
+        "word_errors": 2,
+        "reference_words": 82,
+        "rows": [
+          {
+            "file": "am_michael-continuous-splice.wav",
+            "seconds": 0.7816774570001144,
+            "text": "Astro. What is a neutron star?",
+            "word_errors": 0,
+            "reference_words": 5
+          },
+          {
+            "file": "am_michael-paused.wav",
+            "seconds": 0.788282662999336,
+            "text": "Astro What is a neutron star?",
+            "word_errors": 0,
+            "reference_words": 5
+          },
+          {
+            "file": "am_michael-natural.wav",
+            "seconds": 0.7735253420014487,
+            "text": "Astra, what is a neutron star?",
+            "word_errors": 0,
+            "reference_words": 5
+          },
+          {
+            "file": "bm_george-continuous-splice.wav",
+            "seconds": 0.7846877690008114,
+            "text": "Astro, what is a new Tron star?",
+            "word_errors": 2,
+            "reference_words": 5
+          },
+          {
+            "file": "bm_george-paused.wav",
+            "seconds": 0.8103347169999324,
+            "text": "Astro. What is a neutron star?",
+            "word_errors": 0,
+            "reference_words": 5
+          },
+          {
+            "file": "bm_george-natural.wav",
+            "seconds": 0.7854685980000795,
+            "text": "Astra, what is a neutron star?",
+            "word_errors": 0,
+            "reference_words": 5
+          },
+          {
+            "file": "af_heart-continuous-splice.wav",
+            "seconds": 0.7793464030000905,
+            "text": "Astro, what is a neutron star?",
+            "word_errors": 0,
+            "reference_words": 5
+          },
+          {
+            "file": "af_heart-paused.wav",
+            "seconds": 0.7895278279993363,
+            "text": "Astro. What is a neutron star?",
+            "word_errors": 0,
+            "reference_words": 5
+          },
+          {
+            "file": "af_heart-natural.wav",
+            "seconds": 0.7742629599997599,
+            "text": "Astra, what is a neutron star?",
+            "word_errors": 0,
+            "reference_words": 5
+          },
+          {
+            "file": "negative-0.wav",
+            "seconds": 0.7658559289993718,
+            "text": "A star is bright.",
+            "word_errors": 0,
+            "reference_words": 4
+          },
+          {
+            "file": "negative-1.wav",
+            "seconds": 0.7749951669993607,
+            "text": "Astronomy is interesting.",
+            "word_errors": 0,
+            "reference_words": 3
+          },
+          {
+            "file": "negative-2.wav",
+            "seconds": 0.7605243910002173,
+            "text": "Extra Salt, please.",
+            "word_errors": 0,
+            "reference_words": 3
+          },
+          {
+            "file": "negative-3.wav",
+            "seconds": 0.7625332829993567,
+            "text": "Turn off the garage lights.",
+            "word_errors": 0,
+            "reference_words": 5
+          },
+          {
+            "file": "negative-4.wav",
+            "seconds": 0.7520187369991618,
+            "text": "Pause the radio.",
+            "word_errors": 0,
+            "reference_words": 3
+          },
+          {
+            "file": "negative-5.wav",
+            "seconds": 0.7586411339998449,
+            "text": "An asteroid is approaching.",
+            "word_errors": 0,
+            "reference_words": 4
+          },
+          {
+            "file": "negative-6.wav",
+            "seconds": 0.7850269919999846,
+            "text": "Ask her about the weather.",
+            "word_errors": 0,
+            "reference_words": 5
+          },
+          {
+            "file": "negative-7.wav",
+            "seconds": 0.7694584969995049,
+            "text": "Yesterday was Tuesday.",
+            "word_errors": 0,
+            "reference_words": 3
+          },
+          {
+            "file": "negative-8.wav",
+            "seconds": 0.7452390050002577,
+            "text": "Stop talking.",
+            "word_errors": 0,
+            "reference_words": 2
+          },
+          {
+            "file": "negative-9.wav",
+            "seconds": 0.7599953040007676,
+            "text": "The master volume is low.",
+            "word_errors": 0,
+            "reference_words": 5
+          }
+        ]
+      }
+    ]
+  },
+  "whisper_models_expanded": {
+    "scope": "Same synthetic waveforms, same base CPU int8 model, 4 CPU threads; no production model restart",
+    "results": [
+      {
+        "model": "base",
+        "beam": 5,
+        "samples": 31,
+        "p50_seconds": 0.7154384200002823,
+        "p95_seconds": 0.7478593189989624,
+        "word_errors": 8,
+        "reference_words": 142,
+        "rows": [
+          {
+            "file": "am_michael-continuous-splice.wav",
+            "seconds": 0.7540271570014738,
+            "text": "Astro. What is a neutron star?",
+            "word_errors": 0,
+            "reference_words": 5
+          },
+          {
+            "file": "am_michael-paused.wav",
+            "seconds": 0.7263167130004149,
+            "text": "Astro What is a neutron star?",
+            "word_errors": 0,
+            "reference_words": 5
+          },
+          {
+            "file": "am_michael-natural.wav",
+            "seconds": 0.6905178019987943,
+            "text": "Astra, what is a neutron star?",
+            "word_errors": 0,
+            "reference_words": 5
+          },
+          {
+            "file": "bm_george-continuous-splice.wav",
+            "seconds": 0.7327571909991093,
+            "text": "Astro, what is a neutron star?",
+            "word_errors": 0,
+            "reference_words": 5
+          },
+          {
+            "file": "bm_george-paused.wav",
+            "seconds": 0.7251043770011165,
+            "text": "Astro. What is a neutron star?",
+            "word_errors": 0,
+            "reference_words": 5
+          },
+          {
+            "file": "bm_george-natural.wav",
+            "seconds": 0.7126611000003322,
+            "text": "Astra, what is a neutron star?",
+            "word_errors": 0,
+            "reference_words": 5
+          },
+          {
+            "file": "af_heart-continuous-splice.wav",
+            "seconds": 0.7087884409993421,
+            "text": "Astro, what is a neutron star?",
+            "word_errors": 0,
+            "reference_words": 5
+          },
+          {
+            "file": "af_heart-paused.wav",
+            "seconds": 0.725500758000635,
+            "text": "Astro. What is a neutron star?",
+            "word_errors": 0,
+            "reference_words": 5
+          },
+          {
+            "file": "af_heart-natural.wav",
+            "seconds": 0.7015290729996195,
+            "text": "Astra, what is a neutron star?",
+            "word_errors": 0,
+            "reference_words": 5
+          },
+          {
+            "file": "negative-0.wav",
+            "seconds": 0.6894506869994075,
+            "text": "A star is bright.",
+            "word_errors": 0,
+            "reference_words": 4
+          },
+          {
+            "file": "negative-1.wav",
+            "seconds": 0.7009602390007785,
+            "text": "Astronomy is interesting.",
+            "word_errors": 0,
+            "reference_words": 3
+          },
+          {
+            "file": "negative-2.wav",
+            "seconds": 0.6961764879997645,
+            "text": "Extra Salt, please.",
+            "word_errors": 0,
+            "reference_words": 3
+          },
+          {
+            "file": "negative-3.wav",
+            "seconds": 0.70041547099936,
+            "text": "Turn off the garage lights.",
+            "word_errors": 0,
+            "reference_words": 5
+          },
+          {
+            "file": "negative-4.wav",
+            "seconds": 0.6931674440002098,
+            "text": "Pause the radio.",
+            "word_errors": 0,
+            "reference_words": 3
+          },
+          {
+            "file": "negative-5.wav",
+            "seconds": 0.7082805620011641,
+            "text": "An asteroid is approaching.",
+            "word_errors": 0,
+            "reference_words": 4
+          },
+          {
+            "file": "negative-6.wav",
+            "seconds": 0.7316715510005452,
+            "text": "Ask her about the weather.",
+            "word_errors": 0,
+            "reference_words": 5
+          },
+          {
+            "file": "negative-7.wav",
+            "seconds": 0.7154384200002823,
+            "text": "Yesterday was Tuesday.",
+            "word_errors": 0,
+            "reference_words": 3
+          },
+          {
+            "file": "negative-8.wav",
+            "seconds": 0.6850756200001342,
+            "text": "Stop talking",
+            "word_errors": 0,
+            "reference_words": 2
+          },
+          {
+            "file": "negative-9.wav",
+            "seconds": 0.7117997389996162,
+            "text": "The master volume is low.",
+            "word_errors": 0,
+            "reference_words": 5
+          },
+          {
+            "file": "am_michael-stop.wav",
+            "seconds": 0.6805316260015388,
+            "text": "Aster stop talking.",
+            "word_errors": 1,
+            "reference_words": 3
+          },
+          {
+            "file": "am_michael-clock.wav",
+            "seconds": 0.689476695999474,
+            "text": "Aster what's the time?",
+            "word_errors": 1,
+            "reference_words": 5
+          },
+          {
+            "file": "am_michael-garage-on.wav",
+            "seconds": 0.725067568000668,
+            "text": "Aster return on the garage light.",
+            "word_errors": 3,
+            "reference_words": 6
+          },
+          {
+            "file": "am_michael-bedroom-off.wav",
+            "seconds": 0.7349069890005921,
+            "text": "Astra turn off the bedroom lights.",
+            "word_errors": 0,
+            "reference_words": 6
+          },
+          {
+            "file": "bm_george-stop.wav",
+            "seconds": 0.7304905349992623,
+            "text": "Astra, stop talking.",
+            "word_errors": 0,
+            "reference_words": 3
+          },
+          {
+            "file": "bm_george-clock.wav",
+            "seconds": 0.6984825979998277,
+            "text": "Astra, what's the time?",
+            "word_errors": 0,
+            "reference_words": 5
+          },
+          {
+            "file": "bm_george-garage-on.wav",
+            "seconds": 0.7476582919989596,
+            "text": "Astro turn on the garage lights.",
+            "word_errors": 1,
+            "reference_words": 6
+          },
+          {
+            "file": "bm_george-bedroom-off.wav",
+            "seconds": 0.7461842869997781,
+            "text": "Astro turn off the bedroom lights.",
+            "word_errors": 1,
+            "reference_words": 6
+          },
+          {
+            "file": "af_heart-stop.wav",
+            "seconds": 0.7286198580004566,
+            "text": "Asteris stop talking.",
+            "word_errors": 1,
+            "reference_words": 3
+          },
+          {
+            "file": "af_heart-clock.wav",
+            "seconds": 0.7168210250001721,
+            "text": "Astra, what's the time?",
+            "word_errors": 0,
+            "reference_words": 5
+          },
+          {
+            "file": "af_heart-garage-on.wav",
+            "seconds": 0.7336897940003837,
+            "text": "Astra turn on the garage lights.",
+            "word_errors": 0,
+            "reference_words": 6
+          },
+          {
+            "file": "af_heart-bedroom-off.wav",
+            "seconds": 0.7478593189989624,
+            "text": "Astra turn off the bedroom lights.",
+            "word_errors": 0,
+            "reference_words": 6
+          }
+        ]
+      },
+      {
+        "model": "tiny.en",
+        "beam": 5,
+        "samples": 31,
+        "p50_seconds": 0.25955730600071547,
+        "p95_seconds": 0.2786944859999494,
+        "word_errors": 1,
+        "reference_words": 142,
+        "rows": [
+          {
+            "file": "am_michael-continuous-splice.wav",
+            "seconds": 0.2598100989998784,
+            "text": "Astro. What is a neutron star?",
+            "word_errors": 0,
+            "reference_words": 5
+          },
+          {
+            "file": "am_michael-paused.wav",
+            "seconds": 0.2824142479985312,
+            "text": "Astro What is a neutron star?",
+            "word_errors": 0,
+            "reference_words": 5
+          },
+          {
+            "file": "am_michael-natural.wav",
+            "seconds": 0.26898404699932144,
+            "text": "Astra, what is a neutron star?",
+            "word_errors": 0,
+            "reference_words": 5
+          },
+          {
+            "file": "bm_george-continuous-splice.wav",
+            "seconds": 0.2578767750001134,
+            "text": "Astra, what is a neutron star?",
+            "word_errors": 0,
+            "reference_words": 5
+          },
+          {
+            "file": "bm_george-paused.wav",
+            "seconds": 0.27277666499867337,
+            "text": "Astra? What is a neutron star?",
+            "word_errors": 0,
+            "reference_words": 5
+          },
+          {
+            "file": "bm_george-natural.wav",
+            "seconds": 0.2786944859999494,
+            "text": "Astra, what is a neutron star?",
+            "word_errors": 0,
+            "reference_words": 5
+          },
+          {
+            "file": "af_heart-continuous-splice.wav",
+            "seconds": 0.2556135049999284,
+            "text": "Astra. What is a neutron star?",
+            "word_errors": 0,
+            "reference_words": 5
+          },
+          {
+            "file": "af_heart-paused.wav",
+            "seconds": 0.2612654289987404,
+            "text": "Astra What is a neutron star?",
+            "word_errors": 0,
+            "reference_words": 5
+          },
+          {
+            "file": "af_heart-natural.wav",
+            "seconds": 0.2724472789996071,
+            "text": "Astra, what is a neutron star?",
+            "word_errors": 0,
+            "reference_words": 5
+          },
+          {
+            "file": "negative-0.wav",
+            "seconds": 0.27308894799898553,
+            "text": "A star is bright.",
+            "word_errors": 0,
+            "reference_words": 4
+          },
+          {
+            "file": "negative-1.wav",
+            "seconds": 0.24581512100121472,
+            "text": "Astronomy is interesting.",
+            "word_errors": 0,
+            "reference_words": 3
+          },
+          {
+            "file": "negative-2.wav",
+            "seconds": 0.2675605850017746,
+            "text": "Extra salt please.",
+            "word_errors": 0,
+            "reference_words": 3
+          },
+          {
+            "file": "negative-3.wav",
+            "seconds": 0.2514522580004268,
+            "text": "Turn off the garage lights.",
+            "word_errors": 0,
+            "reference_words": 5
+          },
+          {
+            "file": "negative-4.wav",
+            "seconds": 0.27522629300074186,
+            "text": "Pause the radio.",
+            "word_errors": 0,
+            "reference_words": 3
+          },
+          {
+            "file": "negative-5.wav",
+            "seconds": 0.24585089799984416,
+            "text": "an asteroid is approaching.",
+            "word_errors": 0,
+            "reference_words": 4
+          },
+          {
+            "file": "negative-6.wav",
+            "seconds": 0.26110940800026583,
+            "text": "Ask her about the weather.",
+            "word_errors": 0,
+            "reference_words": 5
+          },
+          {
+            "file": "negative-7.wav",
+            "seconds": 0.25767962700047065,
+            "text": "Yesterday was Tuesday.",
+            "word_errors": 0,
+            "reference_words": 3
+          },
+          {
+            "file": "negative-8.wav",
+            "seconds": 0.2367676100002427,
+            "text": "Stop talking.",
+            "word_errors": 0,
+            "reference_words": 2
+          },
+          {
+            "file": "negative-9.wav",
+            "seconds": 0.2503648649999377,
+            "text": "The master volume is low.",
+            "word_errors": 0,
+            "reference_words": 5
+          },
+          {
+            "file": "am_michael-stop.wav",
+            "seconds": 0.21057167799881427,
+            "text": "Astra-stop talking.",
+            "word_errors": 0,
+            "reference_words": 3
+          },
+          {
+            "file": "am_michael-clock.wav",
+            "seconds": 0.21553610699993442,
+            "text": "After what's the time?",
+            "word_errors": 1,
+            "reference_words": 5
+          },
+          {
+            "file": "am_michael-garage-on.wav",
+            "seconds": 0.26880170500044187,
+            "text": "Astra turn on the garage lights.",
+            "word_errors": 0,
+            "reference_words": 6
+          },
+          {
+            "file": "am_michael-bedroom-off.wav",
+            "seconds": 0.25873272600074415,
+            "text": "Astra turn off the bedroom lights.",
+            "word_errors": 0,
+            "reference_words": 6
+          },
+          {
+            "file": "bm_george-stop.wav",
+            "seconds": 0.25955730600071547,
+            "text": "Astra, stop talking.",
+            "word_errors": 0,
+            "reference_words": 3
+          },
+          {
+            "file": "bm_george-clock.wav",
+            "seconds": 0.21470274000057543,
+            "text": "Astra, what's the time?",
+            "word_errors": 0,
+            "reference_words": 5
+          },
+          {
+            "file": "bm_george-garage-on.wav",
+            "seconds": 0.25699416600036784,
+            "text": "Astra turn on the garage lights.",
+            "word_errors": 0,
+            "reference_words": 6
+          },
+          {
+            "file": "bm_george-bedroom-off.wav",
+            "seconds": 0.2559853309994651,
+            "text": "Astra turn off the bedroom lights.",
+            "word_errors": 0,
+            "reference_words": 6
+          },
+          {
+            "file": "af_heart-stop.wav",
+            "seconds": 0.2733058539997728,
+            "text": "Astra-Stop talking.",
+            "word_errors": 0,
+            "reference_words": 3
+          },
+          {
+            "file": "af_heart-clock.wav",
+            "seconds": 0.25777144899984705,
+            "text": "Astra, what's the time?",
+            "word_errors": 0,
+            "reference_words": 5
+          },
+          {
+            "file": "af_heart-garage-on.wav",
+            "seconds": 0.261344446998919,
+            "text": "Astra turn on the garage lights.",
+            "word_errors": 0,
+            "reference_words": 6
+          },
+          {
+            "file": "af_heart-bedroom-off.wav",
+            "seconds": 0.26153859999976703,
+            "text": "Astra turn off the bedroom lights.",
+            "word_errors": 0,
+            "reference_words": 6
+          }
+        ]
+      },
+      {
+        "model": "tiny",
+        "beam": 5,
+        "samples": 31,
+        "p50_seconds": 0.4195040419999714,
+        "p95_seconds": 0.4462634169994999,
+        "word_errors": 9,
+        "reference_words": 142,
+        "rows": [
+          {
+            "file": "am_michael-continuous-splice.wav",
+            "seconds": 0.40948307200051204,
+            "text": "Astro, what is a neutron star?",
+            "word_errors": 0,
+            "reference_words": 5
+          },
+          {
+            "file": "am_michael-paused.wav",
+            "seconds": 0.414945460999661,
+            "text": "Astro. What is a neutron star?",
+            "word_errors": 0,
+            "reference_words": 5
+          },
+          {
+            "file": "am_michael-natural.wav",
+            "seconds": 0.4240223369997693,
+            "text": "Astra, what is a neutron star?",
+            "word_errors": 0,
+            "reference_words": 5
+          },
+          {
+            "file": "bm_george-continuous-splice.wav",
+            "seconds": 0.4063497359984467,
+            "text": "Astro, what is a neutron star?",
+            "word_errors": 0,
+            "reference_words": 5
+          },
+          {
+            "file": "bm_george-paused.wav",
+            "seconds": 0.43408112799988885,
+            "text": "Astro. What is a neutron star?",
+            "word_errors": 0,
+            "reference_words": 5
+          },
+          {
+            "file": "bm_george-natural.wav",
+            "seconds": 0.41968722399906255,
+            "text": "Astra, what is a neutron star?",
+            "word_errors": 0,
+            "reference_words": 5
+          },
+          {
+            "file": "af_heart-continuous-splice.wav",
+            "seconds": 0.4462634169994999,
+            "text": "Astro, what is a neutron star?",
+            "word_errors": 0,
+            "reference_words": 5
+          },
+          {
+            "file": "af_heart-paused.wav",
+            "seconds": 0.44892524300121295,
+            "text": "Astro. What is a neutron star?",
+            "word_errors": 0,
+            "reference_words": 5
+          },
+          {
+            "file": "af_heart-natural.wav",
+            "seconds": 0.4404389009996521,
+            "text": "Astra, what is a neutron star?",
+            "word_errors": 0,
+            "reference_words": 5
+          },
+          {
+            "file": "negative-0.wav",
+            "seconds": 0.4041215209999791,
+            "text": "A star is bright.",
+            "word_errors": 0,
+            "reference_words": 4
+          },
+          {
+            "file": "negative-1.wav",
+            "seconds": 0.42605060800087813,
+            "text": "Astronomy is interesting.",
+            "word_errors": 0,
+            "reference_words": 3
+          },
+          {
+            "file": "negative-2.wav",
+            "seconds": 0.3975221460004832,
+            "text": "Extra Salt, please.",
+            "word_errors": 0,
+            "reference_words": 3
+          },
+          {
+            "file": "negative-3.wav",
+            "seconds": 0.42771240399997623,
+            "text": "Turn off the garage lights.",
+            "word_errors": 0,
+            "reference_words": 5
+          },
+          {
+            "file": "negative-4.wav",
+            "seconds": 0.42442997899888724,
+            "text": "Pause the radio.",
+            "word_errors": 0,
+            "reference_words": 3
+          },
+          {
+            "file": "negative-5.wav",
+            "seconds": 0.42812615700131573,
+            "text": "An asteroid is approaching.",
+            "word_errors": 0,
+            "reference_words": 4
+          },
+          {
+            "file": "negative-6.wav",
+            "seconds": 0.4301475460015354,
+            "text": "Ask her about the weather.",
+            "word_errors": 0,
+            "reference_words": 5
+          },
+          {
+            "file": "negative-7.wav",
+            "seconds": 0.3971610110002075,
+            "text": "Yesterday was Tuesday.",
+            "word_errors": 0,
+            "reference_words": 3
+          },
+          {
+            "file": "negative-8.wav",
+            "seconds": 0.4088931889982632,
+            "text": "Stop talking.",
+            "word_errors": 0,
+            "reference_words": 2
+          },
+          {
+            "file": "negative-9.wav",
+            "seconds": 0.40270872000110103,
+            "text": "The Master Volume is low.",
+            "word_errors": 0,
+            "reference_words": 5
+          },
+          {
+            "file": "am_michael-stop.wav",
+            "seconds": 0.3559902890010562,
+            "text": "Astros Stop Talking",
+            "word_errors": 1,
+            "reference_words": 3
+          },
+          {
+            "file": "am_michael-clock.wav",
+            "seconds": 0.365358990000459,
+            "text": "After what's the time?",
+            "word_errors": 1,
+            "reference_words": 5
+          },
+          {
+            "file": "am_michael-garage-on.wav",
+            "seconds": 0.4148606019989529,
+            "text": "Astral turn on the garage lights.",
+            "word_errors": 1,
+            "reference_words": 6
+          },
+          {
+            "file": "am_michael-bedroom-off.wav",
+            "seconds": 0.4157274230001349,
+            "text": "Astra turn off the bedroom lights.",
+            "word_errors": 0,
+            "reference_words": 6
+          },
+          {
+            "file": "bm_george-stop.wav",
+            "seconds": 0.4195040419999714,
+            "text": "Astra stopped talking.",
+            "word_errors": 1,
+            "reference_words": 3
+          },
+          {
+            "file": "bm_george-clock.wav",
+            "seconds": 0.3956567590012128,
+            "text": "Astro, what's the time?",
+            "word_errors": 1,
+            "reference_words": 5
+          },
+          {
+            "file": "bm_george-garage-on.wav",
+            "seconds": 0.41378450200136285,
+            "text": "Astro turn on the garage lights.",
+            "word_errors": 1,
+            "reference_words": 6
+          },
+          {
+            "file": "bm_george-bedroom-off.wav",
+            "seconds": 0.4203711519985518,
+            "text": "Astro turn off the bedroom lights.",
+            "word_errors": 1,
+            "reference_words": 6
+          },
+          {
+            "file": "af_heart-stop.wav",
+            "seconds": 0.4296004030002223,
+            "text": "Astros stop talking.",
+            "word_errors": 1,
+            "reference_words": 3
+          },
+          {
+            "file": "af_heart-clock.wav",
+            "seconds": 0.4131918240000232,
+            "text": "Astro, what's the time?",
+            "word_errors": 1,
+            "reference_words": 5
+          },
+          {
+            "file": "af_heart-garage-on.wav",
+            "seconds": 0.44108725300066,
+            "text": "Astra turn on the garage lights.",
+            "word_errors": 0,
+            "reference_words": 6
+          },
+          {
+            "file": "af_heart-bedroom-off.wav",
+            "seconds": 0.427978751999035,
+            "text": "Astra turn off the bedroom lights.",
+            "word_errors": 0,
+            "reference_words": 6
+          }
+        ]
+      }
+    ]
+  },
+  "wake_local_calibrated": {
+    "scope": "Synthetic file input through native detector; not a microphone acceptance test",
+    "passed": 34,
+    "failed": 0,
+    "cases": [
+      {
+        "file": "am_michael-continuous-splice.wav",
+        "expected": true,
+        "wake_end_seconds": 1.675,
+        "scope": "Synthetic splice with exact boundary",
+        "model_initialization_ms": 459.408,
+        "process_cpu_seconds": 0.055687,
+        "peak_rss_kib": 90374144,
+        "stops": 0,
+        "wakes": 1,
+        "commands": 1,
+        "timeouts": 0,
+        "retained_samples": 33600,
+        "processing_wall_seconds": 0.0561,
+        "audio_seconds": 5.05,
+        "events": [
+          {
+            "event": "wake",
+            "audio_seconds": 1.44
+          },
+          {
+            "event": "command",
+            "samples": 52481,
+            "audio_seconds": 4.0
+          }
+        ],
+        "passed": true
+      },
+      {
+        "file": "am_michael-paused.wav",
+        "expected": true,
+        "wake_end_seconds": 1.675,
+        "scope": "Synthetic splice with exact boundary",
+        "model_initialization_ms": 467.443,
+        "process_cpu_seconds": 0.064436,
+        "peak_rss_kib": 90685440,
+        "stops": 0,
+        "wakes": 1,
+        "commands": 1,
+        "timeouts": 0,
+        "retained_samples": 35520,
+        "processing_wall_seconds": 0.06518,
+        "audio_seconds": 5.75,
+        "events": [
+          {
+            "event": "wake",
+            "audio_seconds": 1.44
+          },
+          {
+            "event": "command",
+            "samples": 62721,
+            "audio_seconds": 4.64
+          }
+        ],
+        "passed": true
+      },
+      {
+        "file": "am_michael-natural.wav",
+        "expected": true,
+        "scope": "Natural synthetic continuous utterance; wake endpoint not independently aligned",
+        "model_initialization_ms": 491.773,
+        "process_cpu_seconds": 0.056266,
+        "peak_rss_kib": 90226688,
+        "stops": 0,
+        "wakes": 1,
+        "commands": 1,
+        "timeouts": 0,
+        "retained_samples": 35616,
+        "processing_wall_seconds": 0.05649,
+        "audio_seconds": 4.025,
+        "events": [
+          {
+            "event": "wake",
+            "audio_seconds": 1.44
+          },
+          {
+            "event": "command",
+            "samples": 35073,
+            "audio_seconds": 2.912
+          }
+        ],
+        "passed": true
+      },
+      {
+        "file": "bm_george-continuous-splice.wav",
+        "expected": true,
+        "wake_end_seconds": 1.575,
+        "scope": "Synthetic splice with exact boundary",
+        "model_initialization_ms": 459.013,
+        "process_cpu_seconds": 0.049202,
+        "peak_rss_kib": 90783744,
+        "stops": 0,
+        "wakes": 1,
+        "commands": 1,
+        "timeouts": 0,
+        "retained_samples": 32224,
+        "processing_wall_seconds": 0.04945,
+        "audio_seconds": 4.975,
+        "events": [
+          {
+            "event": "wake",
+            "audio_seconds": 1.28
+          },
+          {
+            "event": "command",
+            "samples": 54529,
+            "audio_seconds": 3.968
+          }
+        ],
+        "passed": true
+      },
+      {
+        "file": "bm_george-paused.wav",
+        "expected": true,
+        "wake_end_seconds": 1.575,
+        "scope": "Synthetic splice with exact boundary",
+        "model_initialization_ms": 473.795,
+        "process_cpu_seconds": 0.046027,
+        "peak_rss_kib": 90144768,
+        "stops": 0,
+        "wakes": 1,
+        "commands": 1,
+        "timeouts": 0,
+        "retained_samples": 32096,
+        "processing_wall_seconds": 0.04607,
+        "audio_seconds": 5.675,
+        "events": [
+          {
+            "event": "wake",
+            "audio_seconds": 1.28
+          },
+          {
+            "event": "command",
+            "samples": 65793,
+            "audio_seconds": 4.672
+          }
+        ],
+        "passed": true
+      },
+      {
+        "file": "bm_george-natural.wav",
+        "expected": true,
+        "scope": "Natural synthetic continuous utterance; wake endpoint not independently aligned",
+        "model_initialization_ms": 433.864,
+        "process_cpu_seconds": 0.047965,
+        "peak_rss_kib": 90193920,
+        "stops": 0,
+        "wakes": 1,
+        "commands": 1,
+        "timeouts": 0,
+        "retained_samples": 32544,
+        "processing_wall_seconds": 0.04799,
+        "audio_seconds": 4.025,
+        "events": [
+          {
+            "event": "wake",
+            "audio_seconds": 1.44
+          },
+          {
+            "event": "command",
+            "samples": 38528,
+            "audio_seconds": 3.008
+          }
+        ],
+        "passed": true
+      },
+      {
+        "file": "af_heart-continuous-splice.wav",
+        "expected": true,
+        "wake_end_seconds": 1.7,
+        "scope": "Synthetic splice with exact boundary",
+        "model_initialization_ms": 433.362,
+        "process_cpu_seconds": 0.048881,
+        "peak_rss_kib": 90013696,
+        "stops": 0,
+        "wakes": 1,
+        "commands": 1,
+        "timeouts": 0,
+        "retained_samples": 30240,
+        "processing_wall_seconds": 0.04891,
+        "audio_seconds": 4.625,
+        "events": [
+          {
+            "event": "wake",
+            "audio_seconds": 1.44
+          },
+          {
+            "event": "command",
+            "samples": 47361,
+            "audio_seconds": 3.68
+          }
+        ],
+        "passed": true
+      },
+      {
+        "file": "af_heart-paused.wav",
+        "expected": true,
+        "wake_end_seconds": 1.7,
+        "scope": "Synthetic splice with exact boundary",
+        "model_initialization_ms": 435.686,
+        "process_cpu_seconds": 0.049505,
+        "peak_rss_kib": 89980928,
+        "stops": 0,
+        "wakes": 1,
+        "commands": 1,
+        "timeouts": 0,
+        "retained_samples": 30112,
+        "processing_wall_seconds": 0.04953,
+        "audio_seconds": 5.325,
+        "events": [
+          {
+            "event": "wake",
+            "audio_seconds": 1.44
+          },
+          {
+            "event": "command",
+            "samples": 58625,
+            "audio_seconds": 4.384
+          }
+        ],
+        "passed": true
+      },
+      {
+        "file": "af_heart-natural.wav",
+        "expected": true,
+        "scope": "Natural synthetic continuous utterance; wake endpoint not independently aligned",
+        "model_initialization_ms": 436.166,
+        "process_cpu_seconds": 0.042534,
+        "peak_rss_kib": 89620480,
+        "stops": 0,
+        "wakes": 1,
+        "commands": 1,
+        "timeouts": 0,
+        "retained_samples": 31360,
+        "processing_wall_seconds": 0.04256,
+        "audio_seconds": 3.7,
+        "events": [
+          {
+            "event": "wake",
+            "audio_seconds": 1.28
+          },
+          {
+            "event": "command",
+            "samples": 33920,
+            "audio_seconds": 2.72
+          }
+        ],
+        "passed": true
+      },
+      {
+        "file": "negative-0.wav",
+        "expected": false,
+        "text": "A star is bright.",
+        "model_initialization_ms": 440.763,
+        "process_cpu_seconds": 0.056643,
+        "peak_rss_kib": 89243648,
+        "stops": 0,
+        "wakes": 0,
+        "commands": 0,
+        "timeouts": 0,
+        "retained_samples": 64000,
+        "processing_wall_seconds": 0.05668,
+        "audio_seconds": 2.925,
+        "events": [],
+        "passed": true
+      },
+      {
+        "file": "negative-1.wav",
+        "expected": false,
+        "text": "Astronomy is interesting.",
+        "model_initialization_ms": 438.633,
+        "process_cpu_seconds": 0.068315,
+        "peak_rss_kib": 89374720,
+        "stops": 0,
+        "wakes": 0,
+        "commands": 0,
+        "timeouts": 0,
+        "retained_samples": 64000,
+        "processing_wall_seconds": 0.06835,
+        "audio_seconds": 3.475,
+        "events": [],
+        "passed": true
+      },
+      {
+        "file": "negative-2.wav",
+        "expected": false,
+        "text": "Extra salt please.",
+        "model_initialization_ms": 434.139,
+        "process_cpu_seconds": 0.060863,
+        "peak_rss_kib": 89358336,
+        "stops": 0,
+        "wakes": 0,
+        "commands": 0,
+        "timeouts": 0,
+        "retained_samples": 64000,
+        "processing_wall_seconds": 0.06091,
+        "audio_seconds": 3.125,
+        "events": [],
+        "passed": true
+      },
+      {
+        "file": "negative-3.wav",
+        "expected": false,
+        "text": "Turn off the garage lights.",
+        "model_initialization_ms": 435.376,
+        "process_cpu_seconds": 0.067197,
+        "peak_rss_kib": 89128960,
+        "stops": 0,
+        "wakes": 0,
+        "commands": 0,
+        "timeouts": 0,
+        "retained_samples": 64000,
+        "processing_wall_seconds": 0.06723,
+        "audio_seconds": 3.4,
+        "events": [],
+        "passed": true
+      },
+      {
+        "file": "negative-4.wav",
+        "expected": false,
+        "text": "Pause the radio.",
+        "model_initialization_ms": 432.409,
+        "process_cpu_seconds": 0.056334,
+        "peak_rss_kib": 89391104,
+        "stops": 0,
+        "wakes": 0,
+        "commands": 0,
+        "timeouts": 0,
+        "retained_samples": 64000,
+        "processing_wall_seconds": 0.05636,
+        "audio_seconds": 2.975,
+        "events": [],
+        "passed": true
+      },
+      {
+        "file": "negative-5.wav",
+        "expected": false,
+        "text": "An asteroid is approaching.",
+        "model_initialization_ms": 442.501,
+        "process_cpu_seconds": 0.070861,
+        "peak_rss_kib": 89178112,
+        "stops": 0,
+        "wakes": 0,
+        "commands": 0,
+        "timeouts": 0,
+        "retained_samples": 64000,
+        "processing_wall_seconds": 0.07092,
+        "audio_seconds": 3.55,
+        "events": [],
+        "passed": true
+      },
+      {
+        "file": "negative-6.wav",
+        "expected": false,
+        "text": "Ask her about the weather.",
+        "model_initialization_ms": 442.618,
+        "process_cpu_seconds": 0.061208,
+        "peak_rss_kib": 89227264,
+        "stops": 0,
+        "wakes": 0,
+        "commands": 0,
+        "timeouts": 0,
+        "retained_samples": 64000,
+        "processing_wall_seconds": 0.06124,
+        "audio_seconds": 3.15,
+        "events": [],
+        "passed": true
+      },
+      {
+        "file": "negative-7.wav",
+        "expected": false,
+        "text": "Yesterday was Tuesday.",
+        "model_initialization_ms": 438.323,
+        "process_cpu_seconds": 0.067489,
+        "peak_rss_kib": 88768512,
+        "stops": 0,
+        "wakes": 0,
+        "commands": 0,
+        "timeouts": 0,
+        "retained_samples": 64000,
+        "processing_wall_seconds": 0.06753,
+        "audio_seconds": 3.425,
+        "events": [],
+        "passed": true
+      },
+      {
+        "file": "negative-8.wav",
+        "expected": false,
+        "text": "Stop talking.",
+        "model_initialization_ms": 435.154,
+        "process_cpu_seconds": 0.054144,
+        "peak_rss_kib": 89358336,
+        "stops": 0,
+        "wakes": 0,
+        "commands": 0,
+        "timeouts": 0,
+        "retained_samples": 64000,
+        "processing_wall_seconds": 0.05416,
+        "audio_seconds": 2.75,
+        "events": [],
+        "passed": true
+      },
+      {
+        "file": "negative-9.wav",
+        "expected": false,
+        "text": "The master volume is low.",
+        "model_initialization_ms": 438.254,
+        "process_cpu_seconds": 0.070451,
+        "peak_rss_kib": 89079808,
+        "stops": 0,
+        "wakes": 0,
+        "commands": 0,
+        "timeouts": 0,
+        "retained_samples": 64000,
+        "processing_wall_seconds": 0.07053,
+        "audio_seconds": 3.525,
+        "events": [],
+        "passed": true
+      },
+      {
+        "file": "boundary-30s.wav",
+        "expected": true,
+        "model_initialization_ms": 440.825,
+        "process_cpu_seconds": 0.658228,
+        "peak_rss_kib": 91799552,
+        "stops": 0,
+        "wakes": 1,
+        "commands": 1,
+        "timeouts": 0,
+        "retained_samples": 35904,
+        "processing_wall_seconds": 0.65876,
+        "audio_seconds": 34.05,
+        "events": [
+          {
+            "event": "wake",
+            "audio_seconds": 30.432
+          },
+          {
+            "event": "command",
+            "samples": 51585,
+            "audio_seconds": 32.928
+          }
+        ],
+        "passed": true
+      },
+      {
+        "file": "silence-65s.wav",
+        "expected": false,
+        "model_initialization_ms": 475.458,
+        "process_cpu_seconds": 1.362973,
+        "peak_rss_kib": 94879744,
+        "stops": 0,
+        "wakes": 0,
+        "commands": 0,
+        "timeouts": 0,
+        "retained_samples": 64000,
+        "processing_wall_seconds": 1.36396,
+        "audio_seconds": 65.0,
+        "events": [],
+        "passed": true
+      },
+      {
+        "file": "wake-only-timeout.wav",
+        "expected": false,
+        "expect_timeout": true,
+        "model_initialization_ms": 434.188,
+        "process_cpu_seconds": 0.078342,
+        "peak_rss_kib": 90439680,
+        "stops": 0,
+        "wakes": 1,
+        "commands": 0,
+        "timeouts": 1,
+        "retained_samples": 64000,
+        "processing_wall_seconds": 0.07839,
+        "audio_seconds": 8.675,
+        "events": [
+          {
+            "event": "wake",
+            "audio_seconds": 1.44
+          }
+        ],
+        "passed": true
+      },
+      {
+        "file": "am_michael-stop.wav",
+        "text": "Astra, stop talking.",
+        "busy": true,
+        "expected": true,
+        "model_initialization_ms": 434.355,
+        "process_cpu_seconds": 0.081273,
+        "peak_rss_kib": 89391104,
+        "stops": 1,
+        "wakes": 0,
+        "commands": 0,
+        "timeouts": 0,
+        "retained_samples": 64000,
+        "processing_wall_seconds": 0.08132,
+        "audio_seconds": 4.175,
+        "events": [],
+        "passed": true
+      },
+      {
+        "file": "am_michael-clock.wav",
+        "text": "Astra, what's the time?",
+        "busy": false,
+        "expected": true,
+        "model_initialization_ms": 439.174,
+        "process_cpu_seconds": 0.067451,
+        "peak_rss_kib": 89292800,
+        "stops": 0,
+        "wakes": 1,
+        "commands": 1,
+        "timeouts": 0,
+        "retained_samples": 49408,
+        "processing_wall_seconds": 0.06747,
+        "audio_seconds": 4.2,
+        "events": [
+          {
+            "event": "wake",
+            "audio_seconds": 1.76
+          },
+          {
+            "event": "command",
+            "samples": 25856,
+            "audio_seconds": 2.656
+          }
+        ],
+        "passed": true
+      },
+      {
+        "file": "am_michael-garage-on.wav",
+        "text": "Astra, turn on the garage lights.",
+        "busy": false,
+        "expected": true,
+        "model_initialization_ms": 460.654,
+        "process_cpu_seconds": 0.067265,
+        "peak_rss_kib": 90292224,
+        "stops": 0,
+        "wakes": 1,
+        "commands": 1,
+        "timeouts": 0,
+        "retained_samples": 47328,
+        "processing_wall_seconds": 0.06732,
+        "audio_seconds": 4.775,
+        "events": [
+          {
+            "event": "wake",
+            "audio_seconds": 1.76
+          },
+          {
+            "event": "command",
+            "samples": 36096,
+            "audio_seconds": 3.296
+          }
+        ],
+        "passed": true
+      },
+      {
+        "file": "am_michael-bedroom-off.wav",
+        "text": "Astra, turn off the bedroom lights.",
+        "busy": false,
+        "expected": true,
+        "model_initialization_ms": 441.649,
+        "process_cpu_seconds": 0.065967,
+        "peak_rss_kib": 89964544,
+        "stops": 0,
+        "wakes": 1,
+        "commands": 1,
+        "timeouts": 0,
+        "retained_samples": 47104,
+        "processing_wall_seconds": 0.066,
+        "audio_seconds": 4.8,
+        "events": [
+          {
+            "event": "wake",
+            "audio_seconds": 1.76
+          },
+          {
+            "event": "command",
+            "samples": 36608,
+            "audio_seconds": 3.328
+          }
+        ],
+        "passed": true
+      },
+      {
+        "file": "bm_george-stop.wav",
+        "text": "Astra, stop talking.",
+        "busy": true,
+        "expected": true,
+        "model_initialization_ms": 444.289,
+        "process_cpu_seconds": 0.085692,
+        "peak_rss_kib": 89260032,
+        "stops": 1,
+        "wakes": 0,
+        "commands": 0,
+        "timeouts": 0,
+        "retained_samples": 64000,
+        "processing_wall_seconds": 0.08577,
+        "audio_seconds": 4.35,
+        "events": [],
+        "passed": true
+      },
+      {
+        "file": "bm_george-clock.wav",
+        "text": "Astra, what's the time?",
+        "busy": false,
+        "expected": true,
+        "model_initialization_ms": 441.495,
+        "process_cpu_seconds": 0.065199,
+        "peak_rss_kib": 89980928,
+        "stops": 0,
+        "wakes": 1,
+        "commands": 1,
+        "timeouts": 0,
+        "retained_samples": 48288,
+        "processing_wall_seconds": 0.06523,
+        "audio_seconds": 4.325,
+        "events": [
+          {
+            "event": "wake",
+            "audio_seconds": 1.76
+          },
+          {
+            "event": "command",
+            "samples": 30336,
+            "audio_seconds": 2.816
+          }
+        ],
+        "passed": true
+      },
+      {
+        "file": "bm_george-garage-on.wav",
+        "text": "Astra, turn on the garage lights.",
+        "busy": false,
+        "expected": true,
+        "model_initialization_ms": 444.513,
+        "process_cpu_seconds": 0.066055,
+        "peak_rss_kib": 89931776,
+        "stops": 0,
+        "wakes": 1,
+        "commands": 1,
+        "timeouts": 0,
+        "retained_samples": 46912,
+        "processing_wall_seconds": 0.06609,
+        "audio_seconds": 5.05,
+        "events": [
+          {
+            "event": "wake",
+            "audio_seconds": 1.76
+          },
+          {
+            "event": "command",
+            "samples": 43265,
+            "audio_seconds": 3.584
+          }
+        ],
+        "passed": true
+      },
+      {
+        "file": "bm_george-bedroom-off.wav",
+        "text": "Astra, turn off the bedroom lights.",
+        "busy": false,
+        "expected": true,
+        "model_initialization_ms": 441.964,
+        "process_cpu_seconds": 0.066134,
+        "peak_rss_kib": 89587712,
+        "stops": 0,
+        "wakes": 1,
+        "commands": 1,
+        "timeouts": 0,
+        "retained_samples": 47008,
+        "processing_wall_seconds": 0.0662,
+        "audio_seconds": 4.925,
+        "events": [
+          {
+            "event": "wake",
+            "audio_seconds": 1.76
+          },
+          {
+            "event": "command",
+            "samples": 41217,
+            "audio_seconds": 3.456
+          }
+        ],
+        "passed": true
+      },
+      {
+        "file": "af_heart-stop.wav",
+        "text": "Astra, stop talking.",
+        "busy": true,
+        "expected": true,
+        "model_initialization_ms": 443.916,
+        "process_cpu_seconds": 0.076818,
+        "peak_rss_kib": 89227264,
+        "stops": 1,
+        "wakes": 0,
+        "commands": 0,
+        "timeouts": 0,
+        "retained_samples": 64000,
+        "processing_wall_seconds": 0.07688,
+        "audio_seconds": 4.0,
+        "events": [],
+        "passed": true
+      },
+      {
+        "file": "af_heart-clock.wav",
+        "text": "Astra, what's the time?",
+        "busy": false,
+        "expected": true,
+        "model_initialization_ms": 440.22,
+        "process_cpu_seconds": 0.060791,
+        "peak_rss_kib": 89391104,
+        "stops": 0,
+        "wakes": 1,
+        "commands": 1,
+        "timeouts": 0,
+        "retained_samples": 45728,
+        "processing_wall_seconds": 0.06082,
+        "audio_seconds": 3.925,
+        "events": [
+          {
+            "event": "wake",
+            "audio_seconds": 1.6
+          },
+          {
+            "event": "command",
+            "samples": 25857,
+            "audio_seconds": 2.496
+          }
+        ],
+        "passed": true
+      },
+      {
+        "file": "af_heart-garage-on.wav",
+        "text": "Astra, turn on the garage lights.",
+        "busy": false,
+        "expected": true,
+        "model_initialization_ms": 451.029,
+        "process_cpu_seconds": 0.062319,
+        "peak_rss_kib": 90423296,
+        "stops": 0,
+        "wakes": 1,
+        "commands": 1,
+        "timeouts": 0,
+        "retained_samples": 44800,
+        "processing_wall_seconds": 0.06236,
+        "audio_seconds": 4.6,
+        "events": [
+          {
+            "event": "wake",
+            "audio_seconds": 1.76
+          },
+          {
+            "event": "command",
+            "samples": 35841,
+            "audio_seconds": 3.2
+          }
+        ],
+        "passed": true
+      },
+      {
+        "file": "af_heart-bedroom-off.wav",
+        "text": "Astra, turn off the bedroom lights.",
+        "busy": false,
+        "expected": true,
+        "model_initialization_ms": 478.799,
+        "process_cpu_seconds": 0.063983,
+        "peak_rss_kib": 89767936,
+        "stops": 0,
+        "wakes": 1,
+        "commands": 1,
+        "timeouts": 0,
+        "retained_samples": 44224,
+        "processing_wall_seconds": 0.06403,
+        "audio_seconds": 4.55,
+        "events": [
+          {
+            "event": "wake",
+            "audio_seconds": 1.76
+          },
+          {
+            "event": "command",
+            "samples": 35329,
+            "audio_seconds": 3.168
+          }
+        ],
+        "passed": true
+      }
+    ]
+  },
+  "wake_fire_calibrated": {
+    "scope": "Synthetic file input through native detector; not a microphone acceptance test",
+    "passed": 34,
+    "failed": 0,
+    "cases": [
+      {
+        "file": "am_michael-continuous-splice.wav",
+        "expected": true,
+        "wake_end_seconds": 1.675,
+        "scope": "Synthetic splice with exact boundary",
+        "model_initialization_ms": 5806.364,
+        "process_cpu_seconds": 0.667905,
+        "peak_rss_kib": 93368,
+        "stops": 0,
+        "wakes": 1,
+        "commands": 1,
+        "timeouts": 0,
+        "retained_samples": 33600,
+        "processing_wall_seconds": 0.6679,
+        "audio_seconds": 5.05,
+        "events": [
+          {
+            "event": "wake",
+            "audio_seconds": 1.44
+          },
+          {
+            "event": "command",
+            "samples": 52481,
+            "audio_seconds": 4.0
+          }
+        ],
+        "passed": true
+      },
+      {
+        "file": "am_michael-paused.wav",
+        "expected": true,
+        "wake_end_seconds": 1.675,
+        "scope": "Synthetic splice with exact boundary",
+        "model_initialization_ms": 5795.196,
+        "process_cpu_seconds": 0.74831,
+        "peak_rss_kib": 93020,
+        "stops": 0,
+        "wakes": 1,
+        "commands": 1,
+        "timeouts": 0,
+        "retained_samples": 35520,
+        "processing_wall_seconds": 0.74831,
+        "audio_seconds": 5.75,
+        "events": [
+          {
+            "event": "wake",
+            "audio_seconds": 1.44
+          },
+          {
+            "event": "command",
+            "samples": 62721,
+            "audio_seconds": 4.64
+          }
+        ],
+        "passed": true
+      },
+      {
+        "file": "am_michael-natural.wav",
+        "expected": true,
+        "scope": "Natural synthetic continuous utterance; wake endpoint not independently aligned",
+        "model_initialization_ms": 6552.269,
+        "process_cpu_seconds": 0.767083,
+        "peak_rss_kib": 92724,
+        "stops": 0,
+        "wakes": 1,
+        "commands": 1,
+        "timeouts": 0,
+        "retained_samples": 35616,
+        "processing_wall_seconds": 0.76711,
+        "audio_seconds": 4.025,
+        "events": [
+          {
+            "event": "wake",
+            "audio_seconds": 1.44
+          },
+          {
+            "event": "command",
+            "samples": 35073,
+            "audio_seconds": 2.912
+          }
+        ],
+        "passed": true
+      },
+      {
+        "file": "bm_george-continuous-splice.wav",
+        "expected": true,
+        "wake_end_seconds": 1.575,
+        "scope": "Synthetic splice with exact boundary",
+        "model_initialization_ms": 5788.523,
+        "process_cpu_seconds": 0.60907,
+        "peak_rss_kib": 93248,
+        "stops": 0,
+        "wakes": 1,
+        "commands": 1,
+        "timeouts": 0,
+        "retained_samples": 32224,
+        "processing_wall_seconds": 0.60909,
+        "audio_seconds": 4.975,
+        "events": [
+          {
+            "event": "wake",
+            "audio_seconds": 1.28
+          },
+          {
+            "event": "command",
+            "samples": 54529,
+            "audio_seconds": 3.968
+          }
+        ],
+        "passed": true
+      },
+      {
+        "file": "bm_george-paused.wav",
+        "expected": true,
+        "wake_end_seconds": 1.575,
+        "scope": "Synthetic splice with exact boundary",
+        "model_initialization_ms": 5776.619,
+        "process_cpu_seconds": 0.60543,
+        "peak_rss_kib": 93408,
+        "stops": 0,
+        "wakes": 1,
+        "commands": 1,
+        "timeouts": 0,
+        "retained_samples": 32096,
+        "processing_wall_seconds": 0.60543,
+        "audio_seconds": 5.675,
+        "events": [
+          {
+            "event": "wake",
+            "audio_seconds": 1.28
+          },
+          {
+            "event": "command",
+            "samples": 65793,
+            "audio_seconds": 4.672
+          }
+        ],
+        "passed": true
+      },
+      {
+        "file": "bm_george-natural.wav",
+        "expected": true,
+        "scope": "Natural synthetic continuous utterance; wake endpoint not independently aligned",
+        "model_initialization_ms": 5770.12,
+        "process_cpu_seconds": 0.643492,
+        "peak_rss_kib": 92776,
+        "stops": 0,
+        "wakes": 1,
+        "commands": 1,
+        "timeouts": 0,
+        "retained_samples": 32544,
+        "processing_wall_seconds": 0.64354,
+        "audio_seconds": 4.025,
+        "events": [
+          {
+            "event": "wake",
+            "audio_seconds": 1.44
+          },
+          {
+            "event": "command",
+            "samples": 38528,
+            "audio_seconds": 3.008
+          }
+        ],
+        "passed": true
+      },
+      {
+        "file": "af_heart-continuous-splice.wav",
+        "expected": true,
+        "wake_end_seconds": 1.7,
+        "scope": "Synthetic splice with exact boundary",
+        "model_initialization_ms": 5769.613,
+        "process_cpu_seconds": 0.633127,
+        "peak_rss_kib": 93560,
+        "stops": 0,
+        "wakes": 1,
+        "commands": 1,
+        "timeouts": 0,
+        "retained_samples": 30240,
+        "processing_wall_seconds": 0.63315,
+        "audio_seconds": 4.625,
+        "events": [
+          {
+            "event": "wake",
+            "audio_seconds": 1.44
+          },
+          {
+            "event": "command",
+            "samples": 47361,
+            "audio_seconds": 3.68
+          }
+        ],
+        "passed": true
+      },
+      {
+        "file": "af_heart-paused.wav",
+        "expected": true,
+        "wake_end_seconds": 1.7,
+        "scope": "Synthetic splice with exact boundary",
+        "model_initialization_ms": 5748.866,
+        "process_cpu_seconds": 0.67176,
+        "peak_rss_kib": 93324,
+        "stops": 0,
+        "wakes": 1,
+        "commands": 1,
+        "timeouts": 0,
+        "retained_samples": 30112,
+        "processing_wall_seconds": 0.67181,
+        "audio_seconds": 5.325,
+        "events": [
+          {
+            "event": "wake",
+            "audio_seconds": 1.44
+          },
+          {
+            "event": "command",
+            "samples": 58625,
+            "audio_seconds": 4.384
+          }
+        ],
+        "passed": true
+      },
+      {
+        "file": "af_heart-natural.wav",
+        "expected": true,
+        "scope": "Natural synthetic continuous utterance; wake endpoint not independently aligned",
+        "model_initialization_ms": 5758.75,
+        "process_cpu_seconds": 0.572021,
+        "peak_rss_kib": 92808,
+        "stops": 0,
+        "wakes": 1,
+        "commands": 1,
+        "timeouts": 0,
+        "retained_samples": 31360,
+        "processing_wall_seconds": 0.57202,
+        "audio_seconds": 3.7,
+        "events": [
+          {
+            "event": "wake",
+            "audio_seconds": 1.28
+          },
+          {
+            "event": "command",
+            "samples": 33920,
+            "audio_seconds": 2.72
+          }
+        ],
+        "passed": true
+      },
+      {
+        "file": "negative-0.wav",
+        "expected": false,
+        "text": "A star is bright.",
+        "model_initialization_ms": 5788.321,
+        "process_cpu_seconds": 0.715647,
+        "peak_rss_kib": 92440,
+        "stops": 0,
+        "wakes": 0,
+        "commands": 0,
+        "timeouts": 0,
+        "retained_samples": 64000,
+        "processing_wall_seconds": 0.71567,
+        "audio_seconds": 2.925,
+        "events": [],
+        "passed": true
+      },
+      {
+        "file": "negative-1.wav",
+        "expected": false,
+        "text": "Astronomy is interesting.",
+        "model_initialization_ms": 5754.71,
+        "process_cpu_seconds": 0.898304,
+        "peak_rss_kib": 92612,
+        "stops": 0,
+        "wakes": 0,
+        "commands": 0,
+        "timeouts": 0,
+        "retained_samples": 64000,
+        "processing_wall_seconds": 0.89835,
+        "audio_seconds": 3.475,
+        "events": [],
+        "passed": true
+      },
+      {
+        "file": "negative-2.wav",
+        "expected": false,
+        "text": "Extra salt please.",
+        "model_initialization_ms": 5669.634,
+        "process_cpu_seconds": 0.808559,
+        "peak_rss_kib": 92088,
+        "stops": 0,
+        "wakes": 0,
+        "commands": 0,
+        "timeouts": 0,
+        "retained_samples": 64000,
+        "processing_wall_seconds": 0.80859,
+        "audio_seconds": 3.125,
+        "events": [],
+        "passed": true
+      },
+      {
+        "file": "negative-3.wav",
+        "expected": false,
+        "text": "Turn off the garage lights.",
+        "model_initialization_ms": 5747.739,
+        "process_cpu_seconds": 0.882903,
+        "peak_rss_kib": 92728,
+        "stops": 0,
+        "wakes": 0,
+        "commands": 0,
+        "timeouts": 0,
+        "retained_samples": 64000,
+        "processing_wall_seconds": 0.88294,
+        "audio_seconds": 3.4,
+        "events": [],
+        "passed": true
+      },
+      {
+        "file": "negative-4.wav",
+        "expected": false,
+        "text": "Pause the radio.",
+        "model_initialization_ms": 5718.734,
+        "process_cpu_seconds": 0.747427,
+        "peak_rss_kib": 92548,
+        "stops": 0,
+        "wakes": 0,
+        "commands": 0,
+        "timeouts": 0,
+        "retained_samples": 64000,
+        "processing_wall_seconds": 0.75145,
+        "audio_seconds": 2.975,
+        "events": [],
+        "passed": true
+      },
+      {
+        "file": "negative-5.wav",
+        "expected": false,
+        "text": "An asteroid is approaching.",
+        "model_initialization_ms": 5655.793,
+        "process_cpu_seconds": 0.891904,
+        "peak_rss_kib": 92176,
+        "stops": 0,
+        "wakes": 0,
+        "commands": 0,
+        "timeouts": 0,
+        "retained_samples": 64000,
+        "processing_wall_seconds": 0.89192,
+        "audio_seconds": 3.55,
+        "events": [],
+        "passed": true
+      },
+      {
+        "file": "negative-6.wav",
+        "expected": false,
+        "text": "Ask her about the weather.",
+        "model_initialization_ms": 5672.221,
+        "process_cpu_seconds": 0.813898,
+        "peak_rss_kib": 92028,
+        "stops": 0,
+        "wakes": 0,
+        "commands": 0,
+        "timeouts": 0,
+        "retained_samples": 64000,
+        "processing_wall_seconds": 0.81392,
+        "audio_seconds": 3.15,
+        "events": [],
+        "passed": true
+      },
+      {
+        "file": "negative-7.wav",
+        "expected": false,
+        "text": "Yesterday was Tuesday.",
+        "model_initialization_ms": 5787.363,
+        "process_cpu_seconds": 0.890654,
+        "peak_rss_kib": 92584,
+        "stops": 0,
+        "wakes": 0,
+        "commands": 0,
+        "timeouts": 0,
+        "retained_samples": 64000,
+        "processing_wall_seconds": 0.8907,
+        "audio_seconds": 3.425,
+        "events": [],
+        "passed": true
+      },
+      {
+        "file": "negative-8.wav",
+        "expected": false,
+        "text": "Stop talking.",
+        "model_initialization_ms": 5784.087,
+        "process_cpu_seconds": 0.716451,
+        "peak_rss_kib": 92180,
+        "stops": 0,
+        "wakes": 0,
+        "commands": 0,
+        "timeouts": 0,
+        "retained_samples": 64000,
+        "processing_wall_seconds": 0.71645,
+        "audio_seconds": 2.75,
+        "events": [],
+        "passed": true
+      },
+      {
+        "file": "negative-9.wav",
+        "expected": false,
+        "text": "The master volume is low.",
+        "model_initialization_ms": 5782.227,
+        "process_cpu_seconds": 0.926543,
+        "peak_rss_kib": 92540,
+        "stops": 0,
+        "wakes": 0,
+        "commands": 0,
+        "timeouts": 0,
+        "retained_samples": 64000,
+        "processing_wall_seconds": 0.92656,
+        "audio_seconds": 3.525,
+        "events": [],
+        "passed": true
+      },
+      {
+        "file": "boundary-30s.wav",
+        "expected": true,
+        "model_initialization_ms": 5757.181,
+        "process_cpu_seconds": 8.925612,
+        "peak_rss_kib": 95108,
+        "stops": 0,
+        "wakes": 1,
+        "commands": 1,
+        "timeouts": 0,
+        "retained_samples": 35904,
+        "processing_wall_seconds": 8.9259,
+        "audio_seconds": 34.05,
+        "events": [
+          {
+            "event": "wake",
+            "audio_seconds": 30.432
+          },
+          {
+            "event": "command",
+            "samples": 51585,
+            "audio_seconds": 32.928
+          }
+        ],
+        "passed": true
+      },
+      {
+        "file": "silence-65s.wav",
+        "expected": false,
+        "model_initialization_ms": 5764.583,
+        "process_cpu_seconds": 18.294771,
+        "peak_rss_kib": 96268,
+        "stops": 0,
+        "wakes": 0,
+        "commands": 0,
+        "timeouts": 0,
+        "retained_samples": 64000,
+        "processing_wall_seconds": 18.29531,
+        "audio_seconds": 65.0,
+        "events": [],
+        "passed": true
+      },
+      {
+        "file": "wake-only-timeout.wav",
+        "expected": false,
+        "expect_timeout": true,
+        "model_initialization_ms": 5726.991,
+        "process_cpu_seconds": 1.055896,
+        "peak_rss_kib": 93268,
+        "stops": 0,
+        "wakes": 1,
+        "commands": 0,
+        "timeouts": 1,
+        "retained_samples": 64000,
+        "processing_wall_seconds": 1.05592,
+        "audio_seconds": 8.675,
+        "events": [
+          {
+            "event": "wake",
+            "audio_seconds": 1.44
+          }
+        ],
+        "passed": true
+      },
+      {
+        "file": "am_michael-stop.wav",
+        "text": "Astra, stop talking.",
+        "busy": true,
+        "expected": true,
+        "model_initialization_ms": 5724.839,
+        "process_cpu_seconds": 1.077678,
+        "peak_rss_kib": 92864,
+        "stops": 1,
+        "wakes": 0,
+        "commands": 0,
+        "timeouts": 0,
+        "retained_samples": 64000,
+        "processing_wall_seconds": 1.07772,
+        "audio_seconds": 4.175,
+        "events": [],
+        "passed": true
+      },
+      {
+        "file": "am_michael-clock.wav",
+        "text": "Astra, what's the time?",
+        "busy": false,
+        "expected": true,
+        "model_initialization_ms": 5775.309,
+        "process_cpu_seconds": 0.85507,
+        "peak_rss_kib": 92960,
+        "stops": 0,
+        "wakes": 1,
+        "commands": 1,
+        "timeouts": 0,
+        "retained_samples": 49408,
+        "processing_wall_seconds": 0.85511,
+        "audio_seconds": 4.2,
+        "events": [
+          {
+            "event": "wake",
+            "audio_seconds": 1.76
+          },
+          {
+            "event": "command",
+            "samples": 25856,
+            "audio_seconds": 2.656
+          }
+        ],
+        "passed": true
+      },
+      {
+        "file": "am_michael-garage-on.wav",
+        "text": "Astra, turn on the garage lights.",
+        "busy": false,
+        "expected": true,
+        "model_initialization_ms": 5771.292,
+        "process_cpu_seconds": 0.873865,
+        "peak_rss_kib": 92700,
+        "stops": 0,
+        "wakes": 1,
+        "commands": 1,
+        "timeouts": 0,
+        "retained_samples": 47328,
+        "processing_wall_seconds": 0.87394,
+        "audio_seconds": 4.775,
+        "events": [
+          {
+            "event": "wake",
+            "audio_seconds": 1.76
+          },
+          {
+            "event": "command",
+            "samples": 36096,
+            "audio_seconds": 3.296
+          }
+        ],
+        "passed": true
+      },
+      {
+        "file": "am_michael-bedroom-off.wav",
+        "text": "Astra, turn off the bedroom lights.",
+        "busy": false,
+        "expected": true,
+        "model_initialization_ms": 5780.917,
+        "process_cpu_seconds": 0.878679,
+        "peak_rss_kib": 93392,
+        "stops": 0,
+        "wakes": 1,
+        "commands": 1,
+        "timeouts": 0,
+        "retained_samples": 47104,
+        "processing_wall_seconds": 0.87872,
+        "audio_seconds": 4.8,
+        "events": [
+          {
+            "event": "wake",
+            "audio_seconds": 1.76
+          },
+          {
+            "event": "command",
+            "samples": 36608,
+            "audio_seconds": 3.328
+          }
+        ],
+        "passed": true
+      },
+      {
+        "file": "bm_george-stop.wav",
+        "text": "Astra, stop talking.",
+        "busy": true,
+        "expected": true,
+        "model_initialization_ms": 5778.671,
+        "process_cpu_seconds": 1.102986,
+        "peak_rss_kib": 92512,
+        "stops": 1,
+        "wakes": 0,
+        "commands": 0,
+        "timeouts": 0,
+        "retained_samples": 64000,
+        "processing_wall_seconds": 1.10303,
+        "audio_seconds": 4.35,
+        "events": [],
+        "passed": true
+      },
+      {
+        "file": "bm_george-clock.wav",
+        "text": "Astra, what's the time?",
+        "busy": false,
+        "expected": true,
+        "model_initialization_ms": 5749.636,
+        "process_cpu_seconds": 0.861943,
+        "peak_rss_kib": 93400,
+        "stops": 0,
+        "wakes": 1,
+        "commands": 1,
+        "timeouts": 0,
+        "retained_samples": 48288,
+        "processing_wall_seconds": 0.86199,
+        "audio_seconds": 4.325,
+        "events": [
+          {
+            "event": "wake",
+            "audio_seconds": 1.76
+          },
+          {
+            "event": "command",
+            "samples": 30336,
+            "audio_seconds": 2.816
+          }
+        ],
+        "passed": true
+      },
+      {
+        "file": "bm_george-garage-on.wav",
+        "text": "Astra, turn on the garage lights.",
+        "busy": false,
+        "expected": true,
+        "model_initialization_ms": 5764.179,
+        "process_cpu_seconds": 0.887063,
+        "peak_rss_kib": 93464,
+        "stops": 0,
+        "wakes": 1,
+        "commands": 1,
+        "timeouts": 0,
+        "retained_samples": 46912,
+        "processing_wall_seconds": 0.88708,
+        "audio_seconds": 5.05,
+        "events": [
+          {
+            "event": "wake",
+            "audio_seconds": 1.76
+          },
+          {
+            "event": "command",
+            "samples": 43265,
+            "audio_seconds": 3.584
+          }
+        ],
+        "passed": true
+      },
+      {
+        "file": "bm_george-bedroom-off.wav",
+        "text": "Astra, turn off the bedroom lights.",
+        "busy": false,
+        "expected": true,
+        "model_initialization_ms": 5723.784,
+        "process_cpu_seconds": 0.885185,
+        "peak_rss_kib": 92884,
+        "stops": 0,
+        "wakes": 1,
+        "commands": 1,
+        "timeouts": 0,
+        "retained_samples": 47008,
+        "processing_wall_seconds": 0.88518,
+        "audio_seconds": 4.925,
+        "events": [
+          {
+            "event": "wake",
+            "audio_seconds": 1.76
+          },
+          {
+            "event": "command",
+            "samples": 41217,
+            "audio_seconds": 3.456
+          }
+        ],
+        "passed": true
+      },
+      {
+        "file": "af_heart-stop.wav",
+        "text": "Astra, stop talking.",
+        "busy": true,
+        "expected": true,
+        "model_initialization_ms": 5747.194,
+        "process_cpu_seconds": 1.013522,
+        "peak_rss_kib": 92412,
+        "stops": 1,
+        "wakes": 0,
+        "commands": 0,
+        "timeouts": 0,
+        "retained_samples": 64000,
+        "processing_wall_seconds": 1.01355,
+        "audio_seconds": 4.0,
+        "events": [],
+        "passed": true
+      },
+      {
+        "file": "af_heart-clock.wav",
+        "text": "Astra, what's the time?",
+        "busy": false,
+        "expected": true,
+        "model_initialization_ms": 5763.5,
+        "process_cpu_seconds": 0.788986,
+        "peak_rss_kib": 93016,
+        "stops": 0,
+        "wakes": 1,
+        "commands": 1,
+        "timeouts": 0,
+        "retained_samples": 45728,
+        "processing_wall_seconds": 0.78898,
+        "audio_seconds": 3.925,
+        "events": [
+          {
+            "event": "wake",
+            "audio_seconds": 1.6
+          },
+          {
+            "event": "command",
+            "samples": 25857,
+            "audio_seconds": 2.496
+          }
+        ],
+        "passed": true
+      },
+      {
+        "file": "af_heart-garage-on.wav",
+        "text": "Astra, turn on the garage lights.",
+        "busy": false,
+        "expected": true,
+        "model_initialization_ms": 5808.16,
+        "process_cpu_seconds": 0.811718,
+        "peak_rss_kib": 93264,
+        "stops": 0,
+        "wakes": 1,
+        "commands": 1,
+        "timeouts": 0,
+        "retained_samples": 44800,
+        "processing_wall_seconds": 0.81176,
+        "audio_seconds": 4.6,
+        "events": [
+          {
+            "event": "wake",
+            "audio_seconds": 1.76
+          },
+          {
+            "event": "command",
+            "samples": 35841,
+            "audio_seconds": 3.2
+          }
+        ],
+        "passed": true
+      },
+      {
+        "file": "af_heart-bedroom-off.wav",
+        "text": "Astra, turn off the bedroom lights.",
+        "busy": false,
+        "expected": true,
+        "model_initialization_ms": 5758.342,
+        "process_cpu_seconds": 0.798444,
+        "peak_rss_kib": 92760,
+        "stops": 0,
+        "wakes": 1,
+        "commands": 1,
+        "timeouts": 0,
+        "retained_samples": 44224,
+        "processing_wall_seconds": 0.79846,
+        "audio_seconds": 4.55,
+        "events": [
+          {
+            "event": "wake",
+            "audio_seconds": 1.76
+          },
+          {
+            "event": "command",
+            "samples": 35329,
+            "audio_seconds": 3.168
+          }
+        ],
+        "passed": true
+      }
+    ]
+  },
+  "installed_core": {
+    "scope": "Installed Ubuntu Core; synthetic audio and isolated benchmark terminal, no user conversations read",
+    "stt": {
+      "auto": {
+        "samples": 20,
+        "p50_seconds": 0.7839881685004002,
+        "p95_seconds": 0.8095872110006894,
+        "min_seconds": 0.7530022370010556,
+        "max_seconds": 0.8106356309999683,
+        "first_request_seconds": 2.022363588999724,
+        "last_server_timing": "upload;dur=0.049, decode;dur=0.246, stt;dur=805.765, audio_preprocessing_ms;dur=0.109, model_initialization_ms;dur=0.001, transcription_ms;dur=805.335"
+      },
+      "en": {
+        "samples": 20,
+        "p50_seconds": 0.2848120705002657,
+        "p95_seconds": 0.29009519099963654,
+        "min_seconds": 0.2609440399992309,
+        "max_seconds": 0.2911971209996409,
+        "first_request_seconds": 0.4140593859992805,
+        "last_server_timing": "upload;dur=0.115, decode;dur=0.196, stt;dur=259.129, audio_preprocessing_ms;dur=0.110, model_initialization_ms;dur=0.001, transcription_ms;dur=258.740"
+      }
+    },
+    "tts": {
+      "first_request_seconds": 0.5514806959999987,
+      "samples": 20,
+      "p50_seconds": 0.5469252305001646,
+      "p95_seconds": 0.6001559040014399,
+      "min_seconds": 0.5247523819998605,
+      "max_seconds": 0.6039745420002873
+    },
+    "clock": {
+      "samples": 20,
+      "p50_seconds": 0.0032185965001190198,
+      "p95_seconds": 0.0037410029999591643,
+      "min_seconds": 0.002786999999443651,
+      "max_seconds": 0.004231580000123358
+    },
+    "home": {
+      "allowlisted_lights": 36,
+      "available_lights": 36,
+      "garage_lights": 0
+    },
+    "installed_ai": [
+      {
+        "first_text_seconds": 8.419703883999318,
+        "complete_seconds": 11.495825898999101,
+        "timings": {
+          "context_retrieval_ms": 1.18,
+          "classification_ms": 1.43,
+          "context_construction_ms": 0.031,
+          "first_token_ms": 8409,
+          "load_ms": 2794,
+          "prompt_ms": 5603,
+          "generation_ms": 3075,
+          "total_ms": 11483,
+          "prompt_characters": 1410
+        }
+      },
+      {
+        "first_text_seconds": 0.5374136399987037,
+        "complete_seconds": 3.6916112009985227,
+        "timings": {
+          "context_retrieval_ms": 0.981,
+          "classification_ms": 0.036,
+          "context_construction_ms": 0.03,
+          "first_token_ms": 528,
+          "load_ms": 1,
+          "prompt_ms": 517,
+          "generation_ms": 3153,
+          "total_ms": 3681,
+          "prompt_characters": 1640
+        }
+      },
+      {
+        "first_text_seconds": 1.0672995799995988,
+        "complete_seconds": 4.251348100000541,
+        "timings": {
+          "context_retrieval_ms": 1.293,
+          "classification_ms": 0.049,
+          "context_construction_ms": 0.042,
+          "first_token_ms": 1056,
+          "load_ms": 1,
+          "prompt_ms": 1043,
+          "generation_ms": 3183,
+          "total_ms": 4239,
+          "prompt_characters": 1871
+        }
+      }
+    ],
+    "two_concurrent_requests": [
+      {
+        "first_text_seconds": 0.9333529649993579,
+        "complete_seconds": 2.7956029750002926,
+        "timings": {
+          "context_retrieval_ms": 1.595,
+          "classification_ms": 0.033,
+          "context_construction_ms": 0.026,
+          "first_token_ms": 922,
+          "load_ms": 1,
+          "prompt_ms": 909,
+          "generation_ms": 1858,
+          "total_ms": 2779,
+          "prompt_characters": 2091
+        }
+      },
+      {
+        "first_text_seconds": 3.2039928619997227,
+        "complete_seconds": 5.476004955000462,
+        "timings": {
+          "context_retrieval_ms": 5.122,
+          "classification_ms": 0.019,
+          "context_construction_ms": 0.005,
+          "first_token_ms": 406,
+          "load_ms": 1,
+          "prompt_ms": 360,
+          "generation_ms": 2272,
+          "total_ms": 2677,
+          "prompt_characters": 1292
+        }
+      }
+    ]
+  },
+  "wake_fire_gated": {
+    "scope": "Synthetic file input through native detector; not a microphone acceptance test",
+    "passed": 34,
+    "failed": 0,
+    "cases": [
+      {
+        "file": "am_michael-continuous-splice.wav",
+        "expected": true,
+        "wake_end_seconds": 1.675,
+        "scope": "Synthetic splice with exact boundary",
+        "model_initialization_ms": 5803.517,
+        "process_cpu_seconds": 0.603829,
+        "peak_rss_kib": 92008,
+        "stops": 0,
+        "wakes": 1,
+        "commands": 1,
+        "timeouts": 0,
+        "retained_samples": 33600,
+        "processing_wall_seconds": 0.60637,
+        "audio_seconds": 5.05,
+        "events": [
+          {
+            "event": "wake",
+            "audio_seconds": 1.44
+          },
+          {
+            "event": "command",
+            "samples": 52481,
+            "audio_seconds": 4.0
+          }
+        ],
+        "passed": true
+      },
+      {
+        "file": "am_michael-paused.wav",
+        "expected": true,
+        "wake_end_seconds": 1.675,
+        "scope": "Synthetic splice with exact boundary",
+        "model_initialization_ms": 5653.43,
+        "process_cpu_seconds": 0.613981,
+        "peak_rss_kib": 92712,
+        "stops": 0,
+        "wakes": 1,
+        "commands": 1,
+        "timeouts": 0,
+        "retained_samples": 35520,
+        "processing_wall_seconds": 0.614,
+        "audio_seconds": 5.75,
+        "events": [
+          {
+            "event": "wake",
+            "audio_seconds": 1.44
+          },
+          {
+            "event": "command",
+            "samples": 62721,
+            "audio_seconds": 4.64
+          }
+        ],
+        "passed": true
+      },
+      {
+        "file": "am_michael-natural.wav",
+        "expected": true,
+        "scope": "Natural synthetic continuous utterance; wake endpoint not independently aligned",
+        "model_initialization_ms": 5681.976,
+        "process_cpu_seconds": 0.573108,
+        "peak_rss_kib": 92260,
+        "stops": 0,
+        "wakes": 1,
+        "commands": 1,
+        "timeouts": 0,
+        "retained_samples": 35616,
+        "processing_wall_seconds": 0.5731,
+        "audio_seconds": 4.025,
+        "events": [
+          {
+            "event": "wake",
+            "audio_seconds": 1.44
+          },
+          {
+            "event": "command",
+            "samples": 35073,
+            "audio_seconds": 2.912
+          }
+        ],
+        "passed": true
+      },
+      {
+        "file": "bm_george-continuous-splice.wav",
+        "expected": true,
+        "wake_end_seconds": 1.575,
+        "scope": "Synthetic splice with exact boundary",
+        "model_initialization_ms": 5705.949,
+        "process_cpu_seconds": 0.533037,
+        "peak_rss_kib": 92476,
+        "stops": 0,
+        "wakes": 1,
+        "commands": 1,
+        "timeouts": 0,
+        "retained_samples": 32224,
+        "processing_wall_seconds": 0.53303,
+        "audio_seconds": 4.975,
+        "events": [
+          {
+            "event": "wake",
+            "audio_seconds": 1.28
+          },
+          {
+            "event": "command",
+            "samples": 54529,
+            "audio_seconds": 3.968
+          }
+        ],
+        "passed": true
+      },
+      {
+        "file": "bm_george-paused.wav",
+        "expected": true,
+        "wake_end_seconds": 1.575,
+        "scope": "Synthetic splice with exact boundary",
+        "model_initialization_ms": 5660.086,
+        "process_cpu_seconds": 0.558298,
+        "peak_rss_kib": 92912,
+        "stops": 0,
+        "wakes": 1,
+        "commands": 1,
+        "timeouts": 0,
+        "retained_samples": 32096,
+        "processing_wall_seconds": 0.55832,
+        "audio_seconds": 5.675,
+        "events": [
+          {
+            "event": "wake",
+            "audio_seconds": 1.28
+          },
+          {
+            "event": "command",
+            "samples": 65793,
+            "audio_seconds": 4.672
+          }
+        ],
+        "passed": true
+      },
+      {
+        "file": "bm_george-natural.wav",
+        "expected": true,
+        "scope": "Natural synthetic continuous utterance; wake endpoint not independently aligned",
+        "model_initialization_ms": 5675.243,
+        "process_cpu_seconds": 0.716449,
+        "peak_rss_kib": 92964,
+        "stops": 0,
+        "wakes": 1,
+        "commands": 1,
+        "timeouts": 0,
+        "retained_samples": 32544,
+        "processing_wall_seconds": 0.71648,
+        "audio_seconds": 4.025,
+        "events": [
+          {
+            "event": "wake",
+            "audio_seconds": 1.44
+          },
+          {
+            "event": "command",
+            "samples": 38528,
+            "audio_seconds": 3.008
+          }
+        ],
+        "passed": true
+      },
+      {
+        "file": "af_heart-continuous-splice.wav",
+        "expected": true,
+        "wake_end_seconds": 1.7,
+        "scope": "Synthetic splice with exact boundary",
+        "model_initialization_ms": 5676.576,
+        "process_cpu_seconds": 0.596668,
+        "peak_rss_kib": 92772,
+        "stops": 0,
+        "wakes": 1,
+        "commands": 1,
+        "timeouts": 0,
+        "retained_samples": 30240,
+        "processing_wall_seconds": 0.59667,
+        "audio_seconds": 4.625,
+        "events": [
+          {
+            "event": "wake",
+            "audio_seconds": 1.44
+          },
+          {
+            "event": "command",
+            "samples": 47361,
+            "audio_seconds": 3.68
+          }
+        ],
+        "passed": true
+      },
+      {
+        "file": "af_heart-paused.wav",
+        "expected": true,
+        "wake_end_seconds": 1.7,
+        "scope": "Synthetic splice with exact boundary",
+        "model_initialization_ms": 5677.909,
+        "process_cpu_seconds": 0.622244,
+        "peak_rss_kib": 92812,
+        "stops": 0,
+        "wakes": 1,
+        "commands": 1,
+        "timeouts": 0,
+        "retained_samples": 30112,
+        "processing_wall_seconds": 0.62227,
+        "audio_seconds": 5.325,
+        "events": [
+          {
+            "event": "wake",
+            "audio_seconds": 1.44
+          },
+          {
+            "event": "command",
+            "samples": 58625,
+            "audio_seconds": 4.384
+          }
+        ],
+        "passed": true
+      },
+      {
+        "file": "af_heart-natural.wav",
+        "expected": true,
+        "scope": "Natural synthetic continuous utterance; wake endpoint not independently aligned",
+        "model_initialization_ms": 5711.624,
+        "process_cpu_seconds": 0.485203,
+        "peak_rss_kib": 92808,
+        "stops": 0,
+        "wakes": 1,
+        "commands": 1,
+        "timeouts": 0,
+        "retained_samples": 31360,
+        "processing_wall_seconds": 0.4852,
+        "audio_seconds": 3.7,
+        "events": [
+          {
+            "event": "wake",
+            "audio_seconds": 1.28
+          },
+          {
+            "event": "command",
+            "samples": 33920,
+            "audio_seconds": 2.72
+          }
+        ],
+        "passed": true
+      },
+      {
+        "file": "negative-0.wav",
+        "expected": false,
+        "text": "A star is bright.",
+        "model_initialization_ms": 5652.959,
+        "process_cpu_seconds": 0.922393,
+        "peak_rss_kib": 92036,
+        "stops": 0,
+        "wakes": 0,
+        "commands": 0,
+        "timeouts": 0,
+        "retained_samples": 64000,
+        "processing_wall_seconds": 0.92243,
+        "audio_seconds": 2.925,
+        "events": [],
+        "passed": true
+      },
+      {
+        "file": "negative-1.wav",
+        "expected": false,
+        "text": "Astronomy is interesting.",
+        "model_initialization_ms": 5627.251,
+        "process_cpu_seconds": 1.124503,
+        "peak_rss_kib": 92404,
+        "stops": 0,
+        "wakes": 0,
+        "commands": 0,
+        "timeouts": 0,
+        "retained_samples": 64000,
+        "processing_wall_seconds": 1.12457,
+        "audio_seconds": 3.475,
+        "events": [],
+        "passed": true
+      },
+      {
+        "file": "negative-2.wav",
+        "expected": false,
+        "text": "Extra salt please.",
+        "model_initialization_ms": 5621.8,
+        "process_cpu_seconds": 0.985733,
+        "peak_rss_kib": 92092,
+        "stops": 0,
+        "wakes": 0,
+        "commands": 0,
+        "timeouts": 0,
+        "retained_samples": 64000,
+        "processing_wall_seconds": 0.98573,
+        "audio_seconds": 3.125,
+        "events": [],
+        "passed": true
+      },
+      {
+        "file": "negative-3.wav",
+        "expected": false,
+        "text": "Turn off the garage lights.",
+        "model_initialization_ms": 5676.418,
+        "process_cpu_seconds": 1.112542,
+        "peak_rss_kib": 92316,
+        "stops": 0,
+        "wakes": 0,
+        "commands": 0,
+        "timeouts": 0,
+        "retained_samples": 64000,
+        "processing_wall_seconds": 1.11259,
+        "audio_seconds": 3.4,
+        "events": [],
+        "passed": true
+      },
+      {
+        "file": "negative-4.wav",
+        "expected": false,
+        "text": "Pause the radio.",
+        "model_initialization_ms": 5659.032,
+        "process_cpu_seconds": 0.897071,
+        "peak_rss_kib": 92528,
+        "stops": 0,
+        "wakes": 0,
+        "commands": 0,
+        "timeouts": 0,
+        "retained_samples": 64000,
+        "processing_wall_seconds": 0.8971,
+        "audio_seconds": 2.975,
+        "events": [],
+        "passed": true
+      },
+      {
+        "file": "negative-5.wav",
+        "expected": false,
+        "text": "An asteroid is approaching.",
+        "model_initialization_ms": 5691.918,
+        "process_cpu_seconds": 1.127564,
+        "peak_rss_kib": 92436,
+        "stops": 0,
+        "wakes": 0,
+        "commands": 0,
+        "timeouts": 0,
+        "retained_samples": 64000,
+        "processing_wall_seconds": 1.12759,
+        "audio_seconds": 3.55,
+        "events": [],
+        "passed": true
+      },
+      {
+        "file": "negative-6.wav",
+        "expected": false,
+        "text": "Ask her about the weather.",
+        "model_initialization_ms": 5651.317,
+        "process_cpu_seconds": 1.003231,
+        "peak_rss_kib": 91996,
+        "stops": 0,
+        "wakes": 0,
+        "commands": 0,
+        "timeouts": 0,
+        "retained_samples": 64000,
+        "processing_wall_seconds": 1.00328,
+        "audio_seconds": 3.15,
+        "events": [],
+        "passed": true
+      },
+      {
+        "file": "negative-7.wav",
+        "expected": false,
+        "text": "Yesterday was Tuesday.",
+        "model_initialization_ms": 5693.199,
+        "process_cpu_seconds": 1.060608,
+        "peak_rss_kib": 92560,
+        "stops": 0,
+        "wakes": 0,
+        "commands": 0,
+        "timeouts": 0,
+        "retained_samples": 64000,
+        "processing_wall_seconds": 1.06064,
+        "audio_seconds": 3.425,
+        "events": [],
+        "passed": true
+      },
+      {
+        "file": "negative-8.wav",
+        "expected": false,
+        "text": "Stop talking.",
+        "model_initialization_ms": 5682.837,
+        "process_cpu_seconds": 0.881064,
+        "peak_rss_kib": 92164,
+        "stops": 0,
+        "wakes": 0,
+        "commands": 0,
+        "timeouts": 0,
+        "retained_samples": 64000,
+        "processing_wall_seconds": 0.88109,
+        "audio_seconds": 2.75,
+        "events": [],
+        "passed": true
+      },
+      {
+        "file": "negative-9.wav",
+        "expected": false,
+        "text": "The master volume is low.",
+        "model_initialization_ms": 5675.607,
+        "process_cpu_seconds": 1.112802,
+        "peak_rss_kib": 91940,
+        "stops": 0,
+        "wakes": 0,
+        "commands": 0,
+        "timeouts": 0,
+        "retained_samples": 64000,
+        "processing_wall_seconds": 1.11283,
+        "audio_seconds": 3.525,
+        "events": [],
+        "passed": true
+      },
+      {
+        "file": "boundary-30s.wav",
+        "expected": true,
+        "model_initialization_ms": 5741.633,
+        "process_cpu_seconds": 3.102104,
+        "peak_rss_kib": 94724,
+        "stops": 0,
+        "wakes": 1,
+        "commands": 1,
+        "timeouts": 0,
+        "retained_samples": 33856,
+        "processing_wall_seconds": 3.18668,
+        "audio_seconds": 34.05,
+        "events": [
+          {
+            "event": "wake",
+            "audio_seconds": 30.496
+          },
+          {
+            "event": "command",
+            "samples": 71936,
+            "audio_seconds": 32.992
+          }
+        ],
+        "passed": true
+      },
+      {
+        "file": "silence-65s.wav",
+        "expected": false,
+        "model_initialization_ms": 5800.443,
+        "process_cpu_seconds": 3.72349,
+        "peak_rss_kib": 90132,
+        "stops": 0,
+        "wakes": 0,
+        "commands": 0,
+        "timeouts": 0,
+        "retained_samples": 64000,
+        "processing_wall_seconds": 3.72499,
+        "audio_seconds": 65.0,
+        "events": [],
+        "passed": true
+      },
+      {
+        "file": "wake-only-timeout.wav",
+        "expected": false,
+        "expect_timeout": true,
+        "model_initialization_ms": 6267.925,
+        "process_cpu_seconds": 0.759709,
+        "peak_rss_kib": 92520,
+        "stops": 0,
+        "wakes": 1,
+        "commands": 0,
+        "timeouts": 1,
+        "retained_samples": 64000,
+        "processing_wall_seconds": 0.75973,
+        "audio_seconds": 8.675,
+        "events": [
+          {
+            "event": "wake",
+            "audio_seconds": 1.44
+          }
+        ],
+        "passed": true
+      },
+      {
+        "file": "am_michael-stop.wav",
+        "text": "Astra, stop talking.",
+        "busy": true,
+        "expected": true,
+        "model_initialization_ms": 6034.618,
+        "process_cpu_seconds": 1.176098,
+        "peak_rss_kib": 92552,
+        "stops": 1,
+        "wakes": 0,
+        "commands": 0,
+        "timeouts": 0,
+        "retained_samples": 64000,
+        "processing_wall_seconds": 1.17612,
+        "audio_seconds": 4.175,
+        "events": [],
+        "passed": true
+      },
+      {
+        "file": "am_michael-clock.wav",
+        "text": "Astra, what's the time?",
+        "busy": false,
+        "expected": true,
+        "model_initialization_ms": 5804.063,
+        "process_cpu_seconds": 0.834763,
+        "peak_rss_kib": 92568,
+        "stops": 0,
+        "wakes": 1,
+        "commands": 1,
+        "timeouts": 0,
+        "retained_samples": 49408,
+        "processing_wall_seconds": 0.83476,
+        "audio_seconds": 4.2,
+        "events": [
+          {
+            "event": "wake",
+            "audio_seconds": 1.76
+          },
+          {
+            "event": "command",
+            "samples": 25856,
+            "audio_seconds": 2.656
+          }
+        ],
+        "passed": true
+      },
+      {
+        "file": "am_michael-garage-on.wav",
+        "text": "Astra, turn on the garage lights.",
+        "busy": false,
+        "expected": true,
+        "model_initialization_ms": 5778.973,
+        "process_cpu_seconds": 0.84886,
+        "peak_rss_kib": 92804,
+        "stops": 0,
+        "wakes": 1,
+        "commands": 1,
+        "timeouts": 0,
+        "retained_samples": 47328,
+        "processing_wall_seconds": 0.84886,
+        "audio_seconds": 4.775,
+        "events": [
+          {
+            "event": "wake",
+            "audio_seconds": 1.76
+          },
+          {
+            "event": "command",
+            "samples": 36096,
+            "audio_seconds": 3.296
+          }
+        ],
+        "passed": true
+      },
+      {
+        "file": "am_michael-bedroom-off.wav",
+        "text": "Astra, turn off the bedroom lights.",
+        "busy": false,
+        "expected": true,
+        "model_initialization_ms": 5741.322,
+        "process_cpu_seconds": 0.857816,
+        "peak_rss_kib": 92320,
+        "stops": 0,
+        "wakes": 1,
+        "commands": 1,
+        "timeouts": 0,
+        "retained_samples": 47104,
+        "processing_wall_seconds": 0.85784,
+        "audio_seconds": 4.8,
+        "events": [
+          {
+            "event": "wake",
+            "audio_seconds": 1.76
+          },
+          {
+            "event": "command",
+            "samples": 36608,
+            "audio_seconds": 3.328
+          }
+        ],
+        "passed": true
+      },
+      {
+        "file": "bm_george-stop.wav",
+        "text": "Astra, stop talking.",
+        "busy": true,
+        "expected": true,
+        "model_initialization_ms": 5751.673,
+        "process_cpu_seconds": 1.214703,
+        "peak_rss_kib": 92764,
+        "stops": 1,
+        "wakes": 0,
+        "commands": 0,
+        "timeouts": 0,
+        "retained_samples": 64000,
+        "processing_wall_seconds": 1.21473,
+        "audio_seconds": 4.35,
+        "events": [],
+        "passed": true
+      },
+      {
+        "file": "bm_george-clock.wav",
+        "text": "Astra, what's the time?",
+        "busy": false,
+        "expected": true,
+        "model_initialization_ms": 5822.607,
+        "process_cpu_seconds": 0.841191,
+        "peak_rss_kib": 92896,
+        "stops": 0,
+        "wakes": 1,
+        "commands": 1,
+        "timeouts": 0,
+        "retained_samples": 48288,
+        "processing_wall_seconds": 0.84122,
+        "audio_seconds": 4.325,
+        "events": [
+          {
+            "event": "wake",
+            "audio_seconds": 1.76
+          },
+          {
+            "event": "command",
+            "samples": 30336,
+            "audio_seconds": 2.816
+          }
+        ],
+        "passed": true
+      },
+      {
+        "file": "bm_george-garage-on.wav",
+        "text": "Astra, turn on the garage lights.",
+        "busy": false,
+        "expected": true,
+        "model_initialization_ms": 5879.316,
+        "process_cpu_seconds": 0.874961,
+        "peak_rss_kib": 92772,
+        "stops": 0,
+        "wakes": 1,
+        "commands": 1,
+        "timeouts": 0,
+        "retained_samples": 46912,
+        "processing_wall_seconds": 0.87496,
+        "audio_seconds": 5.05,
+        "events": [
+          {
+            "event": "wake",
+            "audio_seconds": 1.76
+          },
+          {
+            "event": "command",
+            "samples": 43265,
+            "audio_seconds": 3.584
+          }
+        ],
+        "passed": true
+      },
+      {
+        "file": "bm_george-bedroom-off.wav",
+        "text": "Astra, turn off the bedroom lights.",
+        "busy": false,
+        "expected": true,
+        "model_initialization_ms": 5742.691,
+        "process_cpu_seconds": 0.910631,
+        "peak_rss_kib": 92904,
+        "stops": 0,
+        "wakes": 1,
+        "commands": 1,
+        "timeouts": 0,
+        "retained_samples": 47008,
+        "processing_wall_seconds": 0.91065,
+        "audio_seconds": 4.925,
+        "events": [
+          {
+            "event": "wake",
+            "audio_seconds": 1.76
+          },
+          {
+            "event": "command",
+            "samples": 41217,
+            "audio_seconds": 3.456
+          }
+        ],
+        "passed": true
+      },
+      {
+        "file": "af_heart-stop.wav",
+        "text": "Astra, stop talking.",
+        "busy": true,
+        "expected": true,
+        "model_initialization_ms": 5803.138,
+        "process_cpu_seconds": 1.301343,
+        "peak_rss_kib": 92288,
+        "stops": 1,
+        "wakes": 0,
+        "commands": 0,
+        "timeouts": 0,
+        "retained_samples": 64000,
+        "processing_wall_seconds": 1.30137,
+        "audio_seconds": 4.0,
+        "events": [],
+        "passed": true
+      },
+      {
+        "file": "af_heart-clock.wav",
+        "text": "Astra, what's the time?",
+        "busy": false,
+        "expected": true,
+        "model_initialization_ms": 5814.086,
+        "process_cpu_seconds": 0.611107,
+        "peak_rss_kib": 92560,
+        "stops": 0,
+        "wakes": 1,
+        "commands": 1,
+        "timeouts": 0,
+        "retained_samples": 45728,
+        "processing_wall_seconds": 0.61113,
+        "audio_seconds": 3.925,
+        "events": [
+          {
+            "event": "wake",
+            "audio_seconds": 1.6
+          },
+          {
+            "event": "command",
+            "samples": 25857,
+            "audio_seconds": 2.496
+          }
+        ],
+        "passed": true
+      },
+      {
+        "file": "af_heart-garage-on.wav",
+        "text": "Astra, turn on the garage lights.",
+        "busy": false,
+        "expected": true,
+        "model_initialization_ms": 5864.631,
+        "process_cpu_seconds": 0.847589,
+        "peak_rss_kib": 92756,
+        "stops": 0,
+        "wakes": 1,
+        "commands": 1,
+        "timeouts": 0,
+        "retained_samples": 44800,
+        "processing_wall_seconds": 0.84762,
+        "audio_seconds": 4.6,
+        "events": [
+          {
+            "event": "wake",
+            "audio_seconds": 1.76
+          },
+          {
+            "event": "command",
+            "samples": 35841,
+            "audio_seconds": 3.2
+          }
+        ],
+        "passed": true
+      },
+      {
+        "file": "af_heart-bedroom-off.wav",
+        "text": "Astra, turn off the bedroom lights.",
+        "busy": false,
+        "expected": true,
+        "model_initialization_ms": 5804.83,
+        "process_cpu_seconds": 0.846807,
+        "peak_rss_kib": 92852,
+        "stops": 0,
+        "wakes": 1,
+        "commands": 1,
+        "timeouts": 0,
+        "retained_samples": 44224,
+        "processing_wall_seconds": 0.84687,
+        "audio_seconds": 4.55,
+        "events": [
+          {
+            "event": "wake",
+            "audio_seconds": 1.76
+          },
+          {
+            "event": "command",
+            "samples": 35329,
+            "audio_seconds": 3.168
+          }
+        ],
+        "passed": true
+      }
+    ]
+  },
+  "android_idle_ungated": {
+    "scope": "Actual foreground ASTRA app, whole-process counters including UI/network; live environment, not isolated detector CPU",
+    "pid": 9962,
+    "samples": [
+      {
+        "seconds": 5.166940167,
+        "cpu_percent_one_core": 69.86726927972185,
+        "rss_kib": 398016,
+        "peak_rss_kib": 428444
+      },
+      {
+        "seconds": 5.1566160000000005,
+        "cpu_percent_one_core": 68.64967257596842,
+        "rss_kib": 398016,
+        "peak_rss_kib": 428444
+      },
+      {
+        "seconds": 5.202059917,
+        "cpu_percent_one_core": 69.78004978638158,
+        "rss_kib": 398016,
+        "peak_rss_kib": 428444
+      },
+      {
+        "seconds": 5.177590083000002,
+        "cpu_percent_one_core": 70.30297767201588,
+        "rss_kib": 397900,
+        "peak_rss_kib": 428444
+      },
+      {
+        "seconds": 5.143350457999997,
+        "cpu_percent_one_core": 67.66017654090027,
+        "rss_kib": 398156,
+        "peak_rss_kib": 428444
+      },
+      {
+        "seconds": 5.175400792000001,
+        "cpu_percent_one_core": 66.66150388454783,
+        "rss_kib": 398156,
+        "peak_rss_kib": 428444
+      }
+    ]
+  },
+  "android_idle_listening_off": {
+    "scope": "Actual foreground ASTRA app, whole-process counters including UI/network; live environment, not isolated detector CPU",
+    "pid": 9962,
+    "samples": [
+      {
+        "seconds": 5.122792625,
+        "cpu_percent_one_core": 1.5616482230724693,
+        "rss_kib": 398776,
+        "peak_rss_kib": 428444
+      },
+      {
+        "seconds": 5.133193958,
+        "cpu_percent_one_core": 1.5584838728979118,
+        "rss_kib": 397396,
+        "peak_rss_kib": 428444
+      },
+      {
+        "seconds": 5.153773333,
+        "cpu_percent_one_core": 0.9701629615692685,
+        "rss_kib": 397392,
+        "peak_rss_kib": 428444
+      },
+      {
+        "seconds": 5.112653417000001,
+        "cpu_percent_one_core": 0.782372610413932,
+        "rss_kib": 397392,
+        "peak_rss_kib": 428444
+      },
+      {
+        "seconds": 5.12498175,
+        "cpu_percent_one_core": 0.9756132302324784,
+        "rss_kib": 397392,
+        "peak_rss_kib": 428444
+      },
+      {
+        "seconds": 5.139123625,
+        "cpu_percent_one_core": 0.9729285311753908,
+        "rss_kib": 397392,
+        "peak_rss_kib": 428444
+      }
+    ]
+  }
+}

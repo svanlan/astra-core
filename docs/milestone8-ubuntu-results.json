@@ -1,0 +1,392 @@
+{
+  "date": "2026-11-24",
+  "status": "Ubuntu local AI and speech verified; tablet build 13 installed and launched; GPT is not configured",
+  "host": "192.168.68.85",
+  "core_version": "0.8",
+  "core_runtime_files_matched": 29,
+  "services": {
+    "astra-core": "active and enabled",
+    "ollama": "active and enabled",
+    "astra-kokoro": "active and enabled"
+  },
+  "security": {
+    "core_runs_as": "astra",
+    "ProtectSystem": "strict",
+    "ProtectHome": true,
+    "NoNewPrivileges": true,
+    "existing_environment_file_unchanged": true,
+    "ollama_bind": "127.0.0.1:11434",
+    "kokoro_transport": "private Unix socket, mode 0700 parent, astra account",
+    "cloud_enabled": false,
+    "credentials_modified": false
+  },
+  "tests": {
+    "ubuntu_python314": {
+      "passed": 123,
+      "failed": 0
+    },
+    "local_followup_ai_and_deployment": {
+      "passed": 81,
+      "failed": 0
+    }
+  },
+  "ollama": {
+    "hardware": "AMD Ryzen 7 6800H / 32 GB / Ubuntu 26.04 / CPU",
+    "runtime": "Ollama 0.40.18, CPU, 4 threads, 8192 context, 96-token ceiling",
+    "cpu_metric": "Peak sampled ps process-lifetime CPU percentage; 100% is one core",
+    "measurements": [
+      {
+        "model": "qwen3:4b-instruct-2507-q4_K_M",
+        "single": [
+          {
+            "prompt": "What is a neutron star? Answer in two sentences.",
+            "first_token_seconds": 3.174174158999449,
+            "total_seconds": 6.621060407000186,
+            "response": "A neutron star is a highly dense, compact star that forms from the collapsed core of a massive star after a supernova explosion. It is composed mostly of neutrons and has a mass greater than that of the Sun compressed into a sphere only about 20 kilometers in diameter.",
+            "load_seconds": 2.793938394,
+            "output_tokens": 57,
+            "prompt_eval_seconds": 0.377284,
+            "generation_seconds": 3.447258
+          },
+          {
+            "prompt": "The first color is violet. What color did I name? Answer briefly.",
+            "first_token_seconds": 0.40028372800043144,
+            "total_seconds": 0.6463688170006208,
+            "response": "You named violet.",
+            "load_seconds": 0.000515743,
+            "output_tokens": 5,
+            "prompt_eval_seconds": 0.393744,
+            "generation_seconds": 0.246118
+          },
+          {
+            "prompt": "Classify: turn off the garage lights. Reply with JSON containing action and target only.",
+            "first_token_seconds": 0.45845434900002147,
+            "total_seconds": 1.6242434690002483,
+            "response": "{\n  \"action\": \"turn off\",\n  \"target\": \"garage lights\"\n}",
+            "load_seconds": 0.000469056,
+            "output_tokens": 20,
+            "prompt_eval_seconds": 0.454345,
+            "generation_seconds": 1.165813
+          }
+        ],
+        "two_concurrent": [
+          {
+            "prompt": "Explain black holes in two sentences.",
+            "first_token_seconds": 3.58250289300031,
+            "total_seconds": 6.778757609999957,
+            "response": "A black hole is a region in space where gravity is so strong that nothing, not even light, can escape from it. They form when massive stars collapse at the end of their life cycle, squeezing their mass into an incredibly small point called a singularity.",
+            "load_seconds": 0.000779737,
+            "output_tokens": 53,
+            "prompt_eval_seconds": 0.061034,
+            "generation_seconds": 3.196322
+          },
+          {
+            "prompt": "Explain black holes in two sentences.",
+            "first_token_seconds": 0.3199547510002958,
+            "total_seconds": 3.51451395300046,
+            "response": "A black hole is a region in space where gravity is so strong that nothing, not even light, can escape from it. They form when massive stars collapse at the end of their life cycle, squeezing their mass into an incredibly small point called a singularity.",
+            "load_seconds": 0.000479075,
+            "output_tokens": 53,
+            "prompt_eval_seconds": 0.31493,
+            "generation_seconds": 3.194662
+          }
+        ],
+        "two_concurrent_wall_seconds": 6.779011132999585,
+        "peak_ollama_tree_rss_kib": 3780060,
+        "peak_ollama_tree_cpu_percent": 390.1,
+        "loaded_models": {
+          "models": [
+            {
+              "name": "qwen3:4b-instruct-2507-q4_K_M",
+              "model": "qwen3:4b-instruct-2507-q4_K_M",
+              "size": 3888675552,
+              "digest": "0edcdef34593eac1aa2be9c7d06c432dcf81945adca5eca2f27662c18f168ba0",
+              "details": {
+                "parent_model": "",
+                "format": "gguf",
+                "family": "qwen3",
+                "families": [
+                  "qwen3"
+                ],
+                "parameter_size": "4.0B",
+                "quantization_level": "Q4_K_M"
+              },
+              "expires_at": "2026-11-24T15:00:53.906898446-06:00",
+              "size_vram": 0,
+              "context_length": 8192,
+              "runner": "llamacpp"
+            }
+          ]
+        }
+      },
+      {
+        "model": "qwen3:8b-q4_K_M",
+        "single": [
+          {
+            "prompt": "What is a neutron star? Answer in two sentences.",
+            "first_token_seconds": 5.784891059999609,
+            "total_seconds": 11.878343112999573,
+            "response": "A neutron star is an extremely dense, compact star that forms from the remnants of a massive star's supernova explosion. It is composed mostly of neutrons and has a mass similar to the Sun but compressed into a sphere about 20 kilometers in diameter.",
+            "load_seconds": 4.797136356,
+            "output_tokens": 53,
+            "prompt_eval_seconds": 0.985315,
+            "generation_seconds": 6.093416
+          },
+          {
+            "prompt": "The first color is violet. What color did I name? Answer briefly.",
+            "first_token_seconds": 1.0566535130001284,
+            "total_seconds": 1.4099227750002683,
+            "response": "Violet.",
+            "load_seconds": 0.000655795,
+            "output_tokens": 4,
+            "prompt_eval_seconds": 1.050136,
+            "generation_seconds": 0.353056
+          },
+          {
+            "prompt": "Classify: turn off the garage lights. Reply with JSON containing action and target only.",
+            "first_token_seconds": 1.1782872819994736,
+            "total_seconds": 3.4083855029994083,
+            "response": "{\n  \"action\": \"turn off\",\n  \"target\": \"garage lights\"\n}",
+            "load_seconds": 0.000556599,
+            "output_tokens": 20,
+            "prompt_eval_seconds": 1.173029,
+            "generation_seconds": 2.23
+          }
+        ],
+        "two_concurrent": [
+          {
+            "prompt": "Explain black holes in two sentences.",
+            "first_token_seconds": 6.806374237999989,
+            "total_seconds": 12.680087076000746,
+            "response": "A black hole is a region in space where gravity is so strong that not even light can escape its pull. It forms when a massive star collapses under its own gravity, creating a point of infinite density called a singularity surrounded by an event horizon.",
+            "load_seconds": 0.000916772,
+            "output_tokens": 51,
+            "prompt_eval_seconds": 0.116814,
+            "generation_seconds": 5.873571
+          },
+          {
+            "prompt": "Explain black holes in two sentences.",
+            "first_token_seconds": 0.8049598689995037,
+            "total_seconds": 6.682859024999743,
+            "response": "A black hole is a region in space where gravity is so strong that not even light can escape its pull. It forms when a massive star collapses under its own gravity, creating a point of infinite density called a singularity surrounded by an event horizon.",
+            "load_seconds": 0.000670993,
+            "output_tokens": 51,
+            "prompt_eval_seconds": 0.798893,
+            "generation_seconds": 5.877765
+          }
+        ],
+        "two_concurrent_wall_seconds": 12.680395942999894,
+        "peak_ollama_tree_rss_kib": 6450856,
+        "peak_ollama_tree_cpu_percent": 390.6,
+        "loaded_models": {
+          "models": [
+            {
+              "name": "qwen3:8b-q4_K_M",
+              "model": "qwen3:8b-q4_K_M",
+              "size": 6679680778,
+              "digest": "500a1f067a9f782620b40bee6f7b0c89e17ae61f686b92c24933e4ca4b2b8b41",
+              "details": {
+                "parent_model": "",
+                "format": "gguf",
+                "family": "qwen3",
+                "families": [
+                  "qwen3"
+                ],
+                "parameter_size": "8.2B",
+                "quantization_level": "Q4_K_M"
+              },
+              "expires_at": "2026-11-24T15:01:23.285554224-06:00",
+              "size_vram": 0,
+              "context_length": 8192,
+              "runner": "llamacpp"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "speech": {
+    "hardware": "AMD Ryzen 7 6800H / 32 GB / Ubuntu 26.04 / CPU / Python 3.12",
+    "input": "Synthetic voice only; no microphone recording retained",
+    "threads": 4,
+    "tts_first_including_weight_download_seconds": 17.325877121000303,
+    "tts_warm_seconds": 0.9993813290002436,
+    "audio_seconds": 4.0,
+    "stt_model_load_including_download_seconds": 5.252858251999896,
+    "stt_first_seconds": 1.0501014860001305,
+    "recognized": "ASDRA is ready. Turn off the garage lights.",
+    "language": "en",
+    "stt_warm_seconds": 0.7158480999996755,
+    "process_peak_rss_bytes": 1732268032
+  },
+  "live_core": {
+    "diagnostics": {
+      "configuration": "valid",
+      "liveness": "ok",
+      "storage": "writable",
+      "readiness": "ok",
+      "home_assistant": "reachable",
+      "local_ai": "model available",
+      "cloud_ai": "disabled"
+    },
+    "checks": [
+      {
+        "name": "authenticated_voices",
+        "status": 200
+      },
+      {
+        "name": "invalid_auth_rejected",
+        "status": 401
+      },
+      {
+        "name": "live_tts_am_michael",
+        "seconds": 5.142087712999455,
+        "bytes": 192044,
+        "status": 200
+      },
+      {
+        "name": "live_tts_bm_george",
+        "seconds": 2.238651285000742,
+        "bytes": 199244,
+        "status": 200
+      },
+      {
+        "name": "live_tts_af_heart",
+        "seconds": 0.846567096000399,
+        "bytes": 176444,
+        "status": 200
+      },
+      {
+        "name": "live_stt_synthetic_loopback",
+        "seconds": 10.794307099999969,
+        "status": 200,
+        "recognized": "ASDRA is ready. Turn off the garage lights."
+      },
+      {
+        "name": "live_tts_rate_0.8",
+        "status": 200
+      },
+      {
+        "name": "live_tts_rate_1.2",
+        "status": 200
+      }
+    ],
+    "home_inventory": {
+      "status": "connected",
+      "allowlisted_lights": 36,
+      "available_lights": 36,
+      "scope": "Read-only registry and state requests; no household actions"
+    }
+  },
+  "isolated_real_model": {
+    "scope": "Real Ubuntu CPU model and Core; isolated synthetic database; household actions disabled",
+    "checks": [
+      {
+        "text": "What is a neutron star? Answer in two sentences.",
+        "status": 200,
+        "provider": "ollama",
+        "tool": null,
+        "seconds": 11.316724718999467,
+        "response": "A neutron star is the dense, collapsed core of a massive star that has undergone a supernova explosion. It packs about 1.4 to 2.5 times the mass of our Sun into a sphere only about 20 kilometers wide, making it one of the densest objects in the universe."
+      },
+      {
+        "text": "Explain that in more detail in two sentences.",
+        "status": 200,
+        "provider": "ollama",
+        "tool": null,
+        "seconds": 4.644221024000217,
+        "response": "A neutron star is the remnant of a massive star that collapsed under its own gravity after a supernova explosion, compressing protons and electrons into neutrons. It is incredibly dense\u2014about the mass of our Sun squeezed into a city-sized volume\u2014and rotates rapidly, emitting powerful electromagnetic signals like pulsars."
+      },
+      {
+        "text": "The first color is violet. Acknowledge in one word.",
+        "status": 200,
+        "provider": "ollama",
+        "tool": null,
+        "seconds": 0.7803169750004599,
+        "response": "Violet."
+      },
+      {
+        "text": "What color did I name? Answer in one word.",
+        "status": 200,
+        "provider": "ollama",
+        "tool": null,
+        "seconds": 0.7524336280002899,
+        "response": "Violet."
+      },
+      {
+        "text": "Remember that I prefer concise answers",
+        "status": 200,
+        "provider": "local_tool",
+        "tool": "remember",
+        "seconds": 0.006042585000614054,
+        "response": "Saved that preference. You can view or delete it in Memory."
+      },
+      {
+        "text": "Set a 10-minute oven timer",
+        "status": 200,
+        "provider": "local_tool",
+        "tool": "timer",
+        "seconds": 6.427999277999334,
+        "response": "Oven set for 600 seconds. Alerts are delivered while ASTRA is open."
+      },
+      {
+        "text": "Set a 10-minute oven timer",
+        "status": 200,
+        "provider": "local_tool",
+        "tool": "timer",
+        "seconds": 0.00296785299997282,
+        "response": "Oven set for 600 seconds. Alerts are delivered while ASTRA is open."
+      },
+      {
+        "text": "Are you using local AI or GPT?",
+        "status": 200,
+        "provider": "local_tool",
+        "tool": "health",
+        "seconds": 0.004575205000037386,
+        "response": "ASTRA Core is reachable. Terminal 4c3dc84a-75b0-432a-8e06-e939e8d3c945. Mode: LOCAL_ONLY. This reply used a local tool; no GPT request was made."
+      },
+      {
+        "text": "Explain black holes in one sentence.",
+        "status": 200,
+        "provider": "ollama",
+        "tool": null,
+        "seconds": 2.0317945499991765,
+        "response": "Black holes are regions of spacetime where gravity is so intense that nothing, not even light, can escape from them."
+      },
+      {
+        "text": "Explain black holes in one sentence.",
+        "status": 200,
+        "provider": "ollama",
+        "tool": null,
+        "seconds": 11.2214990020002,
+        "response": "Black holes are regions of spacetime where gravity is so strong that nothing, not even light, can escape from them."
+      }
+    ],
+    "two_terminals_wall_seconds": 11.221955283999705,
+    "cloud_calls": 0,
+    "timer_deduplication": "passed",
+    "memory_and_terminal_isolation": "passed",
+    "passed": true
+  },
+  "tablet": {
+    "installed_build": 13,
+    "package": "org.astra.terminal",
+    "terminal_identity_preserved": true,
+    "core_address_preserved": "http://192.168.68.85:8765",
+    "install_mode": "in-place -r",
+    "app_data_cleared": false,
+    "launched": true,
+    "process_running": true,
+    "tablet_ip": "192.168.68.78",
+    "startup_fatal_errors": [],
+    "backend_tcp_connection_seen": true,
+    "signing_certificate_matches": true,
+    "explicit_user_install_approval": true
+  },
+  "unverified": [
+    "Live OpenAI API (no server key/model; cloud disabled)",
+    "Fire microphone, real-room noise, audio focus and Bluetooth",
+    "Production household actuation and terminal media playback"
+  ],
+  "database_backup": "/var/lib/astra/backups/astra-20261124T205623634883Z.sqlite3"
+}

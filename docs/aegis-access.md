@@ -1,0 +1,7 @@
+# AEGIS access
+
+NEXUS reads inventory through Core's existing Home Assistant integration. Core can also load a Home Assistant token from the service-scoped systemd credential named `aegis-home-assistant`. Only enroll a token authorized for the configured Home Assistant origin and existing ASTRA capabilities. Core's device and action allowlists still apply. The browser receives neither the credential nor its value.
+
+An administrator can enroll it on Core by passing the token privately on standard input to `systemd-creds encrypt --name=aegis-home-assistant - /etc/credstore.encrypted/aegis-home-assistant` and adding `LoadCredentialEncrypted=aegis-home-assistant:/etc/credstore.encrypted/aegis-home-assistant` to the Core service. Keep the encrypted file root-owned and private. Reload and restart Core during an authorized maintenance window, then verify Home Assistant connectivity. Rotate by replacing the encrypted credential under the same name and repeating verification. Revoke the token in Home Assistant and remove its systemd credential mapping to remove unattended access. The existing configured token remains the fallback when no encrypted credential is enrolled.
+
+Recovery is disabled in production. The policy can verify a start on an explicitly enrolled adapter. This milestone tests a simulated broker and dependent bridge. There are no production Docker, SSH, sudo, or shell adapters and no browser or model execution endpoint.

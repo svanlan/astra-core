@@ -1,0 +1,102 @@
+[
+  {
+    "file": "LICENSE-apache2.txt",
+    "bytes": 11358,
+    "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+  },
+  {
+    "file": "LICENSE-onnxruntime.txt",
+    "bytes": 1073,
+    "sha256": "2f07c72751aed99790b8a4869cf2311df85a860b22ded05fa22803587a48922c"
+  },
+  {
+    "file": "LICENSE-silero.txt",
+    "bytes": 1075,
+    "sha256": "2e63e9a38b6e8fc0c7bc37ce174caca1862870856c6daf5697cfb785e925520b"
+  },
+  {
+    "file": "NOTICE-android-cxx.txt",
+    "bytes": 1475,
+    "sha256": "9702de7e4117a8e2b20dafab11ffda58c198aede066406496bef670d40a22138"
+  },
+  {
+    "file": "NOTICE-onnxruntime.txt",
+    "bytes": 334795,
+    "sha256": "d8696258afcf9df7827a5e01d6b6d55ee9b461b4e82020f5f48242deb9cc2270"
+  },
+  {
+    "file": "NOTICE.txt",
+    "bytes": 1028,
+    "sha256": "19460ff9f56c0ba70094a9a3fd8062ff84a1e6a6bda0403ed07c133dd039f8a9"
+  },
+  {
+    "file": "decoder.onnx",
+    "bytes": 759829,
+    "sha256": "63a22dd60f40fff082ac3e09afa507f6787da36df76ded2fbe145fa233e22c21"
+  },
+  {
+    "file": "encoder.onnx",
+    "bytes": 4600657,
+    "sha256": "2ca84d6bfe73e1ea3c9c49f600f7cad1c9ddd423c53c906b8bfe802444dd78d5"
+  },
+  {
+    "file": "english/decoder.onnx",
+    "bytes": 1063189,
+    "sha256": "f61ebd3eed3773a44d088d53dfae92dbb6aec4839f4dcaee2d402414741663a3"
+  },
+  {
+    "file": "english/encoder.onnx",
+    "bytes": 4807159,
+    "sha256": "1e721676515bcd42a186979733981213c66c80db680e1cc582dfedf3be76e678"
+  },
+  {
+    "file": "english/joiner.onnx",
+    "bytes": 163380,
+    "sha256": "eae9da0c7e1e6c6a3f4cc42d167899c388f6c6701b94cb96320e4f55df79624c"
+  },
+  {
+    "file": "english/keywords-stop.txt",
+    "bytes": 79,
+    "sha256": "bf31f8775fd66ebd9bc27b433f26c5a8a636a3f851957337e2e2c069ce8373e1"
+  },
+  {
+    "file": "english/keywords-wake.txt",
+    "bytes": 18,
+    "sha256": "3f8781cf5188583a71f346aa6cb5746d649296e2f6c851ad88837d120bbe7c3e"
+  },
+  {
+    "file": "english/silero_vad.onnx",
+    "bytes": 643854,
+    "sha256": "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6"
+  },
+  {
+    "file": "english/tokens.txt",
+    "bytes": 5006,
+    "sha256": "fd2ded4050a55d2b1578870ba8697d02371980217806b7558bd0a5cc60f3ba53"
+  },
+  {
+    "file": "joiner.onnx",
+    "bytes": 86629,
+    "sha256": "190d4067b4cc20b72a42a1916e69d92052000fb7051a427ebb1bc72a69207dc1"
+  },
+  {
+    "file": "keywords-stop.txt",
+    "bytes": 92,
+    "sha256": "e19f1fb1283c3e38666358af90ea8881aa5a5de10d783c36f476637bf0fa24c6"
+  },
+  {
+    "file": "keywords-wake.txt",
+    "bytes": 42,
+    "sha256": "ed88c4ccb702d406714d93d7ced0b4c4c4a565474397d3a6e3f5cedd85141a94"
+  },
+  {
+    "file": "silero_vad.onnx",
+    "bytes": 643854,
+    "sha256": "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6"
+  },
+  {
+    "file": "tokens.txt",
+    "bytes": 1928,
+    "sha256": "2d3f32311f9b692b964da3c90e830258d3e78e013cb0c992dbfb15cd5a1a71b0"
+  }
+]

@@ -1,0 +1,7 @@
+# Operator terminal
+
+NEXUS opens the operator workspace in a separate browser origin. Forward local TCP port 8767 to Core's loopback port 8767 with authenticated SSH. The listener does not bind to the LAN. Terminal access still requires the independent NEXUS master password. Enrollment is available through `sudo -u astra-terminal /opt/astra/current/.venv/bin/python /opt/astra-terminal/server.py enroll`; restart only `astra-terminal` after enrolling or resetting from the command line.
+
+The provisioned Core profile signs in to `astra-nexus-ops`, a dedicated shell account without sudo or Docker membership. Other targets are unavailable until their operators enroll a dedicated service key and independently verify the target host key. Add approved profiles to root-owned `/etc/astra-terminal/profiles.json` and host keys to `/etc/astra-terminal/known_hosts`. The service account reads only its dedicated keys. Restart the terminal service after editing. To revoke access remove the profile and revoke its public key on the destination, then restart the service. Restarting terminates active PTYs.
+
+Detached sessions persist in memory while the service runs. Locking revokes interactive access without sending input. No browser storage holds the session cookie or master password. Session output is bounded in memory and excluded from service logs. ADB, Docker, and other hosts require separate authorization and are outside the provisioned profile.

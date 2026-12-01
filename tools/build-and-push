@@ -1,0 +1,187 @@
+#!/usr/bin/env python3
+"""Build the tablet APK and deploy matching Core. Does not install the tablet app."""
+import argparse
+from datetime import datetime, timezone
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import tarfile
+import tempfile
+import uuid
+
+ROOT = Path(__file__).resolve().parents[1]
+DEFAULT_HOST = 'dadmin@192.168.68.85'
+
+
+def run(args, **kwargs):
+    return subprocess.run([str(arg) for arg in args], check=True, **kwargs)
+
+
+def package(destination):
+    """Allowlisted runtime files only: never inspect local credentials or databases."""
+    with tarfile.open(destination, 'w:gz') as archive:
+        files = list((ROOT / 'astra_core').rglob('*')) + list((ROOT / 'deployment/ubuntu').glob('*.sh'))
+        for path in sorted(files):
+            if path.is_symlink() or not path.is_file():
+                continue
+            relative = path.relative_to(ROOT)
+            web_asset = relative.parent == Path('astra_core/nexus_web') and path.name in {
+                'index.html', 'nexus.css', 'nexus.js', 'Rajdhani.ttf',
+            }
+            if any(part.startswith('.') or part == '__pycache__' for part in relative.parts) or (
+                    path.suffix not in ('.py', '.txt', '.sh') and not web_asset):
+                continue
+            archive.add(path, arcname=str(relative), recursive=False)
+
+
+def remote_command(name, interactive, password_stdin=False, artifact=None, publish_only=False):
+    # Generated names only, never a source path, secret or user-provided shell fragment.
+    if not re.fullmatch(r'astra-build-[0-9a-f]{32}', name):
+        raise ValueError('Invalid upload name')
+    sudo = "sudo -S -p ''" if password_stdin else ('sudo' if interactive else 'sudo -n')
+    commands = ['set -eu', 'cd "$HOME"']
+    if not publish_only:
+        commands += [
+            'mkdir ' + name,
+            'tar -xzf ' + name + '.tar.gz -C ' + name,
+            'cd ' + name,
+            sudo + ' env ASTRA_DEPLOY_PROFILE=core bash deployment/ubuntu/deploy.sh "$PWD"',
+            sudo + ' bash deployment/ubuntu/healthcheck.sh --config',
+            'for attempt in 1 2 3; do if ' + sudo + ' bash deployment/ubuntu/healthcheck.sh; then break; fi; '
+            'if [ "$attempt" = 3 ]; then exit 1; fi; sleep 2; done',
+            'cd "$HOME"',
+        ]
+    check = "ready" if publish_only else "version"
+    commands += [f'curl --fail --silent --show-error --retry 4 --retry-delay 2 --retry-max-time 12 --max-time 4 http://127.0.0.1:8765/{check}',
+                 'printf "\\nASTRA backend deployed and healthy.\\n"']
+    if artifact:
+        build, digest = artifact
+        if not re.fullmatch(r"[1-9][0-9]{0,8}", build) or not re.fullmatch(r"[0-9a-f]{64}", digest):
+            raise ValueError("Invalid APK release metadata.")
+        commands += [sudo + f' bash ./{name}.publish "./{name}" {build} {digest}',
+                     f'rm -f -- {name}.apk {name}.json {name}.publish']
+    if not publish_only:
+        commands += ['rm -rf -- ' + name + ' ' + name + '.tar.gz']
+    return '\n'.join(commands)
+
+
+def apk_metadata(apk):
+    sdk = Path(os.environ.get("ANDROID_SDK_ROOT") or os.environ.get("ANDROID_HOME")
+               or Path.home() / "Library/Android/sdk")
+    aapt = next(iter(sorted(sdk.glob("build-tools/*/aapt"), reverse=True)), None)
+    if aapt is None:
+        raise ValueError("Android SDK aapt is required to verify the APK package and version.")
+    output = subprocess.check_output([str(aapt), "dump", "badging", str(apk)], text=True)
+    match = re.match(r"package: name='org\.astra\.terminal' versionCode='([1-9][0-9]{0,8})' versionName='([^']+)'", output)
+    if match is None:
+        raise ValueError("Expected a versioned org.astra.terminal APK.")
+    with apk.open("rb") as stream:
+        checksum = hashlib.sha256()
+        for block in iter(lambda: stream.read(1024 * 1024), b""):
+            checksum.update(block)
+        digest = checksum.hexdigest()
+    revision = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD"],
+                              capture_output=True, text=True).stdout.strip()
+    return {"package": "org.astra.terminal", "build": match[1], "version": match[2],
+            "sha256": digest, "source_revision": revision or None,
+            "published_at": datetime.now(timezone.utc).isoformat()}
+
+
+def deploy(host, apk=None, publish_only=False):
+    if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.@-]*', host):
+        raise ValueError('Supply an SSH destination such as dadmin@192.168.68.85')
+    out = ROOT / 'build/automatic-deploy'
+    out.mkdir(parents=True, exist_ok=True)
+    name = 'astra-build-' + uuid.uuid4().hex
+    archive = out / (name + '.tar.gz')
+    options = ['-o', 'ConnectTimeout=10', '-o', 'ServerAliveInterval=15']
+    control = os.environ.get('ASTRA_SSH_CONTROL_PATH', '')
+    if control:
+        directory = Path(control).parent
+        if not Path(control).is_absolute() or directory.stat().st_uid != os.getuid() or directory.stat().st_mode & 0o077:
+            raise ValueError('SSH control socket must be inside a private directory owned by this user.')
+        options += ['-o', 'ControlPath=' + control]
+    askpass = os.environ.get('ASTRA_SUDO_ASKPASS', '')
+    if askpass and (not Path(askpass).is_absolute() or not Path(askpass).is_file() or not os.access(askpass, os.X_OK)):
+        raise ValueError('Supply an executable absolute path for ASTRA_SUDO_ASKPASS.')
+    try:
+        artifact = None
+        if apk:
+            metadata = apk_metadata(apk)
+            artifact = metadata["build"], metadata["sha256"]
+            with tempfile.TemporaryDirectory(dir=out) as tmp:
+                staging = Path(tmp)
+                (staging / (name + ".apk")).symlink_to(apk.resolve())
+                (staging / (name + ".json")).write_text(json.dumps(metadata, indent=2) + "\n")
+                shutil.copyfile(ROOT / "deployment/ubuntu/publish-apk.sh", staging / (name + ".publish"))
+                run(["scp", *options, *sorted(staging.iterdir()), host + ":./"])
+        if not publish_only:
+            package(archive)
+            print('Uploading matching Core to ' + host + '…', flush=True)
+            run(['scp', *options, archive, host + ':' + name + '.tar.gz'])
+        interactive = sys.stdin.isatty() and not askpass
+        secret = None
+        try:
+            if askpass:
+                secret = bytearray(subprocess.check_output([askpass, 'Ubuntu sudo password for ASTRA release workflow on ' + host]))
+                if not secret or len(secret) > 4096:
+                    raise ValueError('Sudo authentication was cancelled.')
+            command = ['ssh', *options, *(['-t'] if interactive else []), host, remote_command(name, interactive, bool(askpass), artifact, publish_only)]
+            run(command, **({'input': bytes(secret)} if secret is not None else {}))
+        finally:
+            if secret is not None:
+                for index in range(len(secret)): secret[index] = 0
+    finally:
+        archive.unlink(missing_ok=True)
+
+
+def build(host):
+    env = os.environ.copy()
+    cmake = shutil.which('cmake') or str(Path.home() / 'Qt/Tools/CMake/CMake.app/Contents/bin/cmake')
+    ninja = Path.home() / 'Qt/Tools/Ninja'
+    env['PATH'] = str(ninja) + os.pathsep + env.get('PATH', '')
+    if not env.get('JAVA_HOME'):
+        env['JAVA_HOME'] = subprocess.check_output(['/usr/libexec/java_home', '-v', '21'], text=True).strip()
+    directory = ROOT / 'build/milestone1-android'
+    if not (directory / 'CMakeCache.txt').exists():
+        raise ValueError('Configure the Qt 6.12 Android ARM64 kit first; existing build directory is missing.')
+    env.setdefault('GRADLE_USER_HOME', str(directory / 'gradle-home'))
+    print('Building tablet APK; matching Core deploys automatically after packaging…', flush=True)
+    run([cmake, '-S', ROOT, '-B', directory, '-DASTRA_AUTO_DEPLOY_CORE=ON',
+         '-DASTRA_DEPLOY_HOST=' + host], env=env)
+    run([cmake, '--build', directory, '--target', 'apk', '-j4'], env=env)
+    print('\nBuild and backend deployment completed. Tablet installation remains manual.', flush=True)
+    print('APK: ' + str(directory / 'android-build/build/outputs/apk/debug/android-build-debug.apk'))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--host', default=DEFAULT_HOST)
+    parser.add_argument('--deploy-only', action='store_true', help='Push Core without rebuilding (also used by the APK hook)')
+    parser.add_argument('--apk', type=Path, help='Packaged APK to retain after successful deployment')
+    parser.add_argument('--publish-only', type=Path, metavar='APK', help='Retain an existing working APK without redeploying Core')
+    args = parser.parse_args()
+    try:
+        if args.publish_only:
+            deploy(args.host, args.publish_only, publish_only=True)
+        elif args.deploy_only:
+            deploy(args.host, args.apk)
+        else:
+            build(args.host)
+    except (subprocess.CalledProcessError, OSError, ValueError) as error:
+        print('\nASTRA build/push did not complete: ' + type(error).__name__ + '.', file=sys.stderr)
+        if isinstance(error, ValueError):
+            print(str(error), file=sys.stderr)
+        print('Read the error above. SSH/sudo authentication may need to be renewed using the configured password dialog or terminal.', file=sys.stderr)
+        print('Do not install the new APK until backend deployment succeeds. No password is stored.', file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

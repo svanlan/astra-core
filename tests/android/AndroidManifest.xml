@@ -1,0 +1,5 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="org.astra.credentialtests">
+    <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="28" />
+    <application android:label="ASTRA credential tests" android:allowBackup="false" />
+    <instrumentation android:name="org.astra.credentialtests.CredentialTests" android:targetPackage="org.astra.credentialtests" />
+</manifest>

@@ -1,0 +1,22 @@
+[Unit]
+Description=ASTRA NEXUS operator terminal
+After=network.target
+[Service]
+User=astra-terminal
+Group=astra-terminal
+WorkingDirectory=/opt/astra-terminal
+StateDirectory=astra-terminal
+StateDirectoryMode=0700
+ExecStart=/opt/astra/current/.venv/bin/python -m uvicorn server:create_app --factory --host 127.0.0.1 --port 8767 --no-proxy-headers --no-access-log --ws-max-size 65536 --limit-concurrency 24
+Restart=on-failure
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+RestrictSUIDSGID=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+[Install]
+WantedBy=multi-user.target

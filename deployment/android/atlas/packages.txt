@@ -1,0 +1,12 @@
+com.netflix.mediaclient
+com.microsoft.office.outlook
+com.google.android.apps.docs
+com.spotify.music
+com.roblox.client.samsunggalaxy
+com.google.android.videos
+com.google.android.apps.youtube.music
+com.amazon.mp3.galaxy
+com.samsung.android.app.spage
+com.samsung.android.game.gamehome
+com.microsoft.office.officehubrow
+com.samsung.android.tvplus

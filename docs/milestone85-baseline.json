@@ -1,0 +1,575 @@
+{
+  "label": "baseline",
+  "hardware": "AMD Ryzen 7 6800H / Ubuntu / CPU",
+  "samples": 20,
+  "synthetic_only": true,
+  "capture": "Manual push-to-talk in baseline; no automatic endpoint",
+  "first_audible_seconds": null,
+  "first_audible_note": "Requires native tablet playback instrumentation; HTTP completion is not acoustic output.",
+  "pipeline_first_request_seconds": 10.931966829000885,
+  "pipeline_complete": {
+    "samples": 20,
+    "p50_seconds": 4.517464238499997,
+    "p95_seconds": 4.96841221700015,
+    "min_seconds": 4.379655681999793,
+    "max_seconds": 5.087643664999632
+  },
+  "reply_characters": [
+    254,
+    254,
+    254,
+    254,
+    254,
+    254,
+    254,
+    254,
+    254,
+    254,
+    254,
+    254,
+    254,
+    254,
+    254,
+    254,
+    254,
+    254,
+    254,
+    254
+  ],
+  "provider_calls": [
+    {
+      "path": "/api/tags",
+      "seconds": 0.007639262999873608
+    },
+    {
+      "path": "/api/chat",
+      "seconds": 10.91702311699919,
+      "load_duration": 2793085241,
+      "prompt_eval_duration": 4268238999,
+      "eval_duration": 3843727000,
+      "prompt_eval_count": 261,
+      "eval_count": 59,
+      "prompt_characters": 1308
+    },
+    {
+      "path": "/api/tags",
+      "seconds": 0.007024525000815629
+    },
+    {
+      "path": "/api/chat",
+      "seconds": 4.368483857999308,
+      "load_duration": 758878,
+      "prompt_eval_duration": 495247000,
+      "eval_duration": 3860665000,
+      "prompt_eval_count": 340,
+      "eval_count": 59,
+      "prompt_characters": 1610
+    },
+    {
+      "path": "/api/tags",
+      "seconds": 0.007979469000929384
+    },
+    {
+      "path": "/api/chat",
+      "seconds": 4.402879142999154,
+      "load_duration": 626591,
+      "prompt_eval_duration": 513395999,
+      "eval_duration": 3876732000,
+      "prompt_eval_count": 419,
+      "eval_count": 59,
+      "prompt_characters": 1912
+    },
+    {
+      "path": "/api/tags",
+      "seconds": 0.007004357001278549
+    },
+    {
+      "path": "/api/chat",
+      "seconds": 4.547993029998906,
+      "load_duration": 604038,
+      "prompt_eval_duration": 529293000,
+      "eval_duration": 4006793000,
+      "prompt_eval_count": 498,
+      "eval_count": 59,
+      "prompt_characters": 2214
+    },
+    {
+      "path": "/api/tags",
+      "seconds": 0.007068787999742199
+    },
+    {
+      "path": "/api/chat",
+      "seconds": 4.638378850000663,
+      "load_duration": 529158,
+      "prompt_eval_duration": 547858000,
+      "eval_duration": 4078606000,
+      "prompt_eval_count": 577,
+      "eval_count": 59,
+      "prompt_characters": 2516
+    },
+    {
+      "path": "/api/tags",
+      "seconds": 0.00652283800081932
+    },
+    {
+      "path": "/api/chat",
+      "seconds": 4.652418792999015,
+      "load_duration": 707703,
+      "prompt_eval_duration": 566250000,
+      "eval_duration": 4073518000,
+      "prompt_eval_count": 656,
+      "eval_count": 59,
+      "prompt_characters": 2818
+    },
+    {
+      "path": "/api/tags",
+      "seconds": 0.0074867179991997546
+    },
+    {
+      "path": "/api/chat",
+      "seconds": 4.774714494998989,
+      "load_duration": 644043,
+      "prompt_eval_duration": 583703000,
+      "eval_duration": 4178008000,
+      "prompt_eval_count": 735,
+      "eval_count": 59,
+      "prompt_characters": 3120
+    },
+    {
+      "path": "/api/tags",
+      "seconds": 0.00713887900019472
+    },
+    {
+      "path": "/api/chat",
+      "seconds": 4.8237175949998345,
+      "load_duration": 735474,
+      "prompt_eval_duration": 601470000,
+      "eval_duration": 4208671000,
+      "prompt_eval_count": 814,
+      "eval_count": 59,
+      "prompt_characters": 3422
+    },
+    {
+      "path": "/api/tags",
+      "seconds": 0.014399916000911617
+    },
+    {
+      "path": "/api/chat",
+      "seconds": 4.869747168000686,
+      "load_duration": 888971,
+      "prompt_eval_duration": 619757000,
+      "eval_duration": 4235687000,
+      "prompt_eval_count": 893,
+      "eval_count": 59,
+      "prompt_characters": 3724
+    },
+    {
+      "path": "/api/tags",
+      "seconds": 0.007358539000051678
+    },
+    {
+      "path": "/api/chat",
+      "seconds": 4.956397338999523,
+      "load_duration": 803401,
+      "prompt_eval_duration": 635778000,
+      "eval_duration": 4306571000,
+      "prompt_eval_count": 972,
+      "eval_count": 59,
+      "prompt_characters": 4026
+    },
+    {
+      "path": "/api/tags",
+      "seconds": 0.006950646999030141
+    },
+    {
+      "path": "/api/chat",
+      "seconds": 5.076351796000381,
+      "load_duration": 660544,
+      "prompt_eval_duration": 653699000,
+      "eval_duration": 4406955000,
+      "prompt_eval_count": 1051,
+      "eval_count": 59,
+      "prompt_characters": 4328
+    },
+    {
+      "path": "/api/tags",
+      "seconds": 0.0073882339984265855
+    },
+    {
+      "path": "/api/chat",
+      "seconds": 4.503369112000655,
+      "load_duration": 622363,
+      "prompt_eval_duration": 79072000,
+      "eval_duration": 4409408000,
+      "prompt_eval_count": 1051,
+      "eval_count": 59,
+      "prompt_characters": 4328
+    },
+    {
+      "path": "/api/tags",
+      "seconds": 0.007438528000420774
+    },
+    {
+      "path": "/api/chat",
+      "seconds": 4.505378126999858,
+      "load_duration": 1199281,
+      "prompt_eval_duration": 79335000,
+      "eval_duration": 4411642000,
+      "prompt_eval_count": 1051,
+      "eval_count": 59,
+      "prompt_characters": 4328
+    },
+    {
+      "path": "/api/tags",
+      "seconds": 0.007884963000833523
+    },
+    {
+      "path": "/api/chat",
+      "seconds": 4.456726874999731,
+      "load_duration": 723813,
+      "prompt_eval_duration": 78019000,
+      "eval_duration": 4363792000,
+      "prompt_eval_count": 1051,
+      "eval_count": 59,
+      "prompt_characters": 4328
+    },
+    {
+      "path": "/api/tags",
+      "seconds": 0.006585625000298023
+    },
+    {
+      "path": "/api/chat",
+      "seconds": 4.460269894001613,
+      "load_duration": 684939,
+      "prompt_eval_duration": 78073000,
+      "eval_duration": 4369157000,
+      "prompt_eval_count": 1051,
+      "eval_count": 59,
+      "prompt_characters": 4328
+    },
+    {
+      "path": "/api/tags",
+      "seconds": 0.007328914000026998
+    },
+    {
+      "path": "/api/chat",
+      "seconds": 4.458903370999906,
+      "load_duration": 700749,
+      "prompt_eval_duration": 78004000,
+      "eval_duration": 4367034000,
+      "prompt_eval_count": 1051,
+      "eval_count": 59,
+      "prompt_characters": 4328
+    },
+    {
+      "path": "/api/tags",
+      "seconds": 0.0071095340008469066
+    },
+    {
+      "path": "/api/chat",
+      "seconds": 4.466820073001145,
+      "load_duration": 660073,
+      "prompt_eval_duration": 78979000,
+      "eval_duration": 4372592000,
+      "prompt_eval_count": 1051,
+      "eval_count": 59,
+      "prompt_characters": 4328
+    },
+    {
+      "path": "/api/tags",
+      "seconds": 0.007505624000259559
+    },
+    {
+      "path": "/api/chat",
+      "seconds": 4.460259514999052,
+      "load_duration": 626601,
+      "prompt_eval_duration": 78248000,
+      "eval_duration": 4367576000,
+      "prompt_eval_count": 1051,
+      "eval_count": 59,
+      "prompt_characters": 4328
+    },
+    {
+      "path": "/api/tags",
+      "seconds": 0.0073070329999609385
+    },
+    {
+      "path": "/api/chat",
+      "seconds": 4.50690930699966,
+      "load_duration": 569554,
+      "prompt_eval_duration": 79019000,
+      "eval_duration": 4413106000,
+      "prompt_eval_count": 1051,
+      "eval_count": 59,
+      "prompt_characters": 4328
+    },
+    {
+      "path": "/api/tags",
+      "seconds": 0.00721127399992838
+    },
+    {
+      "path": "/api/chat",
+      "seconds": 4.50838587600083,
+      "load_duration": 767614,
+      "prompt_eval_duration": 78388000,
+      "eval_duration": 4415271000,
+      "prompt_eval_count": 1051,
+      "eval_count": 59,
+      "prompt_characters": 4328
+    },
+    {
+      "path": "/api/tags",
+      "seconds": 0.007472601999324979
+    },
+    {
+      "path": "/api/chat",
+      "seconds": 4.470472857999994,
+      "load_duration": 682977,
+      "prompt_eval_duration": 79442000,
+      "eval_duration": 4376792000,
+      "prompt_eval_count": 1051,
+      "eval_count": 59,
+      "prompt_characters": 4328
+    }
+  ],
+  "model_loading_seconds": [
+    2.793085241,
+    0.000758878,
+    0.000626591,
+    0.000604038,
+    0.000529158,
+    0.000707703,
+    0.000644043,
+    0.000735474,
+    0.000888971,
+    0.000803401,
+    0.000660544,
+    0.000622363,
+    0.001199281,
+    0.000723813,
+    0.000684939,
+    0.000700749,
+    0.000660073,
+    0.000626601,
+    0.000569554,
+    0.000767614,
+    0.000682977
+  ],
+  "generation_tokens_per_second": [
+    15.349685344458647,
+    15.282341254680217,
+    15.219004047739178,
+    14.724993280161964,
+    14.465726770372035,
+    14.483795088176853,
+    14.121562237315008,
+    14.018677154854823,
+    13.929263422911086,
+    13.699994728985079,
+    13.387928853369276,
+    13.38048100788133,
+    13.373705300656763,
+    13.520351107477167,
+    13.503749121398016,
+    13.510313865200041,
+    13.493140910471409,
+    13.508637285304252,
+    13.369268719128886,
+    13.362713183403692,
+    13.48019279874392
+  ],
+  "upstream_stream_samples": [
+    {
+      "first_token_seconds": 0.5759866959997453,
+      "total_seconds": 3.8533977099996264,
+      "tokens": 51,
+      "load_seconds": 0.000520903
+    },
+    {
+      "first_token_seconds": 0.07095042699984333,
+      "total_seconds": 4.092184258999623,
+      "tokens": 62,
+      "load_seconds": 0.000498822
+    },
+    {
+      "first_token_seconds": 0.0700790880000568,
+      "total_seconds": 3.437244061999081,
+      "tokens": 52,
+      "load_seconds": 0.000530942
+    },
+    {
+      "first_token_seconds": 0.0689756669999042,
+      "total_seconds": 4.109406036999644,
+      "tokens": 62,
+      "load_seconds": 0.00054056
+    },
+    {
+      "first_token_seconds": 0.06931057200017676,
+      "total_seconds": 4.1703205710000475,
+      "tokens": 63,
+      "load_seconds": 0.000554206
+    },
+    {
+      "first_token_seconds": 0.07019355299962626,
+      "total_seconds": 4.17203831200095,
+      "tokens": 63,
+      "load_seconds": 0.000913858
+    },
+    {
+      "first_token_seconds": 0.06991217699942354,
+      "total_seconds": 4.099798215000192,
+      "tokens": 62,
+      "load_seconds": 0.000511465
+    },
+    {
+      "first_token_seconds": 0.07055104999926698,
+      "total_seconds": 3.964897600999393,
+      "tokens": 61,
+      "load_seconds": 0.000600712
+    },
+    {
+      "first_token_seconds": 0.06902856599845109,
+      "total_seconds": 3.25560902899997,
+      "tokens": 50,
+      "load_seconds": 0.000679961
+    },
+    {
+      "first_token_seconds": 0.06911035800112586,
+      "total_seconds": 3.9192848570000933,
+      "tokens": 60,
+      "load_seconds": 0.000693045
+    },
+    {
+      "first_token_seconds": 0.07059347900030843,
+      "total_seconds": 4.1043228290000116,
+      "tokens": 62,
+      "load_seconds": 0.000569354
+    },
+    {
+      "first_token_seconds": 0.07052799700068135,
+      "total_seconds": 4.2367308950015286,
+      "tokens": 64,
+      "load_seconds": 0.000515924
+    },
+    {
+      "first_token_seconds": 0.06992909800101188,
+      "total_seconds": 3.5022143559999677,
+      "tokens": 53,
+      "load_seconds": 0.00072236
+    },
+    {
+      "first_token_seconds": 0.07036671599962574,
+      "total_seconds": 4.105917758999567,
+      "tokens": 62,
+      "load_seconds": 0.000565417
+    },
+    {
+      "first_token_seconds": 0.07066043499980879,
+      "total_seconds": 3.305203142999744,
+      "tokens": 50,
+      "load_seconds": 0.000746144
+    },
+    {
+      "first_token_seconds": 0.0701188529983483,
+      "total_seconds": 3.975587805000032,
+      "tokens": 60,
+      "load_seconds": 0.000557802
+    },
+    {
+      "first_token_seconds": 0.07044722600039677,
+      "total_seconds": 3.1065539179999178,
+      "tokens": 47,
+      "load_seconds": 0.000580956
+    },
+    {
+      "first_token_seconds": 0.07042894199912553,
+      "total_seconds": 3.2393865279991587,
+      "tokens": 49,
+      "load_seconds": 0.000500315
+    },
+    {
+      "first_token_seconds": 0.06952077599999029,
+      "total_seconds": 4.038870586000485,
+      "tokens": 61,
+      "load_seconds": 0.000484926
+    },
+    {
+      "first_token_seconds": 0.07004075700024259,
+      "total_seconds": 3.172334105000118,
+      "tokens": 48,
+      "load_seconds": 0.000514572
+    }
+  ],
+  "upstream_first_token": {
+    "samples": 20,
+    "p50_seconds": 0.07015620299898728,
+    "p95_seconds": 0.07095042699984333,
+    "min_seconds": 0.0689756669999042,
+    "max_seconds": 0.5759866959997453
+  },
+  "deterministic_classification": {
+    "ASTRA, turn off the garage lights.": {
+      "matched": "lighting",
+      "samples": 1000,
+      "p50_seconds": 1.647099998081103e-05,
+      "p95_seconds": 3.0416998924920335e-05,
+      "min_seconds": 1.5458999769180082e-05,
+      "max_seconds": 0.00015352699847426265
+    },
+    "Pause the music": {
+      "matched": "media",
+      "samples": 1000,
+      "p50_seconds": 6.080999810365029e-06,
+      "p95_seconds": 6.281999958446249e-06,
+      "min_seconds": 5.721001798519865e-06,
+      "max_seconds": 1.6080000932561234e-05
+    },
+    "Set a 10-minute oven timer": {
+      "matched": null,
+      "samples": 1000,
+      "p50_seconds": 8.515999070368707e-06,
+      "p95_seconds": 8.6860000010347e-06,
+      "min_seconds": 8.345999958692119e-06,
+      "max_seconds": 1.8333999832975678e-05
+    },
+    "What's the time?": {
+      "matched": null,
+      "samples": 1000,
+      "p50_seconds": 7.603999620187096e-06,
+      "p95_seconds": 7.733999154879712e-06,
+      "min_seconds": 7.434000508510508e-06,
+      "max_seconds": 2.6370000341557898e-05
+    },
+    "Show me Earth": {
+      "matched": "observatory",
+      "samples": 1000,
+      "p50_seconds": 6.001999281579629e-06,
+      "p95_seconds": 6.172000212245621e-06,
+      "min_seconds": 5.819998477818444e-06,
+      "max_seconds": 1.4627001291955821e-05
+    }
+  },
+  "existing_worker_first_request_seconds": 0.7815910559984331,
+  "stt_fresh_instance_seconds": 2.013059830000202,
+  "stt_warm": {
+    "samples": 20,
+    "p50_seconds": 0.8008359190007468,
+    "p95_seconds": 0.8158916339998541,
+    "min_seconds": 0.7828970259997732,
+    "max_seconds": 0.8229386210005032
+  },
+  "tts_warm": {
+    "samples": 20,
+    "p50_seconds": 0.5500253894997513,
+    "p95_seconds": 0.5575156940012675,
+    "min_seconds": 0.5335265419998905,
+    "max_seconds": 0.5636070750006184
+  },
+  "synthetic_transcript": "ASTRA, what is a neutron star?",
+  "limitations": [
+    "No microphone initialization or silence endpoint measurement in this server-only run",
+    "No tablet rendering or acoustic output measurement",
+    "Cloud disabled; no paid provider calls",
+    "Synthetic command classification measures parsing, not external device execution"
+  ]
+}

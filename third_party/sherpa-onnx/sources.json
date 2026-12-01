@@ -1,0 +1,22 @@
+[
+  {
+    "name": "sherpa-onnx-v2.0.3-android-aarch64-termux-shared",
+    "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.3/sherpa-onnx-v2.0.3-android-aarch64-termux-shared.tar.bz2",
+    "sha256": "f3175bb258db62badcaa0d7b6a3da4bd898bc80d567944511ca30c0f08aee4fb"
+  },
+  {
+    "name": "sherpa-onnx-v2.0.3-osx-arm64-shared-no-tts-lib",
+    "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.3/sherpa-onnx-v2.0.3-osx-arm64-shared-no-tts-lib.tar.bz2",
+    "sha256": "fb8854a17d2abd0704217da577a555a6b4b949f509f54f6e5386ded7c74b8818"
+  },
+  {
+    "name": "sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20",
+    "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/kws-models/sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20.tar.bz2",
+    "sha256": "68447f4fbc67e70eee3a93961f36e81e98f47aef73ce7e7ca00885c6cd3616a6"
+  },
+  {
+    "name": "sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01",
+    "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/kws-models/sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01.tar.bz2",
+    "sha256": "f170013b4716e41b62b9bfd809687c207cef798ef9bc6534d524e17af9b6561a"
+  }
+]

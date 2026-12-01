@@ -1,0 +1,6 @@
+[Unit]
+Description=Read the FILES qBittorrent watchdog report
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /usr/local/lib/astra/qbit-collect-status.py
+TimeoutStartSec=15

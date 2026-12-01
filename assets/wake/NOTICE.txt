@@ -1,0 +1,17 @@
+ASTRA offline wake detection assets
+
+Sherpa-ONNX v2.0.3 and its official 3M Chinese/English and 3.3M GigaSpeech keyword models: Apache License 2.0.
+https://github.com/k2-fsa/sherpa-onnx
+https://github.com/k2-fsa/sherpa-onnx/issues/3802 (maintainer clarification, October 26, 2026)
+https://www.modelscope.cn/models/pkufool/icefall-kws-zipformer-zh-en-3M-2025-12-20
+https://www.modelscope.cn/models/pkufool/sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01
+
+Silero VAD: MIT License, Copyright (c) 2020-present Silero Team.
+https://github.com/snakers4/silero-vad
+ONNX Runtime: MIT License, Copyright (c) Microsoft Corporation.
+https://github.com/microsoft/onnxruntime
+Android shared C++ runtime: Google NDK r30; accompanying NOTICE-android-cxx.txt.
+
+Wake/stop keyword text is ASTRA configuration. Model weights are unmodified official release files (int8 variants where supplied).
+
+ONNX Runtime license and third-party notices copied from the installed official onnxruntime Python distribution; see included LICENSE and NOTICE.

@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ASTRA NEXUS · Administrative Terminal</title>
+<link rel="stylesheet" href="/assets/xterm.css"><link rel="stylesheet" href="/assets/terminal.css">
+<script defer src="/assets/xterm.js"></script><script defer src="/assets/terminal.js"></script></head>
+<body>
+<header><h1>ASTRA <strong>NEXUS</strong> <span>Administrative Terminal</span></h1>
+<nav aria-label="Terminal workspace"><button id="lock" hidden>Lock</button><button id="expand">Fullscreen</button><button id="collapse">Collapse</button></nav></header>
+<main id="workspace">
+<section id="auth"><h2>Unlock terminal access</h2>
+<form id="unlock"><label>Master password <input id="password" type="password" autocomplete="current-password" required maxlength="256"></label><button>Unlock</button></form>
+</section>
+<section id="operator" hidden>
+<form id="connect"><label for="profiles">Configured target</label><select id="profiles" required></select><button id="connect-button">Open session</button></form>
+<details><summary>Change master password</summary><form id="rotate">
+<label>Current password <input id="previous" type="password" autocomplete="current-password" required maxlength="256"></label>
+<label>New password <input id="new-password" type="password" autocomplete="new-password" required minlength="14" maxlength="256"></label>
+<button>Change and lock</button></form></details>
+<nav id="sessions" aria-label="Terminal sessions"></nav>
+<div id="controls" hidden><span id="identity"></span><button id="resume">Reconnect</button><button id="copy">Copy selection</button><button id="terminate">End session</button></div>
+<div id="panes"></div>
+</section>
+<p id="status" role="status"></p>
+</main>
+</body></html>

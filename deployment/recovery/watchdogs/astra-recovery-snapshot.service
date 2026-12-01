@@ -1,0 +1,7 @@
+[Unit]
+Description=Read-only synchronization of ASTRA-2 recovery history
+[Service]
+Type=oneshot
+ExecStart=/bin/sh /usr/local/lib/astra/recovery/watchdogs/collect-astra2.sh
+TimeoutStartSec=25s
+UMask=0077

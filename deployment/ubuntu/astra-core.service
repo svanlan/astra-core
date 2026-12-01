@@ -1,0 +1,40 @@
+[Unit]
+Description=ASTRA Core
+Wants=network-online.target
+After=network-online.target
+StartLimitIntervalSec=120
+StartLimitBurst=4
+
+[Service]
+Type=exec
+User=astra
+Group=astra
+WorkingDirectory=/opt/astra/current
+Environment=ASTRA_MEMORY_DB=/var/lib/astra/conversations.sqlite3
+Environment=HF_HOME=/var/lib/astra/model-cache
+Environment=PYTHONDONTWRITEBYTECODE=1
+EnvironmentFile=/etc/astra/astra-core.env
+StateDirectory=astra
+StateDirectoryMode=0700
+UMask=0077
+ExecStartPre=/opt/astra/current/.venv/bin/python -m astra_core --check-config
+ExecStart=/opt/astra/current/.venv/bin/python -m astra_core
+Restart=on-failure
+RestartPreventExitStatus=2
+RestartSec=5s
+TimeoutStopSec=45s
+StandardOutput=journal
+StandardError=journal
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+
+[Install]
+WantedBy=multi-user.target

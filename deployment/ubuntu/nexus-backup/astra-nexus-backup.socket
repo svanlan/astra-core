@@ -1,0 +1,12 @@
+[Unit]
+Description=Restricted NEXUS backup interface
+[Socket]
+ListenStream=/run/astra-nexus-backup.sock
+SocketMode=0660
+SocketUser=root
+SocketGroup=astra
+Accept=yes
+MaxConnections=4
+RemoveOnStop=yes
+[Install]
+WantedBy=sockets.target

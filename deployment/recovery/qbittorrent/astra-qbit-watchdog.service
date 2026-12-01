@@ -1,0 +1,7 @@
+[Unit]
+Description=Recover the known qBittorrent startup failure after Gluetun is healthy
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /usr/local/etc/astra-qbit-recovery/watchdog.py recover
+TimeoutStartSec=90
+UMask=0077

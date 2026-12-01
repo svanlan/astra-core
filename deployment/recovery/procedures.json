@@ -1,0 +1,421 @@
+[
+  {
+    "id": "nexus",
+    "name": "NEXUS web route",
+    "description": "Check NEXUS web route using the configured service endpoints.",
+    "host": "ASTRA-2",
+    "symptoms": [
+      "Core is ready while the local NEXUS route is unavailable"
+    ],
+    "checks": [
+      "core-ready",
+      "nexus-route"
+    ],
+    "failure": {
+      "core-ready": "pass",
+      "nexus-route": "fail"
+    },
+    "action": "nexus-restart",
+    "permissions": "ASTRA-2 operator account and its existing systemd user manager",
+    "prerequisites": "Direct tunnel installed; Core reachable from ASTRA-2",
+    "timeout": 55,
+    "attempts": 1,
+    "cooldown": 120,
+    "verify": "nexus-route",
+    "rollback": "No files change; inspect the existing systemd user unit if restart fails",
+    "risk": "brief interruption of NEXUS loopback connections",
+    "auto": true,
+    "version": 1,
+    "last_verified": "2026-11-28"
+  },
+  {
+    "id": "core",
+    "name": "ASTRA Core readiness",
+    "description": "Check ASTRA Core readiness using the configured service endpoints.",
+    "host": "ASTRA Core",
+    "symptoms": [
+      "Expected service signal unavailable or degraded"
+    ],
+    "checks": [
+      "core-ready"
+    ],
+    "failure": {
+      "core-ready": "fail"
+    },
+    "action": null,
+    "permissions": "Local operator",
+    "prerequisites": "Run on ASTRA-2; see description for manual checks",
+    "timeout": 5,
+    "attempts": 0,
+    "cooldown": 120,
+    "verify": null,
+    "rollback": null,
+    "risk": "read-only",
+    "auto": false,
+    "version": 1,
+    "last_verified": null
+  },
+  {
+    "id": "inference",
+    "name": "ASTRA-2 inference reachability",
+    "description": "Check ASTRA-2 inference reachability using the configured service endpoints.",
+    "host": "ASTRA-2",
+    "symptoms": [
+      "Expected service signal unavailable or degraded"
+    ],
+    "checks": [
+      "ollama"
+    ],
+    "failure": {
+      "ollama": "fail"
+    },
+    "action": null,
+    "permissions": "Local operator",
+    "prerequisites": "Run on ASTRA-2; see description for manual checks",
+    "timeout": 5,
+    "attempts": 0,
+    "cooldown": 120,
+    "verify": null,
+    "rollback": null,
+    "risk": "read-only",
+    "auto": false,
+    "version": 1,
+    "last_verified": null
+  },
+  {
+    "id": "ollama",
+    "name": "Ollama API availability",
+    "description": "Check Ollama API availability using the configured service endpoints.",
+    "host": "ASTRA-2",
+    "symptoms": [
+      "Expected service signal unavailable or degraded"
+    ],
+    "checks": [
+      "ollama"
+    ],
+    "failure": {
+      "ollama": "fail"
+    },
+    "action": null,
+    "permissions": "Local operator",
+    "prerequisites": "Run on ASTRA-2; see description for manual checks",
+    "timeout": 5,
+    "attempts": 0,
+    "cooldown": 120,
+    "verify": null,
+    "rollback": null,
+    "risk": "read-only",
+    "auto": false,
+    "version": 1,
+    "last_verified": null
+  },
+  {
+    "id": "fallback",
+    "name": "Primary GPU inference route",
+    "description": "Read the most recent inference route. A non-primary route can be normal CPU fallback, so leave inference untouched.",
+    "host": "ASTRA Core",
+    "symptoms": [
+      "Expected service signal unavailable or degraded"
+    ],
+    "checks": [
+      "gpu-preferred"
+    ],
+    "failure": {
+      "gpu-preferred": "fail"
+    },
+    "action": null,
+    "permissions": "Local operator",
+    "prerequisites": "Run on ASTRA-2; see description for manual checks",
+    "timeout": 5,
+    "attempts": 0,
+    "cooldown": 120,
+    "verify": null,
+    "rollback": null,
+    "risk": "read-only",
+    "auto": false,
+    "version": 1,
+    "last_verified": null
+  },
+  {
+    "id": "home-assistant",
+    "name": "Home Assistant integration",
+    "description": "Check Core first, then inspect live Home Assistant status in AEGIS and verify device states in Home Assistant.",
+    "host": "Home Assistant",
+    "symptoms": [
+      "Expected service signal unavailable or degraded"
+    ],
+    "checks": [
+      "core-ready"
+    ],
+    "failure": {},
+    "action": null,
+    "permissions": "Local operator",
+    "prerequisites": "Run on ASTRA-2; see description for manual checks",
+    "timeout": 5,
+    "attempts": 0,
+    "cooldown": 120,
+    "verify": null,
+    "rollback": null,
+    "risk": "read-only",
+    "auto": false,
+    "version": 1,
+    "last_verified": null
+  },
+  {
+    "id": "tapo",
+    "name": "Tapo live stream",
+    "description": "Check Core first, then open the affected camera and check video and audio in ASTRA and Home Assistant.",
+    "host": "Tapo",
+    "symptoms": [
+      "Expected service signal unavailable or degraded"
+    ],
+    "checks": [
+      "core-ready"
+    ],
+    "failure": {},
+    "action": null,
+    "permissions": "Local operator",
+    "prerequisites": "Run on ASTRA-2; see description for manual checks",
+    "timeout": 5,
+    "attempts": 0,
+    "cooldown": 120,
+    "verify": null,
+    "rollback": null,
+    "risk": "read-only",
+    "auto": false,
+    "version": 1,
+    "last_verified": null
+  },
+  {
+    "id": "plex",
+    "name": "Plex integration",
+    "description": "Check Core first, then verify Cinema can retrieve libraries and compare playback directly in Plex.",
+    "host": "Synology FILES",
+    "symptoms": [
+      "Expected service signal unavailable or degraded"
+    ],
+    "checks": [
+      "core-ready"
+    ],
+    "failure": {},
+    "action": null,
+    "permissions": "Local operator",
+    "prerequisites": "Run on ASTRA-2; see description for manual checks",
+    "timeout": 5,
+    "attempts": 0,
+    "cooldown": 120,
+    "verify": null,
+    "rollback": null,
+    "risk": "read-only",
+    "auto": false,
+    "version": 1,
+    "last_verified": null
+  },
+  {
+    "id": "files",
+    "name": "FILES backup destination",
+    "description": "Use the authenticated NEXUS backup panel to check the dedicated destination's availability.",
+    "host": "Synology FILES",
+    "symptoms": [
+      "Expected service signal unavailable or degraded"
+    ],
+    "checks": [],
+    "failure": {},
+    "action": null,
+    "permissions": "Local operator",
+    "prerequisites": "Run on ASTRA-2; see description for manual checks",
+    "timeout": 5,
+    "attempts": 0,
+    "cooldown": 120,
+    "verify": null,
+    "rollback": null,
+    "risk": "read-only",
+    "auto": false,
+    "version": 1,
+    "last_verified": null
+  },
+  {
+    "id": "backup",
+    "name": "Encrypted NAS backup job",
+    "description": "Inspect the existing NAS backup unit result and archive receipt through the authenticated NEXUS backup panel.",
+    "host": "ASTRA Core",
+    "symptoms": [
+      "Expected service signal unavailable or degraded"
+    ],
+    "checks": [],
+    "failure": {},
+    "action": null,
+    "permissions": "Local operator",
+    "prerequisites": "Run on ASTRA-2; see description for manual checks",
+    "timeout": 5,
+    "attempts": 0,
+    "cooldown": 120,
+    "verify": null,
+    "rollback": null,
+    "risk": "read-only",
+    "auto": false,
+    "version": 1,
+    "last_verified": null
+  },
+  {
+    "id": "tablets",
+    "name": "Tablet telemetry heartbeats",
+    "description": "Check each heartbeat independently. A sleeping or disconnected tablet can be expected.",
+    "host": "ATLAS and SOVEREIGN",
+    "symptoms": [
+      "Expected service signal unavailable or degraded"
+    ],
+    "checks": [
+      "atlas-online",
+      "sovereign-online"
+    ],
+    "failure": {},
+    "action": null,
+    "permissions": "Local operator",
+    "prerequisites": "Run on ASTRA-2; see description for manual checks",
+    "timeout": 5,
+    "attempts": 0,
+    "cooldown": 120,
+    "verify": null,
+    "rollback": null,
+    "risk": "read-only",
+    "auto": false,
+    "version": 1,
+    "last_verified": null
+  },
+  {
+    "id": "sonarr",
+    "name": "Sonarr application health",
+    "description": "Read NEXUS API health. Check credentials, native restart policy, storage and dependencies before considering service changes.",
+    "host": "Configured media service",
+    "symptoms": [
+      "Expected service signal unavailable or degraded"
+    ],
+    "checks": [
+      "sonarr"
+    ],
+    "failure": {
+      "sonarr": "fail"
+    },
+    "action": null,
+    "permissions": "Local operator",
+    "prerequisites": "Run on ASTRA-2; see description for manual checks",
+    "timeout": 5,
+    "attempts": 0,
+    "cooldown": 120,
+    "verify": null,
+    "rollback": null,
+    "risk": "read-only",
+    "auto": false,
+    "version": 1,
+    "last_verified": null
+  },
+  {
+    "id": "radarr",
+    "name": "Radarr application health",
+    "description": "Read NEXUS API health. Check credentials, native restart policy, storage and dependencies before considering service changes.",
+    "host": "Configured media service",
+    "symptoms": [
+      "Expected service signal unavailable or degraded"
+    ],
+    "checks": [
+      "radarr"
+    ],
+    "failure": {
+      "radarr": "fail"
+    },
+    "action": null,
+    "permissions": "Local operator",
+    "prerequisites": "Run on ASTRA-2; see description for manual checks",
+    "timeout": 5,
+    "attempts": 0,
+    "cooldown": 120,
+    "verify": null,
+    "rollback": null,
+    "risk": "read-only",
+    "auto": false,
+    "version": 1,
+    "last_verified": null
+  },
+  {
+    "id": "prowlarr",
+    "name": "Prowlarr application health",
+    "description": "Read NEXUS API health. Check credentials, native restart policy, storage and dependencies before considering service changes.",
+    "host": "Configured media service",
+    "symptoms": [
+      "Expected service signal unavailable or degraded"
+    ],
+    "checks": [
+      "prowlarr"
+    ],
+    "failure": {
+      "prowlarr": "fail"
+    },
+    "action": null,
+    "permissions": "Local operator",
+    "prerequisites": "Run on ASTRA-2; see description for manual checks",
+    "timeout": 5,
+    "attempts": 0,
+    "cooldown": 120,
+    "verify": null,
+    "rollback": null,
+    "risk": "read-only",
+    "auto": false,
+    "version": 1,
+    "last_verified": null
+  },
+  {
+    "id": "qbittorrent",
+    "name": "qBittorrent Gluetun startup recovery",
+    "description": "FILES owns remediation. Validate the exact Gluetun identity and healthy VPN, start only the existing stopped qBittorrent container and verify HTTP responsiveness.",
+    "host": "FILES",
+    "symptoms": [
+      "Docker exited 128: cannot join network of a non running container"
+    ],
+    "checks": [
+      "qbittorrent"
+    ],
+    "failure": {
+      "qbittorrent": "fail"
+    },
+    "action": "files-watchdog",
+    "permissions": "FILES root only, through the local timer and fixed watchdog",
+    "prerequisites": "Gluetun healthy, exact protected namespace match, no maintenance marker",
+    "timeout": 60,
+    "attempts": 2,
+    "cooldown": 300,
+    "verify": "qbittorrent",
+    "rollback": "Suspend the timer or create the persistent maintenance marker. The container configuration is unchanged.",
+    "risk": "Starts the existing container only after the VPN is healthy",
+    "auto": true,
+    "version": 2,
+    "last_verified": null
+  },
+  {
+    "id": "music-assistant",
+    "name": "Music Assistant application health",
+    "description": "Read NEXUS API health. Check credentials, native restart policy, storage and dependencies before considering service changes.",
+    "host": "Configured media service",
+    "symptoms": [
+      "Expected service signal unavailable or degraded"
+    ],
+    "checks": [
+      "music-assistant"
+    ],
+    "failure": {
+      "music-assistant": "fail"
+    },
+    "action": null,
+    "permissions": "Local operator",
+    "prerequisites": "Run on ASTRA-2; see description for manual checks",
+    "timeout": 5,
+    "attempts": 0,
+    "cooldown": 120,
+    "verify": null,
+    "rollback": null,
+    "risk": "read-only",
+    "auto": false,
+    "version": 1,
+    "last_verified": null
+  }
+]

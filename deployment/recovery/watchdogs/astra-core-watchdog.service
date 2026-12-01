@@ -1,0 +1,14 @@
+[Unit]
+Description=Independent ASTRA Core health observation
+[Service]
+Type=oneshot
+User=astra
+Group=astra
+ExecStart=/usr/bin/python3 /usr/local/lib/astra/recovery/watchdogs/watchdog.py core --history /var/lib/astra/core-recovery-history.sqlite3 --config /etc/astra-watchdog/core.json
+TimeoutStartSec=45s
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/astra
+ProtectHome=yes

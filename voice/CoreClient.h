@@ -1,0 +1,296 @@
+#pragma once
+
+#include <QJsonObject>
+#include <QCache>
+#include <QSet>
+#include <QThreadPool>
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
+#include <QPointer>
+#include <QSettings>
+#include <QStringList>
+#include <QVariantMap>
+#include <QTimer>
+#include <QtQml/qqmlregistration.h>
+
+#include <functional>
+
+class CoreClient : public QObject
+{
+    Q_OBJECT
+    QML_ANONYMOUS
+
+    Q_PROPERTY(bool adultBrowserEnabled READ adultBrowserEnabled NOTIFY adultBrowserChanged)
+    Q_PROPERTY(QVariantList adultSites READ adultSites NOTIFY adultBrowserChanged)
+    Q_PROPERTY(QVariantMap mediaCatalog READ mediaCatalog NOTIFY mediaChanged)
+    Q_PROPERTY(QString mediaStatus READ mediaStatus NOTIFY mediaChanged)
+    Q_PROPERTY(bool mediaBusy READ mediaBusy NOTIFY mediaChanged)
+    Q_PROPERTY(QVariantMap continueWatching READ continueWatching NOTIFY continueWatchingChanged)
+    Q_PROPERTY(QString monitoredCamera READ monitoredCamera WRITE setMonitoredCamera NOTIFY cameraMonitoringChanged)
+    Q_PROPERTY(QString cameraMonitoringStatus READ cameraMonitoringStatus NOTIFY cameraMonitoringStatusChanged)
+    Q_PROPERTY(bool cameraMonitoring READ cameraMonitoring WRITE setCameraMonitoring NOTIFY cameraMonitoringChanged)
+    Q_PROPERTY(QString featuredMode READ featuredMode WRITE setFeaturedMode NOTIFY camerasChanged)
+    Q_PROPERTY(QVariantMap cameras READ cameras NOTIFY camerasChanged)
+    Q_PROPERTY(QString homeCamera READ homeCamera WRITE setHomeCamera NOTIFY camerasChanged)
+    Q_PROPERTY(QVariantMap observatory READ observatory NOTIFY observatoryChanged)
+    Q_PROPERTY(QString observatoryStatus READ observatoryStatus NOTIFY observatoryChanged)
+    Q_PROPERTY(bool observatoryBusy READ observatoryBusy NOTIFY observatoryChanged)
+    Q_PROPERTY(QVariantList observationFavorites READ observationFavorites NOTIFY observatoryChanged)
+    Q_PROPERTY(QVariantMap home READ home NOTIFY homeChanged)
+    Q_PROPERTY(QString homeFeedback READ homeFeedback NOTIFY homeChanged)
+    Q_PROPERTY(bool homeBusy READ homeBusy NOTIFY homeChanged)
+    Q_PROPERTY(QVariantMap ai READ ai NOTIFY aiChanged)
+    Q_PROPERTY(QVariantMap memory READ memory NOTIFY memoryChanged)
+    Q_PROPERTY(QVariantList timers READ timers NOTIFY timersChanged)
+    Q_PROPERTY(QString aiStatus READ aiStatus NOTIFY aiChanged)
+    Q_PROPERTY(bool aiBusy READ aiBusy NOTIFY aiChanged)
+    Q_PROPERTY(bool savedAuthentication READ savedAuthentication NOTIFY configurationChanged)
+    Q_PROPERTY(QString authenticationStatus READ authenticationStatus NOTIFY configurationChanged)
+    Q_PROPERTY(QString address READ address NOTIFY configurationChanged)
+    Q_PROPERTY(QString terminalId READ terminalId CONSTANT)
+    Q_PROPERTY(QString terminalName READ terminalName NOTIFY configurationChanged)
+    Q_PROPERTY(QString profile READ profile NOTIFY configurationChanged)
+    Q_PROPERTY(QString connectionStatus READ connectionStatus NOTIFY connectionChanged)
+    Q_PROPERTY(bool connected READ connected NOTIFY connectionChanged)
+    Q_PROPERTY(bool fastEnglish READ fastEnglish WRITE setFastEnglish NOTIFY voicesChanged)
+    Q_PROPERTY(QStringList voices READ voices NOTIFY voicesChanged)
+    Q_PROPERTY(QString selectedVoice READ selectedVoice NOTIFY voicesChanged)
+
+public:
+    bool adultBrowserEnabled() const { return m_adultEnabled; }
+    QVariantList adultSites() const { return m_adultSites; }
+    Q_INVOKABLE void openAdultSite(const QString &id, bool external = false);
+    Q_INVOKABLE void openYouTube(const QString &target = QString(), bool external = false);
+    QString monitoredCamera() const;
+    void setMonitoredCamera(const QString &entity);
+    bool cameraMonitoring() const;
+    QString cameraMonitoringStatus() const;
+    void setCameraMonitoring(bool enabled);
+    Q_INVOKABLE void setMonitorVolume(bool active);
+    explicit CoreClient(QObject *parent = nullptr);
+    bool fastEnglish() const { return QSettings().value("voice/fastEnglish",true).toBool(); }
+    void setFastEnglish(bool value) { QSettings().setValue("voice/fastEnglish",value);emit voicesChanged(); }
+
+    QVariantMap mediaCatalog() const { return m_mediaCatalog; }
+    QString mediaStatus() const { return m_mediaStatus; }
+    bool mediaBusy() const { return !m_mediaRequest.isNull(); }
+    Q_INVOKABLE void refreshMedia();
+    void prepareMediaAudio(const QString &source, bool force = false);
+    QVariantMap continueWatching() const { return m_continue; }
+    QString featuredMode() const;
+    void setFeaturedMode(const QString &mode);
+    Q_INVOKABLE void refreshContinueWatching();
+    Q_INVOKABLE void reportCinemaProgress(const QUrl &source, int position, int duration, const QString &state);
+    QVariantMap cameras() const { return m_cameras; }
+    QString homeCamera() const;
+    void setHomeCamera(const QString &entity);
+    Q_INVOKABLE void refreshCameras();
+    Q_INVOKABLE void fetchCameraSnapshot(const QString &entity);
+    Q_INVOKABLE void prepareCamera(const QString &entity);
+    Q_INVOKABLE void fetchDownloads();
+    Q_INVOKABLE void controlTorrent(const QString &hash, const QString &action);
+    Q_INVOKABLE void fetchDownloadOptions(const QString &service);
+    Q_INVOKABLE void lookupDownloadMedia(const QString &service, const QString &query);
+    Q_INVOKABLE void addDownloadMedia(const QString &service, const QVariantMap &payload);
+    Q_INVOKABLE QString clearLocalCaches();
+    Q_INVOKABLE void fetchMusicStatus();
+    Q_INVOKABLE void searchMusic(const QString &query);
+    Q_INVOKABLE void fetchMusicPlaylist(const QString &uri, const QString &mediaType = QStringLiteral("playlist"));
+    Q_INVOKABLE void playMusic(const QString &uri, const QString &title, const QString &artist, const QString &playerId = QStringLiteral("tablet"), bool shuffle = false, int startIndex = 0);
+    Q_INVOKABLE void prepareMusicStream(const QString &uri, const QString &title = QString(), const QString &artist = QString());
+    Q_INVOKABLE void controlMusicPlayer(const QString &playerId, const QString &command, int volumeLevel = -1);
+    Q_INVOKABLE void fetchLovelineStatus();
+    Q_INVOKABLE void playLoveline(double offsetSeconds = 0.0);
+    Q_INVOKABLE QString musicArtwork(const QString &key, bool force = false);
+    Q_INVOKABLE void fetchYouTubeFeed(const QString &kind = QStringLiteral("trending"));
+    Q_INVOKABLE void searchYouTube(const QString &query);
+    Q_INVOKABLE void playYouTube(const QString &videoId, const QString &title = QString(), const QString &channel = QString());
+    Q_INVOKABLE QString youtubeArtwork(const QString &key);
+    Q_INVOKABLE void fetchCinema(const QString &path);
+    Q_INVOKABLE void searchCinema(const QString &title, int offset, const QString &requestKey);
+    Q_INVOKABLE void prepareCinemaPlayback(const QString &identifier);
+    Q_INVOKABLE void fetchCinemaArtwork(const QString &path);
+    QVariantMap observatory() const { return m_observatory; }
+    QString observatoryStatus() const { return m_observatoryStatus; }
+    bool observatoryBusy() const { return !m_observatoryRequest.isNull(); }
+    QVariantList observationFavorites() const { return m_observationFavorites; }
+    Q_INVOKABLE void watchObservatory(bool active);
+    Q_INVOKABLE void refreshObservatory();
+    Q_INVOKABLE QString observationImage(const QString &key, bool force = false);
+    Q_INVOKABLE void favoriteObservation(const QVariantMap &item);
+    QVariantMap home() const { return m_home; }
+    QString homeFeedback() const { return m_homeFeedback; }
+    bool homeBusy() const { return !m_homeAction.isNull(); }
+    QVariantMap ai() const { return m_ai; }
+    QVariantMap memory() const { return m_memory; }
+    QVariantList timers() const { return m_timers; }
+    Q_INVOKABLE void searchMemory(const QString &query = {});
+    Q_INVOKABLE void manageMemory(const QString &action, const QString &id, const QString &name = {});
+    Q_INVOKABLE void refreshTimers(const QString &acknowledge = {});
+    void acknowledgeAction(const QString &id, const QString &outcome);
+    QString aiStatus() const { return m_aiStatus; }
+    bool aiBusy() const { return !m_aiRequest.isNull(); }
+    bool savedAuthentication() const { return m_savedAuthentication; }
+    QString authenticationStatus() const { return m_authenticationStatus; }
+    QString address() const { return m_base.toString(); }
+    QString terminalId() const { return m_id; }
+    QString terminalName() const { return m_name; }
+    QString profile() const { return m_profile; }
+    QString connectionStatus() const { return m_status; }
+    bool connected() const { return m_connected; }
+    QStringList voices() const { return m_voices; }
+    QString selectedVoice() const { return m_voice; }
+
+    Q_INVOKABLE QString configure(const QString &address, const QString &name, const QString &profile,
+                                  const QString &token);
+    Q_INVOKABLE QString forgetCredentials();
+    Q_INVOKABLE void chooseVoice(const QString &voice);
+    Q_INVOKABLE void reconnect();
+    Q_INVOKABLE void watchHome(bool active);
+    Q_INVOKABLE void refreshHome();
+    Q_INVOKABLE void changeLights(const QVariantMap &target, const QVariantMap &change);
+    Q_INVOKABLE void saveAiPreferences(const QVariantMap &settings);
+    Q_INVOKABLE void aiOperation(const QString &action);
+    void converse(const QString &id, const QString &text, const QString &language, bool allowCloud, const QString &confirmation = {}, bool confirmed = false);
+    void claimWake(const QString &event, float levelDb, int priority);
+    void releaseWake();
+    void setWakeClaim(const QString &claim) { m_wakeClaim = claim; }
+    void transcribe(const QByteArray &wav);
+    void synthesize(const QString &text, qreal rate);
+    void cancelSpeech();
+
+signals:
+    void mediaChanged();
+    void mediaAudioReady(const QString &source, const QString &localUrl, const QString &error);
+    void camerasChanged();
+    void adultBrowserChanged();
+    void adultBrowserError(const QString &message);
+    void cameraMonitoringChanged();
+    void cameraMonitoringStatusChanged();
+    void cameraSoundDetected(const QString &entity);
+    void continueWatchingChanged();
+    void cinemaResumeRequested(const QVariantMap &item);
+    void cameraRequested(const QString &entity, const QString &name);
+    void cameraReady(const QString &entity, const QUrl &url);
+    void cameraSnapshotReady(const QString &entity, const QString &url);
+    void downloadsReady(const QVariantMap &data);
+    void downloadOptionsReady(const QString &service, const QVariantMap &options);
+    void downloadLookupReady(const QString &service, const QVariantMap &data);
+    void downloadActionReady(bool ok, const QString &message);
+    void musicStatusReady(const QVariantMap &data);
+    void musicSearchReady(const QVariantMap &data);
+    void musicPlaylistReady(const QVariantMap &data);
+    void musicPlayReady(const QVariantMap &data);
+    void musicStreamReady(const QString &uri, const QString &streamUrl, const QString &error);
+    void musicControlReady(bool ok, const QString &message);
+    void lovelineStatusReady(const QVariantMap &data);
+    void lovelinePlayReady(const QVariantMap &data);
+    void musicArtworkReady(const QString &key, const QString &localUrl);
+    void youtubeFeedReady(const QVariantMap &data);
+    void youtubeSearchReady(const QVariantMap &data);
+    void youtubePlayReady(const QVariantMap &data);
+    void youtubeArtworkReady(const QString &key, const QString &localUrl);
+    void cinemaPlaybackReady(const QString &identifier, const QUrl &url);
+    void cinemaPageReady(const QString &path, const QVariantMap &data);
+    void cinemaArtworkReady(const QString &path, const QString &url);
+    void observatoryChanged();
+    void observationImageReady(const QString &key, const QString &localUrl, const QString &error);
+    void homeChanged();
+    void aiChanged();
+    void memoryChanged();
+    void timersChanged();
+    void conversationReady(const QVariantMap &turn);
+    void conversationChunk(const QString &id,const QString &text,const QString &provider);
+    void wakeDecision(const QString &event,bool accepted,const QString &claim,const QString &message);
+    void configurationChanged();
+    void connectionChanged();
+    void voicesChanged();
+    void transcriptionReady(const QString &text, const QString &language);
+    void speechReady(const QByteArray &wav);
+    void speechFailed(const QString &message);
+
+private:
+    void refreshAdultBrowser();
+    void resetAdultBrowser();
+    bool m_adultEnabled = false;
+    QVariantList m_adultSites;
+    QPointer<QNetworkReply> m_adultRefresh, m_adultLaunch;
+    void restartCameraListener();
+    void listenForCameraSound();
+    QTimer m_cameraListenerRetry;
+    QPointer<QNetworkReply> m_cameraListener;
+    int m_cameraListenerDelay = 1000;
+    bool m_cameraListenerReady = false;
+    int m_preMonitorVolume = -1;
+    using Completion = std::function<void(const QByteArray &, const QString &)>;
+    QNetworkReply *send(const QString &path, const QByteArray &payload, const QByteArray &type,
+                        int timeoutMs, qsizetype limit, Completion completion);
+    QString observatoryCache() const;
+    void loadObservatoryCache();
+    void stopObservatory();
+    void restoreCredentials(const QUrl &address);
+    void refreshVoices();
+    void aiRequest(const QString &path, const QJsonObject &data = {});
+    void connection(bool connected, const QString &text);
+    void connectionFailed(const QString &message);
+    void invalidateInterruptedRequests();
+    void stop(QPointer<QNetworkReply> &reply);
+
+    QVariantMap m_mediaCatalog;
+    QString m_mediaStatus;
+    QPointer<QNetworkReply> m_mediaRequest;
+    QPointer<QNetworkReply> m_mediaAudio;
+    QVariantMap m_cameras, m_continue;
+    QPointer<QNetworkReply> m_continueRequest;
+    QPointer<QNetworkReply> m_cameraInventory;
+    QCache<QString, QString> m_cinemaArtworkPaths{192};
+    QSet<QString> m_cinemaArtworkPending;
+    QThreadPool m_cinemaArtworkWorker;
+    void fetchPrivateImage(const QString &path, std::function<void(const QString &)> ready);
+    QVariantMap m_observatory;
+    QString m_observatoryStatus;
+    QVariantList m_observationFavorites;
+    QPointer<QNetworkReply> m_observatoryRequest;
+    QHash<QString, QPointer<QNetworkReply>> m_observationImages;
+    QHash<QString, QPointer<QNetworkReply>> m_musicArtRequests;
+    QStringList m_musicArtQueue;
+    void startNextMusicArt();
+    QTimer m_observatoryPoll;
+    bool m_observatoryVisible = false;
+    QSettings m_settings;
+    QNetworkAccessManager m_network;
+    QTimer m_retry;
+    int m_retryDelay = 1000;
+    quint64 m_connectionEpoch = 0;
+    QTimer m_homePoll;
+    QVariantMap m_home;
+    QString m_homeFeedback;
+    QString m_pendingHomeConfirmation;
+    bool m_homeVisible = false;
+    QPointer<QNetworkReply> m_homeRead;
+    QPointer<QNetworkReply> m_homeAction;
+    QUrl m_base;
+    QString m_id;
+    QString m_name;
+    QString m_profile;
+    QByteArray m_token;
+    bool m_savedAuthentication = false;
+    bool m_credentialsBlocked = false;
+    QString m_authenticationStatus;
+    QByteArray m_proof;
+    QVariantMap m_ai;
+    QString m_aiStatus;
+    bool m_connected = false;
+    QString m_status;
+    QStringList m_voices;
+    QString m_voice;
+    QPointer<QNetworkReply> m_registration;
+    QPointer<QNetworkReply> m_voiceRequest;
+    QPointer<QNetworkReply> m_speech, m_turnStream, m_wakeRequest;
+    QString m_wakeClaim;
+    QPointer<QNetworkReply> m_aiRequest;
+    QPointer<QNetworkReply> m_memoryRequest, m_timerRequest;
+    QVariantMap m_memory;
+    QVariantList m_timers;
+    QStringList m_timerAckQueue;
+};

@@ -1,0 +1,12 @@
+[Unit]
+Description=Handle one NEXUS backup request
+[Service]
+ExecStart=/usr/bin/python3 /usr/local/lib/astra/nexus-backup-broker.py
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+RuntimeMaxSec=25s
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+UMask=0077

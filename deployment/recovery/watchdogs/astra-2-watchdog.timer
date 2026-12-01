@@ -1,0 +1,8 @@
+[Unit]
+Description=Observe ASTRA-2 and its route to Core
+[Timer]
+OnStartupSec=90s
+OnUnitInactiveSec=2min
+AccuracySec=15s
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ASTRA NEXUS</title><link rel="stylesheet" href="/nexus/nexus.css"><script type="module" src="/nexus/nexus.js"></script></head>
+<body>
+<header class="masthead">
+  <div class="brand"><span class="mark" aria-hidden="true">Λ</span><div><h1>ASTRA <b>NEXUS</b></h1><p>NETWORK EXECUTIVE &amp; UNIFIED SYSTEMS</p></div></div>
+  <div class="global-status"><span class="state" id="connection" role="status">Connecting</span><span id="alert">Alerts unknown</span></div>
+  <div class="clock"><time id="clock">—</time><span id="date">AMERICA/CHICAGO</span></div>
+</header>
+<nav class="toolbar" aria-label="Workspace controls">
+  <div class="tools"><button id="dock-toggle" aria-controls="dock" aria-expanded="true">Modules</button><label for="workspaces" class="sr-only">Workspace</label><select id="workspaces"></select></div>
+  <div class="tools"><button id="palette-open">Command palette <kbd>Ctrl K</kbd></button><button id="fullscreen">Fullscreen</button><button id="terminal-open">Terminal</button><span id="session-state" role="status">NEXUS locked</span><button id="session-toggle">Unlock NEXUS</button><button id="personality-open">Personality Lab</button><button id="knowledge-open">Knowledge Library</button><button id="adult-browser-open">Adult Content</button><button id="vault-open">Credential Vault</button><button id="infrastructure-settings-open">Infrastructure Settings</button><button id="backup-open">Backup and Restore</button><button id="settings-open">Settings</button></div>
+</nav>
+<div class="shell">
+  <aside id="dock" aria-label="Module launcher"><p class="eyebrow">MODULES</p><div id="launcher"></div><div class="dock-foot"><span>LOCAL TRANSPORT</span><strong>SSH forward</strong></div></aside>
+  <main id="stage" aria-label="Workspace"><div id="workspace"></div></main>
+</div>
+<footer><span id="refresh">Awaiting Core status</span><span id="toast" role="status"></span></footer>
+<dialog id="palette"><form method="dialog" class="dialog-head"><h2>Command palette</h2><button aria-label="Close command palette">Close</button></form><label for="query" class="sr-only">Search commands</label><input id="query" type="search" placeholder="Search commands"><div id="commands"></div></dialog>
+<dialog id="settings"><form method="dialog" class="dialog-head"><h2>Workspace settings</h2><button aria-label="Close workspace settings">Close</button></form>
+  <label class="check"><input id="snap" type="checkbox"> Snap to grid</label><label class="check"><input id="motion" type="checkbox"> Reduce motion</label>
+  <div id="workspace-actions" class="tools"><button data-workspace="create">Create</button><button data-workspace="duplicate">Duplicate</button><button data-workspace="rename">Rename</button><button data-workspace="delete">Delete custom workspace</button><button data-workspace="reset">Restore layout</button></div>
+  <form id="edit-workspace" hidden><label for="workspace-name">Workspace name</label><input id="workspace-name" maxlength="40" required><button>Save</button></form>
+</dialog>
+<dialog id="arrange"><form method="dialog" class="dialog-head"><h2 id="arrange-title">Arrange window</h2><button aria-label="Close window arrangement">Close</button></form>
+  <form id="geometry"><div class="geometry"><label>Left<input name="x" type="number" required></label><label>Top<input name="y" type="number" required></label><label>Width<input name="w" type="number" required></label><label>Height<input name="h" type="number" required></label></div><button>Apply</button></form>
+</dialog>
+<dialog id="admin-dialog" class="admin-dialog" aria-labelledby="admin-heading">
+  <div class="dialog-head"><h2 id="admin-heading"></h2><button id="admin-close">Close</button></div>
+  <p id="admin-status" role="status"></p>
+  <div class="tools"><button id="admin-unlock">Unlock NEXUS</button><button id="admin-reload">Reload</button></div>
+  <section id="personality-panel" hidden>
+    <section aria-labelledby="personality-devices-heading">
+      <h3 id="personality-devices-heading">Device profiles</h3>
+      <label class="check"><input id="adult-access" type="checkbox"> Enable adult profiles</label>
+      <p id="adult-policy-status"></p>
+      <div id="personality-devices"></div>
+      <details id="effective-prompt" hidden><summary id="prompt-heading">Effective spoken prompt</summary><pre id="prompt-text"></pre></details>
+    </section>
+    <form id="personality-editor">
+      <div class="admin-fields">
+        <label>Response detail<select name="verbosity"><option>Concise</option><option>Balanced</option><option>Detailed</option></select></label>
+        <label>Conversation locale<select name="locale"><option value="en-US">American English</option><option value="en-GB">British English</option></select></label>
+        <label>Shared Kokoro voice<select name="voice"></select></label>
+        <label>Speaking speed<input name="speed" type="number" required min=".65" max="1.5" step=".01"></label>
+      </div>
+      <label>Family-safe style instructions<textarea name="family_instructions" rows="6" maxlength="16000" aria-describedby="family-count"></textarea><span id="family-count"></span></label>
+      <button type="button" class="expand-instructions" data-expands="family_instructions" aria-expanded="false">Expand family-safe editor</button>
+      <label>Adult style instructions<textarea name="adult_instructions" rows="6" maxlength="16000" aria-describedby="adult-count"></textarea><span id="adult-count"></span></label>
+      <button type="button" class="expand-instructions" data-expands="adult_instructions" aria-expanded="false">Expand adult editor</button>
+      <label class="check"><input name="humor" type="checkbox"> Use occasional humor and sarcasm</label>
+      <label class="check"><input name="profanity" type="checkbox"> Allow contextual profanity in the adult profile</label>
+      <label class="check"><input name="followups" type="checkbox"> Ask a clarifying question when needed</label>
+      <details>
+        <summary>Adult joke matcher</summary>
+        <p>Only devices with an active Adult profile can retrieve adult jokes. Enabled adult joke collections take priority.</p>
+        <label>Words before “joke” (comma-separated)<textarea name="adult_joke_words" maxlength="600" rows="2"></textarea></label>
+        <label>Exact request phrases and misheard variants (one per line)<textarea name="adult_joke_phrases" maxlength="1600" rows="4"></textarea></label>
+        <label class="check"><input name="adult_joke_fallback" type="checkbox"> Use built-in adult jokes when no saved entry is available</label>
+      </details>
+      <div class="tools"><button>Save</button><button type="button" id="personality-cancel">Cancel edits</button><button type="button" id="personality-rollback">Roll back one revision</button></div>
+    </form>
+    <form id="personality-preview">
+      <label>Preview saved settings<input name="text" maxlength="350" required value="Introduce yourself in one sentence."></label>
+      <div class="tools"><button>Test reply</button><button type="button" id="voice-preview">Play voice preview</button></div>
+      <output id="preview-answer" aria-live="polite"></output><audio id="preview-audio" hidden controls></audio>
+    </form>
+    <details><summary>Recent administration activity</summary><ol id="admin-audit"></ol></details>
+  </section>
+  <section id="knowledge-panel" hidden>
+    <form id="document-search"><label>Search documents<input name="q" type="search" maxlength="120"></label><div class="tools"><button>Search</button><button id="document-new" type="button">New document</button></div></form>
+    <div class="admin-document-layout">
+      <div id="document-matches" aria-label="Documents"></div>
+      <form id="document-editor" hidden>
+        <div class="admin-fields">
+          <label>Title<input name="title" maxlength="120" required></label>
+          <label>Category<input name="category" maxlength="80"></label>
+          <label>Tags<input name="tags" maxlength="200"></label>
+          <label>Access<select name="access"><option value="family">Family and adult</option><option value="adult">Adult only</option><option value="admin">Administrators only</option></select></label>
+          <label>Format<select name="format"><option value="text">Plain text</option><option value="markdown">Markdown</option></select></label>
+          <label>Collection<select name="kind"><option value="reference">Reference</option><option value="jokes">Jokes (blank lines between entries)</option></select></label>
+        </div>
+        <label>Content<textarea name="content" maxlength="16000" required rows="10"></textarea></label>
+        <label class="check"><input name="enabled" type="checkbox"> Enable conversation lookup</label>
+        <p id="document-stamp"></p>
+        <div class="tools"><button>Save document</button><button type="button" id="document-cancel">Cancel edits</button><button id="document-delete" type="button">Delete document</button></div>
+      </form>
+    </div>
+  </section>
+  <section id="media-management-panel" hidden><div class="tools" id="media-management-nav"></div><div id="media-management-content"></div></section>
+  <section id="recovery-panel" hidden><div id="recovery-content"></div></section>
+  <section id="vault-panel" hidden><div id="vault-entries"></div><h3>Credential audit</h3><ul id="vault-audit"></ul></section>
+  <section id="infrastructure-settings-panel" hidden><div id="infrastructure-settings-rows"></div></section>
+  <section id="backup-panel" hidden>
+    <p id="backup-status" role="status"></p>
+    <p id="backup-schedule"></p>
+    <div class="tools"><button id="backup-start">Back Up Now</button></div>
+    <h3>Encrypted archives</h3>
+    <ul id="backup-history"></ul>
+  </section>
+  <section id="adult-browser-panel" hidden>
+    <h3>Terminal access</h3>
+    <p>Devices need both browser access and an active Adult personality.</p>
+    <div id="adult-browser-devices"></div>
+    <form id="adult-browser-form">
+      <h3>Websites</h3>
+      <div id="adult-browser-sites"></div>
+      <div class="tools"><button type="button" id="adult-browser-add">Add website</button><button>Save websites</button></div>
+    </form>
+  </section>
+</dialog>
+<dialog id="session-dialog" aria-labelledby="session-heading">
+  <div class="dialog-head"><h2 id="session-heading">Unlock NEXUS</h2><button id="session-cancel" type="button">Cancel</button></div>
+  <form id="session-form"><label>Master password<input name="password" type="password" maxlength="256" autocomplete="current-password" required></label><button>Unlock</button></form>
+  <p id="session-error" role="status"></p>
+</dialog>
+</body></html>
