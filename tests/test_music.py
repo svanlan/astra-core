@@ -12,6 +12,14 @@ from astra_core.config import Config
 from astra_core.intelligence import AIConfig
 
 
+class _FakeStream(httpx.AsyncByteStream):
+    def __init__(self, data: bytes):
+        self._data = data
+
+    async def __aiter__(self):
+        yield self._data
+
+
 class _FakeAsyncClient:
     closed_count = 0
 
@@ -32,7 +40,7 @@ class _FakeAsyncClient:
         if byte_range == "bytes=0-4":
             return httpx.Response(
                 206,
-                content=b"abcde",
+                stream=_FakeStream(b"abcde"),
                 headers={
                     "content-length": "5",
                     "content-range": "bytes 0-4/100",
@@ -42,7 +50,7 @@ class _FakeAsyncClient:
             )
         return httpx.Response(
             200,
-            content=b"0123456789" * 10,
+            stream=_FakeStream(b"0123456789" * 10),
             headers={
                 "content-length": "100",
                 "accept-ranges": "bytes",
