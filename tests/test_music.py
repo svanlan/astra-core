@@ -1,14 +1,15 @@
-import asyncio
 from dataclasses import replace
+import secrets
+import uuid
 
 import httpx
-import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from astra_core import music
 from astra_core.api import create_app
 from astra_core.config import Config
+from astra_core.intelligence import AIConfig
 
 
 class _FakeAsyncClient:
@@ -16,6 +17,12 @@ class _FakeAsyncClient:
 
     def __init__(self, *args, **kwargs):
         self.closed = False
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *exc):
+        await self.aclose()
 
     def build_request(self, method, url, headers=None):
         return httpx.Request(method, url, headers=headers)
@@ -26,12 +33,21 @@ class _FakeAsyncClient:
             return httpx.Response(
                 206,
                 content=b"abcde",
-                headers={"content-length": "5", "content-range": "bytes 0-4/100", "accept-ranges": "bytes", "content-type": "audio/mpeg"},
+                headers={
+                    "content-length": "5",
+                    "content-range": "bytes 0-4/100",
+                    "accept-ranges": "bytes",
+                    "content-type": "audio/mpeg",
+                },
             )
         return httpx.Response(
             200,
             content=b"0123456789" * 10,
-            headers={"content-length": "100", "accept-ranges": "bytes", "content-type": "audio/mpeg"},
+            headers={
+                "content-length": "100",
+                "accept-ranges": "bytes",
+                "content-type": "audio/mpeg",
+            },
         )
 
     async def aclose(self):
@@ -172,13 +188,36 @@ def test_independent_terminals_and_ticket_security_and_expiry(monkeypatch):
         assert client.get("/v1/music/stream/nonexistent_ticket_12345").status_code == 404
 
 
-def test_loveline_and_clean_core_shutdown(monkeypatch):
+def test_loveline_and_clean_core_shutdown(tmp_path):
+    from astra_core.intelligence import Router
+
     config = replace(Config(), api_key="test-token", voices=("test",), default_voice="test")
-    with TestClient(create_app(config)) as client:
-        # TestClient.__exit__ runs FastAPI lifespan shutdown including music_shutdown()
+    ai = AIConfig(db=tmp_path / "core.sqlite3")
+    terminal_id = str(uuid.uuid4())
+    terminal_secret = secrets.token_hex(32)
+    base_headers = {"Authorization": "Bearer test-token"}
+    auth_headers = {
+        **base_headers,
+        "X-Astra-Terminal": terminal_id,
+        "X-Astra-Terminal-Secret": terminal_secret,
+    }
+
+    with TestClient(create_app(config, router=Router(ai))) as client:
         assert hasattr(client.app.state, "music_diagnostics")
         assert hasattr(client.app.state, "music_shutdown")
-        diag = client.get("/v1/music/diagnostics", headers={"Authorization": "Bearer test-token"})
+
+        # Unregistered terminal cannot access diagnostics
+        assert client.get("/v1/music/diagnostics", headers=base_headers).status_code == 403
+
+        # Register terminal with its secret, then query diagnostics
+        reg = client.post(
+            "/v1/terminals",
+            headers={**base_headers, "X-Astra-Terminal-Secret": terminal_secret},
+            json={"id": terminal_id, "name": "Test Tablet", "profile": "Command"},
+        )
+        assert reg.status_code == 200
+
+        diag = client.get("/v1/music/diagnostics", headers=auth_headers)
         assert diag.status_code == 200
         assert diag.json()["ticket_capacity"] == 512
         assert diag.json()["active_streams"] == 0

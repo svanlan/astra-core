@@ -1,6 +1,6 @@
 # ASTRA development handoff
 
-Status as of December 1, 2026, America/Chicago. Production claims below refer to observed deployment and test records; live hosts (`ASTRA-CORE`, `ASTRA-2`, `FILES`, `ATLAS`, `SOVEREIGN`) were not probed during the Dec 1 sandbox audit. Recheck live state before making operational changes. See `DEPLOYMENT_STATUS.md`, `KNOWN_ISSUES.md`, `MASTER_ROADMAP.md`, and `CHANGELOG.md` for current tracking.
+Status as of December 1, 2026, America/Chicago. Production claims below refer to observed deployment and test records; live hosts (`ASTRA-CORE`, `ASTRA-2`, `FILES`, `ATLAS`, `SOVEREIGN`) were not probed during the Dec 1 sandbox audit. On the local Mac, 63/67 regression tests passed and 4 `tests/test_music.py` test-harness failures were fixed (`_FakeAsyncClient` async context manager + terminal auth headers), awaiting `pytest` re-run. See `DEPLOYMENT_STATUS.md`, `KNOWN_ISSUES.md`, `MASTER_ROADMAP.md`, and `CHANGELOG.md` for current tracking.
 
 ## Identity and topology
 

@@ -9,7 +9,7 @@
 | ID | Severity | Issue / Blocker | Recommended Resolution |
 | --- | --- | --- | --- |
 | **BLK-01** | High | **Build 84 APK & matching Core not yet deployed or verified on hardware.** Local repo is at `v0.8.5` build `84`, ahead of deployed Core (`20261129T053105Z-gNvdbi`) and tablets (build `57`). | Run `./tools/build-and-push` from `~/Astra`, install APK on ATLAS (`R5GL94WRD1D`) and SOVEREIGN (`G001KT0614320R44`), and verify all features on-device. |
-| **BLK-02** | High | **`tests/test_music.py` not yet executed in `pytest`.** Verified via `py_compile` only; `pytest` could not run inside the sandbox due to interpreter path restrictions. | Run `build/ubuntu3144-core-check/bin/pytest -v tests/test_music.py tests/test_core_api.py tests/test_plex.py tests/test_cameras.py tests/test_media.py tests/test_deployment.py tests/test_nexus.py` locally. |
+| **BLK-02** | High | **`tests/test_music.py` fix pending re-run.** Initial run hit 4 test-harness failures (`_FakeAsyncClient` missing `__aenter__`/`__aexit__` and missing terminal auth headers on `/v1/music/diagnostics`); `tests/test_music.py` has been updated and awaits local `pytest` re-run. | Run `build/ubuntu3144-core-check/bin/pytest -v tests/test_music.py tests/test_core_api.py tests/test_plex.py tests/test_cameras.py tests/test_media.py tests/test_deployment.py tests/test_nexus.py` locally. |
 | **BLK-03** | Medium | **Live Core storage & post-cleanup growth unverified in this session.** `storage.md` traced 41 GiB to old deployment releases, and `prune-releases.sh` exists, but live `df -h /` and watchdog trends on `ASTRA-CORE` were not queried. | Run `sudo bash deployment/ubuntu/prune-releases.sh --preview` and `df -h /` on `ASTRA-CORE` before/after deployment. |
 
 ---
