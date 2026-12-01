@@ -67,7 +67,7 @@ service doubles; online features are not simulated as connected.
 ## Install — one command, on the Mac
 
 ```sh
-"$HOME/Library/Android/sdk/platform-tools/adb" -s G001KT0614320R44 install -r /Users/sheavanlaningham/Astra/build/milestone7.5-android/ASTRA-0.7.5-build11-arm64-debug.apk
+"$HOME/Library/Android/sdk/platform-tools/adb" -s G001KT0614320R44 install -r ~/Astra/build/milestone7.5-android/ASTRA-0.7.5-build11-arm64-debug.apk
 ```
 
 This preserves the existing app data. Package org.astra.terminal, minimum API 28,

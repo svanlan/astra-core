@@ -140,7 +140,7 @@ remain unchanged.
 Reproduce local checks (no `.env` needed):
 
 ```sh
-cd /Users/sheavanlaningham/Astra
+cd ~/Astra
 build/ubuntu3144-core-check/bin/python -m pytest -q
 export PATH="$HOME/Qt/Tools/CMake/CMake.app/Contents/bin:$HOME/Qt/Tools/Ninja:$PATH"
 "$HOME/Qt/6.12.0/macos/bin/qt-cmake" -S tests/terminal -B build/terminal-tests -G Ninja
@@ -166,7 +166,7 @@ source and unchanged deployment scripts only. No environment file, database, bui
 artifact, credential store, model or virtual environment is included:
 
 ```sh
-cd /Users/sheavanlaningham/Astra
+cd ~/Astra
 ASTRA_UBUNTU_USER=your_existing_ubuntu_username
 tar --exclude='__pycache__' --exclude='*.pyc' --exclude='.env*' \
   --exclude='*.sqlite3*' --exclude='*.db*' -czf /tmp/astra-milestone6-source.tar.gz \
@@ -211,7 +211,7 @@ its observatory will show an unavailable-route message.
 On the Mac (existing configured Qt 6.12 ARM64 build / NDK 27.2):
 
 ```sh
-cd /Users/sheavanlaningham/Astra
+cd ~/Astra
 export PATH="$HOME/Qt/Tools/CMake/CMake.app/Contents/bin:$HOME/Qt/Tools/Ninja:$PATH"
 export JAVA_HOME="$(/usr/libexec/java_home -v 21)"
 export GRADLE_USER_HOME="$PWD/build/milestone1-android/gradle-home"
@@ -221,7 +221,7 @@ cp build/milestone1-android/android-build/build/outputs/apk/debug/android-build-
   build/milestone6-android/ASTRA-0.6-build8-arm64-debug.apk
 "$HOME/Library/Android/sdk/platform-tools/adb" devices -l
 "$HOME/Library/Android/sdk/platform-tools/adb" -s G001KT0614320R44 install -r \
-  /Users/sheavanlaningham/Astra/build/milestone6-android/ASTRA-0.6-build8-arm64-debug.apk
+  ~/Astra/build/milestone6-android/ASTRA-0.6-build8-arm64-debug.apk
 ```
 
 The package stays `org.astra.terminal`, min SDK 28; version code becomes 8. Build with

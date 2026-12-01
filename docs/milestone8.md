@@ -183,7 +183,7 @@ explicit manual action. Finish operator model/speech configuration review before
 1. Upload the prepared archive from **Mac Terminal**:
 
 ```sh
-scp /Users/sheavanlaningham/Astra/build/milestone8-ubuntu/astra-milestone8-source.tar.gz dadmin@192.168.68.85:/home/dadmin/
+scp ~/Astra/build/milestone8-ubuntu/astra-milestone8-source.tar.gz dadmin@192.168.68.85:/home/dadmin/
 ```
 
 2. Still in **Mac Terminal**, run this command. It connects to Ubuntu and runs the Ubuntu commands there:
@@ -229,7 +229,7 @@ operation using the existing documented backup/restore workflow.
 ### Update the tablet in place — Mac Terminal, after backend checks
 
 ```sh
-"$HOME/Library/Android/sdk/platform-tools/adb" -s G001KT0614320R44 install -r /Users/sheavanlaningham/Astra/build/milestone8-android/astra-0.8.0-build13.apk
+"$HOME/Library/Android/sdk/platform-tools/adb" -s G001KT0614320R44 install -r ~/Astra/build/milestone8-android/astra-0.8.0-build13.apk
 ```
 
 Use `-r`; do not uninstall, clear app data, change the package ID or use an unrelated signing key.
@@ -239,7 +239,7 @@ no Fire security settings were changed by this work.
 ### Rebuild locally without deployment — Mac Terminal
 
 ```sh
-cd /Users/sheavanlaningham/Astra
+cd ~/Astra
 export PATH="$HOME/Qt/Tools/CMake/CMake.app/Contents/bin:$HOME/Qt/Tools/Ninja:$PATH"
 export JAVA_HOME="$(/usr/libexec/java_home -v 21)"
 export GRADLE_USER_HOME="$PWD/build/milestone1-android/gradle-home"

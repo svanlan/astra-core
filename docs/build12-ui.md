@@ -64,7 +64,7 @@ repaint on geometry/state changes; only real input/player data drives active sig
 ## Install — Mac Terminal
 
 ```sh
-"$HOME/Library/Android/sdk/platform-tools/adb" -s G001KT0614320R44 install -r /Users/sheavanlaningham/Astra/build/milestone7.5-android/ASTRA-0.7.5-build12-arm64-debug.apk
+"$HOME/Library/Android/sdk/platform-tools/adb" -s G001KT0614320R44 install -r ~/Astra/build/milestone7.5-android/ASTRA-0.7.5-build12-arm64-debug.apk
 ```
 
 Version name 0.7.5, code 12, package org.astra.terminal, minimum Android API 28. `-r`

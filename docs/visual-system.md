@@ -174,7 +174,7 @@ The prepared, unchanged-package development APK is:
 Run **one command on your Mac** to install it in place:
 
 ```sh
-"$HOME/Library/Android/sdk/platform-tools/adb" -s G001KT0614320R44 install -r /Users/sheavanlaningham/Astra/build/milestone7.5-android/ASTRA-0.7.5-build10-arm64-debug.apk
+"$HOME/Library/Android/sdk/platform-tools/adb" -s G001KT0614320R44 install -r ~/Astra/build/milestone7.5-android/ASTRA-0.7.5-build10-arm64-debug.apk
 ```
 
 Do not uninstall ASTRA or clear app data. The signing certificate is checked against
@@ -183,7 +183,7 @@ the prior local APK. No server commands are needed for these visual changes.
 Normal future builds retain the authorized automatic backend workflow:
 
 ```sh
-/Users/sheavanlaningham/Astra/tools/build-and-push
+~/Astra/tools/build-and-push
 ```
 
 Local verification builds use `ASTRA_AUTO_DEPLOY_CORE=OFF` to avoid restarting Ubuntu
@@ -191,7 +191,7 @@ merely for a visual check, then restore the existing build cache setting to ON.
 For a local-only rebuild:
 
 ```sh
-cd /Users/sheavanlaningham/Astra
+cd ~/Astra
 export PATH="$HOME/Qt/Tools/CMake/CMake.app/Contents/bin:$HOME/Qt/Tools/Ninja:$PATH"
 export JAVA_HOME="$(/usr/libexec/java_home -v 21)"
 export GRADLE_USER_HOME="$PWD/build/milestone1-android/gradle-home"

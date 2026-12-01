@@ -3,7 +3,7 @@
 For each new Android build, run this **one command in Mac Terminal**:
 
 ```sh
-/Users/sheavanlaningham/Astra/tools/build-and-push
+~/Astra/tools/build-and-push
 ```
 
 It builds the APK, uploads the matching backend to `dadmin@192.168.68.85`, runs the
@@ -15,7 +15,7 @@ settings are changed. Existing SSH keys work if already configured.
 Only after it succeeds, install the new APK, also from Mac Terminal:
 
 ```sh
-"$HOME/Library/Android/sdk/platform-tools/adb" -s G001KT0614320R44 install -r /Users/sheavanlaningham/Astra/build/milestone1-android/android-build/build/outputs/apk/debug/android-build-debug.apk
+"$HOME/Library/Android/sdk/platform-tools/adb" -s G001KT0614320R44 install -r ~/Astra/build/milestone1-android/android-build/build/outputs/apk/debug/android-build-debug.apk
 ```
 
 This path always points at the latest configured build. Previous milestone APK
@@ -40,7 +40,7 @@ already exist. Do not install that APK until backend deployment succeeds.
 To retry only the backend push after a network/password issue:
 
 ```sh
-/Users/sheavanlaningham/Astra/tools/build-and-push --deploy-only
+~/Astra/tools/build-and-push --deploy-only
 ```
 
 The existing Ubuntu deployer remains responsible for dependency preflight, separate

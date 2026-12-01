@@ -64,7 +64,7 @@ References: [Android Keystore](https://developer.android.com/privacy-and-securit
 Use the existing configured ARM64 build (Qt 6.12 / NDK 27.2 / Java 21):
 
 ```sh
-cd /Users/sheavanlaningham/Astra
+cd ~/Astra
 export PATH="$HOME/Qt/Tools/CMake/CMake.app/Contents/bin:$HOME/Qt/Tools/Ninja:$PATH"
 export JAVA_HOME="$(/usr/libexec/java_home -v 21)"
 export GRADLE_USER_HOME="$PWD/build/milestone1-android/gradle-home"
@@ -87,7 +87,7 @@ Install the existing-build result in place (the fresh-build result is under
 
 ```sh
 "$HOME/Library/Android/sdk/platform-tools/adb" -s G001KT0614320R44 install -r \
-  /Users/sheavanlaningham/Astra/build/milestone1-android/android-build/build/outputs/apk/debug/android-build-debug.apk
+  ~/Astra/build/milestone1-android/android-build/build/outputs/apk/debug/android-build-debug.apk
 ```
 
 `-r` preserves app data. If signature verification fails, stop and rebuild with the

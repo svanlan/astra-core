@@ -39,12 +39,12 @@
   },
   "artifacts": [
     {
-      "path": "/Users/sheavanlaningham/Astra/build/milestone8-ubuntu/astra-milestone8-source.tar.gz",
+      "path": "~/Astra/build/milestone8-ubuntu/astra-milestone8-source.tar.gz",
       "sha256": "c11324ce725612c36c54c44f50136c8b5764c0b9a058377eea30c535751e9aff",
       "bytes": 63526
     },
     {
-      "path": "/Users/sheavanlaningham/Astra/build/milestone8-android/astra-0.8.0-build13.apk",
+      "path": "~/Astra/build/milestone8-android/astra-0.8.0-build13.apk",
       "sha256": "b24046acb4b87efd3145fce73addf219ded3c51f5197f343a120261ed9b38f01",
       "bytes": 79435500
     }

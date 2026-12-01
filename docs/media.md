@@ -81,7 +81,7 @@ step and a running MA server are required before further playback proof.
 Optional **read-only** MA capability check, after the user installs/configures MA:
 
 ```sh
-cd /Users/sheavanlaningham/Astra
+cd ~/Astra
 build/astra-core-venv/bin/python tools/music_assistant_preflight.py --server http://MA_HOST:8095
 ```
 
@@ -219,7 +219,7 @@ speech-engine configuration. See [compatibility](../deployment/ubuntu/COMPATIBIL
 From the Mac, copy the source archive, then log in:
 
 ```sh
-scp /Users/sheavanlaningham/Astra/build/milestone7-ubuntu/astra-milestone7-source.tar.gz dadmin@192.168.68.84:astra-milestone7-source.tar.gz
+scp ~/Astra/build/milestone7-ubuntu/astra-milestone7-source.tar.gz dadmin@192.168.68.84:astra-milestone7-source.tar.gz
 ssh dadmin@192.168.68.84
 ```
 
@@ -249,7 +249,7 @@ Only after backend health passes, update the **existing** Android app from the M
 
 ```sh
 "$HOME/Library/Android/sdk/platform-tools/adb" devices -l
-"$HOME/Library/Android/sdk/platform-tools/adb" -s G001KT0614320R44 install -r /Users/sheavanlaningham/Astra/build/milestone7-android/ASTRA-0.7-build9-arm64-debug.apk
+"$HOME/Library/Android/sdk/platform-tools/adb" -s G001KT0614320R44 install -r ~/Astra/build/milestone7-android/ASTRA-0.7-build9-arm64-debug.apk
 ```
 
 `-r` keeps application data and the package ID is unchanged. Never uninstall
@@ -262,7 +262,7 @@ normal existing authorization rather than relying on Qt Creator's device indicat
 Rebuild using the existing configured kits:
 
 ```sh
-cd /Users/sheavanlaningham/Astra
+cd ~/Astra
 export PATH="$HOME/Qt/Tools/CMake/CMake.app/Contents/bin:$HOME/Qt/Tools/Ninja:$PATH"
 export JAVA_HOME="$(/usr/libexec/java_home -v 21)"
 export GRADLE_USER_HOME="$PWD/build/milestone1-android/gradle-home"
