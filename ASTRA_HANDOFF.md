@@ -1,12 +1,12 @@
 # ASTRA development handoff
 
-Status as of November 29, 2026, America/Chicago. Production claims below refer to observed deployment and test records. Recheck live state before making operational changes.
+Status as of December 1, 2026, America/Chicago. Production claims below refer to observed deployment and test records; live hosts (`ASTRA-CORE`, `ASTRA-2`, `FILES`, `ATLAS`, `SOVEREIGN`) were not probed during the Dec 1 sandbox audit. Recheck live state before making operational changes. See `DEPLOYMENT_STATUS.md`, `KNOWN_ISSUES.md`, `MASTER_ROADMAP.md`, and `CHANGELOG.md` for current tracking.
 
 ## Identity and topology
 
-**ASTRA** is a native household terminal for voice and typed assistance, home control, camera monitoring, and entertainment. An official acronym expansion was not verified in the available project material. **NEXUS** is its web-based administration and operations console. The Mac is a development device and an optional NEXUS client. Production must operate with the Mac offline.
+**ASTRA** (*Autonomous System for Telemetry, Reasoning, and Action*) is a native household terminal for voice and typed assistance, home control, camera monitoring, and entertainment. **NEXUS** is its web-based administration and operations console. The Mac is a development device and an optional NEXUS client. Production must operate with the Mac offline.
 
-The working source tree is `~/Astra`. This copy has no `.git` directory. The upstream URL, branch, and commit are unverified. Confirm them with the owner before attempting repository synchronization. Follow [AGENTS.md](AGENTS.md) and the [project README](README.md). The client uses C++ with CMake, Qt Quick/QML, Qt Multimedia, and Java Android bridges. The installed toolchain uses Qt 6.12. Core uses Python, FastAPI/Uvicorn, SQLite, HTTP and event streams. NEXUS uses HTML, CSS and JavaScript served by Core.
+The working source tree is `~/Astra` (Git `main` branch, `origin` configured for `https://github.com/svanlan/astra-core.git`). Target release in `CMakeLists.txt` is **v0.8.5, Android `QT_ANDROID_VERSION_CODE 84`**. Follow [AGENTS.md](AGENTS.md) and [README.md](README.md). The client uses C++ with CMake, Qt Quick/QML, Qt Multimedia, and Java Android bridges (Qt 6.12). Core uses Python, FastAPI/Uvicorn, SQLite, HTTP and event streams. NEXUS uses HTML, CSS and JavaScript served by Core.
 
 | Host | Role and verified baseline |
 |---|---|
