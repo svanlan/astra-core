@@ -1,8 +1,7 @@
 # PROJECT ASTRA: Master Roadmap
 
-**Revision date:** December 1, 2026  
-**Audit scope:** Reconciled against the canonical source repository (`~/Astra`, `main` branch), recent Gemini development work, and existing deployment/recovery artifacts.  
-**Audit limitation:** Live hosts (`ASTRA-CORE`, `ASTRA-2`, `FILES`) and tablets (`ATLAS`, `SOVEREIGN`) were not directly queried via SSH/ADB during this audit; therefore, unverified runtime states are marked `IMPLEMENTED`, `DEPLOYED`, or `UNKNOWN` rather than `VERIFIED`.
+**Revision date:** December 1, 2026 (20:00 CST)  
+**Audit scope:** Reconciled against `main` (`c52ea90`), Dec 1 Core deployment (`20261202T014501Z-WGJ6EL`), 67/67 passing regression tests (`1.31s`), and ADB-confirmed build 84 on both ATLAS and SOVEREIGN.
 
 ---
 
@@ -63,14 +62,14 @@
 
 | System | Responsibility | Version / Evidence | Status |
 | --- | --- | --- | --- |
-| **ASTRA-CORE** | Central orchestration, APIs, STT/TTS, proxies | `astra_core/api.py` `VERSION = "0.8.5"` | `DEPLOYED` (local repo ahead of Core until `build-and-push` runs) |
-| **ASTRA-2** | GPU inference (Ollama), NEXUS kiosk | SSH config `192.168.68.81` (`astra-2`) | `UNKNOWN` (not probed from sandbox) |
-| **FILES** | Synology DS923+ NAS, Plex, Docker, HA, backups | SSH `192.168.68.83` returned `Permission denied` (needs SSH user) | `BLOCKED` (for SSH inspection) |
-| **ATLAS** | Android touchscreen terminal (`R5GL94WRD1D`) | Repo targets `0.8.5` build `84`; live APK unknown | `UNKNOWN` (needs `adb install` of build 84) |
-| **SOVEREIGN** | Android touchscreen terminal (`G001KT0614320R44`) | Repo targets `0.8.5` build `84`; live APK unknown | `UNKNOWN` (needs `adb install` of build 84) |
-| **NEXUS** | Loopback admin console (`127.0.0.1:8766`) | `astra_core/nexus.py` + `nexus_web/` | `DEPLOYED` (music diagnostics added in repo, awaiting deploy) |
+| **ASTRA-CORE** | Central orchestration, APIs, STT/TTS, proxies | `0.8.5`, release `20261202T014501Z-WGJ6EL` (active `19:45:28 CST`, `0` restarts, `11%` disk) | `DEPLOYED` |
+| **ASTRA-2** | GPU inference (Ollama), NEXUS kiosk | Recovery snapshot & Core watchdog completed successfully | `DEPLOYED` |
+| **FILES** | Synology DS923+ NAS, Plex, Docker, HA, backups | Nightly (`03:00:45 CST`) & pre-deploy (`19:43:41 CST`) encrypted backups verified; SSH `Permission denied` | `VERIFIED` (backups) / `BLOCKED` (Eufy SSH) |
+| **ATLAS** | Android touchscreen terminal (`R5GL94WRD1D`) | `0.8.5` build `84` confirmed installed via ADB | `DEPLOYED` |
+| **SOVEREIGN** | Android touchscreen terminal (`G001KT0614320R44`) | `0.8.5` build `84` (upgraded from 83) confirmed via ADB | `DEPLOYED` |
+| **NEXUS** | Loopback admin console (`127.0.0.1:8766`) | Bundled in `20261202T014501Z-WGJ6EL` | `DEPLOYED` |
 | **Home Assistant** | Smart-home REST/WS backend | Connected via `astra_core/home/client.py` | `VERIFIED` (prior session; Eufy pending) |
-| **Music Assistant** | Music/YT Music backend | Connected via `astra_core/music.py` | `IN PROGRESS` (ticket fix implemented, awaiting live test) |
+| **Music Assistant** | Music/YT Music backend | `tests/test_music.py` 4/4 passing (`67/67` total) | `DEPLOYED` (sustained live tablet playback pending) |
 
 ---
 
@@ -81,14 +80,14 @@
 | Item | Status | Notes |
 | --- | --- | --- |
 | **Storage growth root-cause identification** | `VERIFIED` | `deployment/recovery/storage.md`: 41 GiB from accumulated deployment releases/venvs. |
-| **Release pruning & retention (`prune-releases.sh`)** | `IMPLEMENTED` | Retains 5 releases + active + rollback; needs live verification on Core. |
-| **Disk thresholds & watchdog sampling (`168h`)** | `IMPLEMENTED` | Watchdog classifies 80/90/95% or 10/5/2 GiB without auto-deleting. |
-| **Display disk growth trends in NEXUS** | `PLANNED` | `/nexus-api/status` reports current `disk`, not multi-day growth trends. |
-| **Bounded media/artwork caches** | `IMPLEMENTED` | `art_cache` (256), `stream_cache` (128), `art_registry` (2048), `cinema-v1` (96 MB) bounded. |
-| **On-demand music streaming tickets (`POST /v1/music/ticket`)** | `IMPLEMENTED` | Replaces 200-ticket preallocation; needs Core deploy + `pytest` run. |
-| **Separate `active_streams` vs `tickets` + disconnect cleanup** | `IMPLEMENTED` | `MAX_ACTIVE_STREAMS = 16`, `MAX_ACTIVE_STREAMS_PER_TERMINAL = 4`, `music_shutdown()`. |
-| **Expose active streams & ticket metrics in `/nexus-api/status`** | `IMPLEMENTED` | Exposed in `app.state.music_diagnostics()` and `/v1/music/diagnostics`; UI card pending. |
-| **Verify prolonged playback, ATLAS/SOVEREIGN independence** | `PLANNED` | Pending Core + APK build 84 deployment. |
+| **Release pruning & retention (`deploy.sh` / `prune-releases.sh`)** | `DEPLOYED` | `45 GB / 468 GB` (`11%`), `~3.8 GB` releases, `64 MB` journals; live `--preview` & multi-day trend pending. |
+| **Disk thresholds & watchdog sampling (`168h`)** | `VERIFIED` | Core watchdog and ASTRA-2 recovery snapshot services completed cleanly. |
+| **Display disk growth trends in NEXUS** | `PLANNED` | Part of **NEXUS 3.0** milestone. |
+| **Bounded media/artwork caches** | `DEPLOYED` | `art_cache` (256), `stream_cache` (128), `art_registry` (2048), `cinema-v1` (96 MB) bounded. |
+| **On-demand music streaming tickets (`POST /v1/music/ticket`)** | `DEPLOYED` | `tests/test_music.py` 4/4 passing; sustained live tablet verification pending. |
+| **Separate `active_streams` vs `tickets` + disconnect cleanup** | `DEPLOYED` | Verified in `pytest`; live tablet verification pending. |
+| **Expose active streams & ticket metrics in `/nexus-api/status`** | `DEPLOYED` | Exposed in `app.state.music_diagnostics()`; **NEXUS 3.0** UI card pending. |
+| **Verify prolonged playback, ATLAS/SOVEREIGN independence** | `IN PROGRESS` | Build 84 confirmed on both tablets; live sustained test pending. |
 | **Infrastructure reliability (DHCP, recovery, backup/restore tests)** | `IN PROGRESS` | Watchdogs & systemd units exist in `deployment/`; live post-restart audit pending. |
 
 ### 4.2 Intelligence & Voice (Priority 1)
@@ -159,8 +158,8 @@
 
 ## 5. Technical Debt, Outstanding Bugs & Blockers
 
-1. **Unbuilt / Undeployed Tablet & Core Changes**: `CMakeLists.txt` is at `0.8.5` build `84` (music ticket fix, fullscreen music artwork, TV show shuffle, compact camera monitor switch), which has **not yet been built or installed** on ATLAS/SOVEREIGN.
-2. **Test Runner Gap on Dev Mac**: `pytest` is not installed in `/usr/bin/python3` on macOS, so `tests/test_music.py` was compile-checked (`py_compile`) but not executed locally.
+1. **On-Device Build 84 Smoke Testing & Sustained Music Playback**: Core (`20261202T014501Z-WGJ6EL`) and build 84 APKs (ATLAS & SOVEREIGN confirmed via ADB) are deployed and 67/67 regression tests pass, but full on-device functional smoke testing and sustained live music playback remain open.
+2. **Multi-Day Storage & DR Restore Verification**: Current Core disk is healthy (`11%`, `399 GB` free), and encrypted backups succeeded (`astra-20261202T014338Z.tar.gz.age`), but multi-day growth stability, standalone `prune-releases.sh --preview`, and isolated DR restore remain untested.
 3. **Eufy C220 Blocker**: Cannot inspect `/volume1/docker` on `FILES` (`Permission denied` for `192.168.68.83`) and no dedicated Eufy guest Admin account exists yet.
 4. **Leftover WebView Code**: `android/src/org/astra/terminal/YouTubeBrowser.java` and `CoreClient::openYouTube` remain in the codebase after switching YouTube to native in-app playback.
 5. **Single-Domain Home Filtering**: `astra_core/home/lighting.py` hardcodes `light` domain discovery; locks, sensors, switches, and climate require extending `home/models.py` and `lighting.py`.
@@ -170,16 +169,16 @@
 
 ## 6. Prioritized Next 10 Development Tasks
 
-1. **Build & Deploy Core + APK Build 84** (`./tools/build-and-push`, install on ATLAS & SOVEREIGN).
-2. **Run `pytest` Verification Suite** (`pytest -v tests/test_music.py tests/test_core_api.py` in Core venv) and verify music ticket exhaustion is resolved during live playlist playback on both tablets.
-3. **Verify Recent Tablet UI Features on ATLAS & SOVEREIGN** (HOME redesign, compact camera sound-monitor switch, fullscreen music/Loveline artwork, TV show episode shuffle, Bluetooth output selector).
-4. **Check Core Disk Usage & Run `prune-releases.sh --preview`** on `ASTRA-CORE` to confirm the 10 GB/day growth source is contained.
+1. **Complete Critical Build 84 On-Device Smoke Testing on ATLAS & SOVEREIGN** (verify HOME redesign, compact camera switch, fullscreen music/Loveline artwork, TV shuffle, native YouTube, Bluetooth selector, and sustained music playback).
+2. **NEXUS 3.0 Redesign (Next Major Milestone)** — Independent, modern, futuristic, functional, uncluttered administration UI preserving left-hand navigation (no need to match ASTRA's retro-futuristic terminal theme), surfacing `music` diagnostics, disk growth trends, and GPU/latency telemetry.
+3. **Verify Multi-Day Core Storage Stability & Run `prune-releases.sh --preview`** on `ASTRA-CORE`.
+4. **Perform Controlled DR Restore Test** using `astra-20261202T014338Z.tar.gz.age` in an isolated environment.
 5. **Unblock & Deploy Eufy C220 Integration on `FILES`** (obtain NAS SSH user + Eufy guest Admin account, deploy `eufy-security-ws:1.9.9` + `fuatakgun/eufy_security`, verify lock/battery state).
 6. **Extend `astra_core/home/` for `lock` & `sensor` Entities** (expose Eufy C220 status/battery to ASTRA HOME; gate any future voice unlock behind explicit confirmation).
-7. **Surface Music Diagnostics & Disk Growth Trends in NEXUS UI** (`nexus_web/nexus.js` consuming `/nexus-api/status` `music` and historical `disk` metrics).
-8. **Clean Up Legacy `YouTubeBrowser.java` / `openYouTube`** once native in-app YouTube playback is verified on both tablets.
-9. **Separate Tapo Camera Account Permissions** for bedroom monitoring privacy.
-10. **NEXUS UI Redesign & GPU/Latency Telemetry** (tokens/sec, TTFT, STT/TTS latency breakdown).
+7. **Clean Up Legacy `YouTubeBrowser.java` / `openYouTube`** once native in-app YouTube playback is verified on both tablets.
+8. **Separate Tapo Camera Account Permissions** for bedroom monitoring privacy.
+9. **Evaluate Whole-House Network Audio** (Google Nest Audio / Music Assistant grouping and TTS ducking).
+10. **Scope ASTRA Channels Phase A** (authorized Reddit video feasibility & cache bounds).
 
 ---
 
