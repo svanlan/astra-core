@@ -1,34 +1,30 @@
 # PROJECT ASTRA: Deployment Status
 
-**Revision date:** December 1, 2026  
-**Repository branch:** `main`  
-**Overall release classification:** `NOT READY` (build 84 is `IMPLEMENTED` in the local repository; live Core deployment, `pytest` execution, and on-device ATLAS/SOVEREIGN verification are pending execution outside the sandbox).
+**Revision date:** December 1, 2026 (20:00 CST)  
+**Repository branch / HEAD (pre-doc update):** `main` at `c52ea90`  
+**Overall release classification:** **`STABLE WITH KNOWN LIMITATIONS`** (Core deployed, 67/67 targeted regression tests passed, ATLAS and SOVEREIGN both confirmed on build 84 via ADB; full on-device smoke testing of all build 84 features, sustained music playback, multi-day storage monitoring, and DR restoration remain open).
 
 ---
 
 ## Component Status
 
-| Component | Target Version / Release | Last Observed Live State | Current Status | Notes |
+| Component | Deployed Version / Release | Verified Evidence (Dec 1, 2026) | Status | Notes |
 | --- | --- | --- | --- | --- |
-| **Git Repository (`~/Astra`)** | `v0.8.5` (`QT_ANDROID_VERSION_CODE 84`) | Local `main` branch (`b13875b`+) | `IMPLEMENTED` | Clean working tree; secrets, `*.apk`, `*.sqlite3`, and `/build/` excluded via `.gitignore`. |
-| **ASTRA-CORE (`192.168.68.85`)** | `v0.8.5` (with music ticket fix, YouTube, Plex shuffle) | Last documented release `20261129T053105Z-gNvdbi` (Nov 29) | `UNKNOWN` (live SSH blocked in sandbox) | Needs `./tools/build-and-push` from Mac terminal; rollback target preserved via `deploy.sh`. |
-| **ASTRA-2 (`192.168.68.81`)** | Ollama `qwen3:4b-instruct-2507-q4_K_M` + NEXUS kiosk | Last documented operational Nov 29 | `UNKNOWN` (live SSH blocked in sandbox) | Needs live check of `systemctl --user status astra-nexus-tunnel nexus-kiosk astra-2-watchdog.timer`. |
-| **NEXUS (`127.0.0.1:8766`)** | Bundled in `astra_core/nexus_web/` + `nexus.py` | Last documented operational Nov 29 | `DEPLOYED` (stale until Core deploy) | `/nexus-api/status` updated in repo to include `"music"` diagnostics. |
-| **ATLAS (`R5GL94WRD1D`)** | `0.8.5`, Android build `84` | Last documented verified build `57` | `UNKNOWN` (ADB blocked in sandbox) | Needs `adb -s R5GL94WRD1D install -r build/milestone1-android/android-build/build/outputs/apk/debug/android-build-debug.apk`. |
-| **SOVEREIGN (`G001KT0614320R44`)** | `0.8.5`, Android build `84` | Last documented verified build `57` | `UNKNOWN` (ADB blocked in sandbox) | Needs `scp` + `adb -s G001KT0614320R44 install -r /tmp/astra.apk` via ASTRA-2. |
-| **FILES (`192.168.68.83`)** | Synology DS923+ (Plex, Docker, HA, backups) | Plex & backups operational; SSH `Permission denied` | `BLOCKED` (for SSH inspection) | Needs Synology SSH username to inspect `/volume1/docker` for Eufy C220. |
-| **Home Assistant** | Existing REST/WS integration | Connected (~350 entities) | `VERIFIED` (prior session) | Eufy C220 (`T8506`) integration pending NAS SSH + Eufy guest Admin account. |
-| **Music Assistant** | Existing API + YT Music + Loveline | Connected; pre-fix hit 512-ticket limit | `IN PROGRESS` | Ticket lifecycle fix `IMPLEMENTED` in repo; awaiting Core deploy + live test. |
+| **Git Repository (`~/Astra`)** | `v0.8.5` (`QT_ANDROID_VERSION_CODE 84`) | `c52ea90`; 67/67 targeted `pytest` tests passed in `1.31s` | `VERIFIED` | Clean tree; no production code changes in corrective test commits `2f7b7dd`, `c52ea90`. |
+| **ASTRA-CORE (`192.168.68.85`)** | `v0.8.5`, release `20261202T014501Z-WGJ6EL` | Active since `2026-12-01 19:45:28 CST`, `0` restarts; disk `45 GB / 468 GB` (`11%`, `399 GB` free); journals `64 MB`; release storage `~3.8 GB` (5 prior releases ~646 MB each) | `DEPLOYED` | Deployed via `build-and-push`; `deploy.sh` pruning protects active + prior release. |
+| **ASTRA-2 (`192.168.68.81`)** | Ollama `qwen3:4b-instruct-2507-q4_K_M` + NEXUS kiosk | ASTRA-2 recovery snapshot & Core watchdog completed successfully | `DEPLOYED` | Fullscreen kiosk rendering of latest telemetry still needs visual check. |
+| **NEXUS (`127.0.0.1:8766`)** | Bundled in `20261202T014501Z-WGJ6EL` | `/nexus-api/status` includes `"music"` diagnostics | `DEPLOYED` | Next major milestone: **NEXUS 3.0** (after build 84 on-device smoke testing). |
+| **ATLAS (`R5GL94WRD1D`)** | `0.8.5`, Android build `84` | Confirmed installed via ADB | `DEPLOYED` | Critical build 84 on-device smoke testing pending. |
+| **SOVEREIGN (`G001KT0614320R44`)** | `0.8.5`, Android build `84` | Upgraded from build 83 to build 84, confirmed via ADB | `DEPLOYED` | Critical build 84 on-device smoke testing pending. |
+| **FILES (`192.168.68.83`)** | Synology DS923+ (Plex, Docker, HA, backups) | Nightly backup `03:00:45 CST` + pre-deploy encrypted backup `19:43:41 CST` (`astra-20261202T014338Z.tar.gz.age`, SHA256 `13f9e00ed5ce65fd854436fb7d136b912b491c7fa45c467ba4fe2ac3b4da3d99`) | `VERIFIED` (backups/Plex) / `BLOCKED` (Eufy SSH) | Needs NAS SSH user + Eufy guest Admin account for C220 lock work. |
+| **Home Assistant** | Existing REST/WS integration | Connected | `VERIFIED` (prior) | Eufy C220 (`T8506`) pending NAS/Eufy credentials. |
+| **Music Assistant** | Existing API + YT Music + Loveline | 67/67 unit/integration tests pass (`test_music.py` 4/4) | `DEPLOYED` | Sustained live playback & ticket lifecycle on tablets still pending hardware verification. |
 
 ---
 
-## Verification & Rollback Record
+## Remaining Verification Limitations
 
-- **Static checks passed in sandbox:**
-  - `python3 -m py_compile astra_core/*.py astra_core/home/*.py tests/test_music.py tests/test_core_api.py` (exit `0`)
-  - `/Users/sheavanlaningham/Qt/6.12.0/macos/bin/qmllint` on `Main.qml`, `LiveCameraView.qml`, `MediaSurface.qml`, `ConsoleHeader.qml`, `UnifiedPlayer.qml`, `CinemaDetail.qml`, `CinemaScreen.qml`, `LightingScreen.qml`, `AudioScreen.qml` (exit `0`)
-- **Checks blocked in sandbox (must run locally):**
-  - `pytest` (`build/ubuntu3144-core-check/bin/pytest` interpreter outside sandbox-connected folders)
-  - `./tools/build-and-push` (LAN SSH denied by sandbox policy)
-  - `adb` device inspection & APK install (`tcp:5037` smartsocket denied in sandbox)
-- **Rollback readiness:** `deployment/ubuntu/deploy.sh` preserves the prior `/opt/astra/current` release target and `prune-releases.sh` protects active + rollback + 5 newest completed releases.
+- Full disaster recovery restoration from `.tar.gz.age` has not been tested.
+- Multi-day storage growth stability has not yet been established (current baseline: 45 GB / 11% used).
+- `deploy.sh` release pruning logic was reviewed, but an independent live `prune-releases.sh --preview` was not executed.
+- Full functional smoke testing of all build 84 features (HOME redesign, compact camera switch, fullscreen music/Loveline artwork, TV episode shuffle, native YouTube, Bluetooth output selector) and sustained live music playback remain pending on ATLAS and SOVEREIGN.

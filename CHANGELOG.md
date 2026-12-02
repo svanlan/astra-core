@@ -2,14 +2,21 @@
 
 All notable changes in the ASTRA repository are documented in this file.
 
-## [0.8.5] - Build 84 (Pending Deployment & On-Device Verification)
+## [0.8.5] - Build 84 (Deployed Dec 1, 2026 — Core `20261202T014501Z-WGJ6EL`)
+
+### Verified & Deployed
+- **Deployment & Regression Baseline**:
+  - Deployed ASTRA Core release `20261202T014501Z-WGJ6EL` via `build-and-push` (active `19:45:28 CST`, `0` automatic restarts, Core disk `45 GB / 468 GB` / `11%`).
+  - Pre-deployment encrypted backup completed (`19:43:41 CST`, `astra-20261202T014338Z.tar.gz.age`).
+  - All **67 targeted regression tests** passed in `1.31s` (`tests/test_music.py`, `test_core_api.py`, `test_plex.py`, `test_cameras.py`, `test_media.py`, `test_deployment.py`, `test_nexus.py`).
+  - Installed build 84 on both **ATLAS** and **SOVEREIGN** (upgraded from build 83), both confirmed via ADB (full on-device functional smoke testing pending).
 
 ### Fixed
 - **Music Streaming Ticket Exhaustion (`astra_core/music.py`, `astra_core/api.py`, `astra_core/nexus.py`, `voice/CoreClient*`, `media/MediaController.cpp`)**:
   - Replaced 200-track playlist ticket preallocation with on-demand ticket issuance (`POST /v1/music/ticket`).
   - Separated `active_streams` (`MAX_ACTIVE_STREAMS = 16`, `MAX_ACTIVE_STREAMS_PER_TERMINAL = 4`) from `tickets` (`MAX_TICKETS = 512`, `MAX_TICKETS_PER_TERMINAL = 8`).
   - Added client disconnect detection (`request.is_disconnected()`), `try/finally` upstream/HTTP client cleanup, clean Core shutdown hook (`music_shutdown()`), and `/v1/music/diagnostics` + `/nexus-api/status` `music` telemetry.
-  - Added `tests/test_music.py` regression suite (compile-checked; awaiting `pytest` execution).
+  - Added `tests/test_music.py` regression suite (4/4 passing).
 - **HOME Screen Layout (`screens/LightingScreen.qml`)**: Fixed uneven card heights and overlapping header text; added uniform zone cards, brightness sliders, presets, House Summary, Quick Actions, and Recent Alerts / Infrastructure Status sidebar.
 - **Fullscreen Music Metadata (`screens/UnifiedPlayer.qml`)**: Replaced `"No observation time supplied"` with artist / air-date subtitle for music items.
 
