@@ -470,17 +470,20 @@ def install_routes(app, router, authenticate, read_json, ApiError, lighting_tool
             performance = getattr(app.state, "performance", None)
             if performance is not None:
                 node = router.local.diagnostics().get("active_node") if hasattr(router.local, "diagnostics") else None
+                cinema_ai = (answer.metrics or {}).get("cinema_ai_calls", 0) > 0
                 performance.append({
-                    "stage": "Inference" if answer.provider in {"ollama", "openai"} else "Core response",
+                    "stage": "Inference-assisted tool" if cinema_ai else "Inference" if answer.provider in {"ollama", "openai"} else "Core response",
                     "host": {"primary": "ASTRA-2", "fallback": "ASTRA-CORE"}.get(node)
-                            if answer.provider == "ollama" else "External" if answer.provider == "openai" else "ASTRA-CORE",
+                            if answer.provider == "ollama" or cinema_ai else "External" if answer.provider == "openai" else "ASTRA-CORE",
                     "ms": result["duration_ms"], "at": time.time(), "provider": answer.provider,
                     "input_tokens": answer.input_tokens, "output_tokens": answer.output_tokens,
                     "timings": {key: value for key, value in result["timings"].items()
                                 if key in {"context_retrieval_ms", "context_construction_ms", "first_token_ms",
                                            "load_ms", "prompt_ms", "total_ms", "generation_ms",
                                            "context_fact_candidates", "context_facts_selected",
-                                           "context_fact_characters", "context_knowledge_characters"}
+                                           "context_fact_characters", "context_knowledge_characters", "cinema_ai_calls",
+                                           "cinema_filter_ms", "cinema_ranking_ms", "cinema_total_ms",
+                                           "cinema_ai_input_tokens", "cinema_ai_output_tokens"}
                                 and type(value) in {int, float}},
                 })
             if answer.tool:

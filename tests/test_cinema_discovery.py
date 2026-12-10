@@ -37,8 +37,9 @@ def test_plex_candidates_apply_all_objective_filters(monkeypatch):
 def test_rank_and_ordinal_use_only_server_results(monkeypatch):
     movie = {"id": "1", "type": "movie", "name": "One", "summary": "", "genres": ["Horror"], "content_rating": "PG"}
     items = [movie, dict(movie, id="2", name="Two")]
-    plans = iter([discovery.Criteria(genre="Horror"), discovery.Ranking(choices=[2, 55, 2, 1])])
+    plans = iter([discovery.Ranking(choices=[2, 55, 2, 1])])
     async def structured(*args):
+        assert args[1] is discovery.Ranking  # Objective filters no longer need extraction.
         return next(plans)
     async def candidates(criteria):
         assert criteria.genre == "Horror"

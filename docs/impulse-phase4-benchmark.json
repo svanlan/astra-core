@@ -1,0 +1,438 @@
+{
+  "base_checkpoint": "5fa0ecfa9736e442b1e68076b5ea8cca87b48545",
+  "catalog": "three synthetic Plex movie records",
+  "model": "qwen3:4b-instruct-2507-q4_K_M",
+  "keep_alive": "-1m",
+  "notes": [
+    "Actual local-model calls; fixture Plex responses have no network latency.",
+    "No production Plex, playback, Core or household-data requests.",
+    "Stage elapsed includes local model admission, discovery, connection, prompt evaluation and generation; TTFT is unavailable for existing nonstreaming structured calls.",
+    "Distinct early trial prefixes prevent cross-variant prompt-cache reuse.",
+    "Only the two contextual candidate cases were rechecked after fixing the pre-existing little-gore actor filter; fresh trial 9913. Original failure timings are not equivalent successful-work comparisons.",
+    "Only the two contextual candidate cases were rechecked after fixing the pre-existing little-gore actor filter; fresh trial 9913. Original failure timings are not equivalent successful-work comparisons.",
+    "The final bounded-title-search disclosure changes only more/limited metadata on truncated results, not the measured one-result fixtures."
+  ],
+  "rows": [
+    {
+      "variant": "original",
+      "case": "direct_play",
+      "elapsed_ms": 0.29,
+      "ai_calls": 0,
+      "stages": [],
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "selected_ids": [
+        "1"
+      ],
+      "status": "pending",
+      "route_reason": "Validated deterministic local action; no language model required.",
+      "checks": {
+        "valid_server_ids": true,
+        "not_unavailable": true,
+        "playback_position_preserved": true
+      }
+    },
+    {
+      "variant": "original",
+      "case": "resume",
+      "elapsed_ms": 0.06,
+      "ai_calls": 0,
+      "stages": [],
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "selected_ids": [
+        "1"
+      ],
+      "status": "pending",
+      "route_reason": "Validated deterministic local action; no language model required.",
+      "checks": {
+        "valid_server_ids": true,
+        "not_unavailable": true,
+        "playback_position_preserved": true
+      }
+    },
+    {
+      "variant": "original",
+      "case": "title_search",
+      "elapsed_ms": 1715.02,
+      "ai_calls": 2,
+      "stages": [
+        {
+          "stage": "extraction",
+          "elapsed_ms": 965.84,
+          "input_tokens": 177,
+          "output_tokens": 11
+        },
+        {
+          "stage": "ranking",
+          "elapsed_ms": 745.46,
+          "input_tokens": 157,
+          "output_tokens": 11
+        }
+      ],
+      "input_tokens": 334,
+      "output_tokens": 22,
+      "selected_ids": [
+        "1"
+      ],
+      "status": "succeeded",
+      "route_reason": "Validated deterministic local action; no language model required.",
+      "checks": {
+        "valid_server_ids": true,
+        "not_unavailable": true,
+        "exact_title_only": true
+      }
+    },
+    {
+      "variant": "original",
+      "case": "objective_listing",
+      "elapsed_ms": 873.94,
+      "ai_calls": 1,
+      "stages": [
+        {
+          "stage": "extraction",
+          "elapsed_ms": 872.61,
+          "input_tokens": 178,
+          "output_tokens": 21
+        }
+      ],
+      "input_tokens": 178,
+      "output_tokens": 21,
+      "selected_ids": [],
+      "status": "no_matches",
+      "route_reason": "Validated deterministic local action; no language model required.",
+      "checks": {
+        "valid_server_ids": true,
+        "not_unavailable": true,
+        "objective_matches_complete": false
+      }
+    },
+    {
+      "variant": "original",
+      "case": "simple_recommendation",
+      "elapsed_ms": 843.28,
+      "ai_calls": 1,
+      "stages": [
+        {
+          "stage": "extraction",
+          "elapsed_ms": 841.83,
+          "input_tokens": 179,
+          "output_tokens": 21
+        }
+      ],
+      "input_tokens": 179,
+      "output_tokens": 21,
+      "selected_ids": [],
+      "status": "no_matches",
+      "route_reason": "Validated deterministic local action; no language model required.",
+      "checks": {
+        "valid_server_ids": true,
+        "not_unavailable": true,
+        "avoids_explicitly_unwanted_gore": false
+      }
+    },
+    {
+      "variant": "original",
+      "case": "contextual_recommendation",
+      "elapsed_ms": 827.83,
+      "ai_calls": 1,
+      "stages": [
+        {
+          "stage": "extraction",
+          "elapsed_ms": 826.29,
+          "input_tokens": 180,
+          "output_tokens": 20
+        }
+      ],
+      "input_tokens": 180,
+      "output_tokens": 20,
+      "selected_ids": [],
+      "status": "no_matches",
+      "route_reason": "Validated deterministic local action; no language model required.",
+      "checks": {
+        "valid_server_ids": true,
+        "not_unavailable": true,
+        "avoids_explicitly_unwanted_gore": false
+      }
+    },
+    {
+      "variant": "original",
+      "case": "followup",
+      "elapsed_ms": 944.43,
+      "ai_calls": 1,
+      "stages": [
+        {
+          "stage": "extraction",
+          "elapsed_ms": 941.96,
+          "input_tokens": 252,
+          "output_tokens": 22
+        }
+      ],
+      "input_tokens": 252,
+      "output_tokens": 22,
+      "selected_ids": [],
+      "status": "no_matches",
+      "route_reason": "Validated deterministic local action; no language model required.",
+      "checks": {
+        "valid_server_ids": true,
+        "not_unavailable": true,
+        "avoids_explicitly_unwanted_gore": false
+      }
+    },
+    {
+      "variant": "optimized",
+      "case": "direct_play",
+      "elapsed_ms": 1.07,
+      "ai_calls": 0,
+      "stages": [],
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "selected_ids": [
+        "1"
+      ],
+      "status": "pending",
+      "route_reason": "Validated deterministic local action; no language model required.",
+      "checks": {
+        "valid_server_ids": true,
+        "not_unavailable": true,
+        "playback_position_preserved": true
+      }
+    },
+    {
+      "variant": "optimized",
+      "case": "resume",
+      "elapsed_ms": 0.12,
+      "ai_calls": 0,
+      "stages": [],
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "selected_ids": [
+        "1"
+      ],
+      "status": "pending",
+      "route_reason": "Validated deterministic local action; no language model required.",
+      "checks": {
+        "valid_server_ids": true,
+        "not_unavailable": true,
+        "playback_position_preserved": true
+      }
+    },
+    {
+      "variant": "optimized",
+      "case": "title_search",
+      "elapsed_ms": 0.38,
+      "ai_calls": 0,
+      "stages": [],
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "selected_ids": [
+        "1"
+      ],
+      "status": "succeeded",
+      "route_reason": "Validated deterministic local action; no language model required.",
+      "checks": {
+        "valid_server_ids": true,
+        "not_unavailable": true,
+        "exact_title_only": true
+      }
+    },
+    {
+      "variant": "optimized",
+      "case": "objective_listing",
+      "elapsed_ms": 2.0,
+      "ai_calls": 0,
+      "stages": [],
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "selected_ids": [
+        "1",
+        "2",
+        "3"
+      ],
+      "status": "succeeded",
+      "route_reason": "Validated deterministic local action; no language model required.",
+      "checks": {
+        "valid_server_ids": true,
+        "not_unavailable": true,
+        "objective_matches_complete": true
+      }
+    },
+    {
+      "variant": "optimized",
+      "case": "simple_recommendation",
+      "elapsed_ms": 1089.23,
+      "ai_calls": 1,
+      "stages": [
+        {
+          "stage": "ranking",
+          "elapsed_ms": 1088.52,
+          "input_tokens": 258,
+          "output_tokens": 14
+        }
+      ],
+      "input_tokens": 258,
+      "output_tokens": 14,
+      "selected_ids": [
+        "1",
+        "3"
+      ],
+      "status": "succeeded",
+      "route_reason": "Validated Plex tool response using 1 local language-model calls.",
+      "checks": {
+        "valid_server_ids": true,
+        "not_unavailable": true,
+        "avoids_explicitly_unwanted_gore": true
+      }
+    },
+    {
+      "variant": "optimized",
+      "case": "contextual_recommendation",
+      "elapsed_ms": 1939.32,
+      "ai_calls": 2,
+      "stages": [
+        {
+          "stage": "extraction",
+          "elapsed_ms": 942.16,
+          "input_tokens": 180,
+          "output_tokens": 20
+        },
+        {
+          "stage": "ranking",
+          "elapsed_ms": 993.69,
+          "input_tokens": 268,
+          "output_tokens": 14
+        }
+      ],
+      "input_tokens": 448,
+      "output_tokens": 34,
+      "selected_ids": [
+        "1",
+        "3"
+      ],
+      "status": "succeeded",
+      "criteria": {
+        "kind": "movie",
+        "title": "",
+        "actor": "",
+        "director": "",
+        "genre": "Horror",
+        "collection": "",
+        "first_year": null,
+        "last_year": null,
+        "under_minutes": null,
+        "watch": "any",
+        "order": "relevance",
+        "family": false,
+        "taste": "Recommend an atmospheric horror movie with little gore"
+      },
+      "route_reason": "Validated Plex tool response using 2 local inference stage(s).",
+      "checks": {
+        "valid_server_ids": true,
+        "not_unavailable": true,
+        "avoids_explicitly_unwanted_gore": true
+      }
+    },
+    {
+      "variant": "optimized",
+      "case": "followup",
+      "elapsed_ms": 1832.79,
+      "ai_calls": 2,
+      "stages": [
+        {
+          "stage": "extraction",
+          "elapsed_ms": 815.49,
+          "input_tokens": 253,
+          "output_tokens": 17
+        },
+        {
+          "stage": "ranking",
+          "elapsed_ms": 1014.26,
+          "input_tokens": 268,
+          "output_tokens": 14
+        }
+      ],
+      "input_tokens": 521,
+      "output_tokens": 31,
+      "selected_ids": [
+        "1",
+        "3"
+      ],
+      "status": "succeeded",
+      "criteria": {
+        "kind": "movie",
+        "title": "",
+        "actor": "",
+        "director": "",
+        "genre": "Horror",
+        "collection": "",
+        "first_year": null,
+        "last_year": null,
+        "under_minutes": null,
+        "watch": "any",
+        "order": "relevance",
+        "family": false,
+        "taste": "Recommend an atmospheric horror movie with little gore Nothing excessively gory"
+      },
+      "route_reason": "Validated Plex tool response using 2 local inference stage(s).",
+      "checks": {
+        "valid_server_ids": true,
+        "not_unavailable": true,
+        "avoids_explicitly_unwanted_gore": true
+      }
+    }
+  ],
+  "prior_candidate_context_rows": [
+    {
+      "variant": "optimized",
+      "case": "contextual_recommendation",
+      "elapsed_ms": 1172.41,
+      "ai_calls": 1,
+      "stages": [
+        {
+          "stage": "extraction",
+          "elapsed_ms": 1170.16,
+          "input_tokens": 180,
+          "output_tokens": 20
+        }
+      ],
+      "input_tokens": 180,
+      "output_tokens": 20,
+      "selected_ids": [],
+      "status": "no_matches",
+      "route_reason": "Validated Plex tool response using 1 local inference stage(s).",
+      "checks": {
+        "valid_server_ids": true,
+        "not_unavailable": true,
+        "avoids_explicitly_unwanted_gore": false
+      }
+    },
+    {
+      "variant": "optimized",
+      "case": "followup",
+      "elapsed_ms": 792.32,
+      "ai_calls": 1,
+      "stages": [
+        {
+          "stage": "extraction",
+          "elapsed_ms": 790.13,
+          "input_tokens": 249,
+          "output_tokens": 18
+        }
+      ],
+      "input_tokens": 249,
+      "output_tokens": 18,
+      "selected_ids": [],
+      "status": "no_matches",
+      "route_reason": "Validated Plex tool response using 1 local inference stage(s).",
+      "checks": {
+        "valid_server_ids": true,
+        "not_unavailable": true,
+        "avoids_explicitly_unwanted_gore": false
+      }
+    }
+  ],
+  "candidate_sha256": {
+    "astra_core/cinema_discovery.py": "f37d687c33f9e030a404c42e7530dd01edbe245100232788b53acdbffc309735",
+    "astra_core/conversation.py": "2547232451078ce0e7a095d10afe21f3d3f7e895ada655a234e2e7328a414502"
+  }
+}
