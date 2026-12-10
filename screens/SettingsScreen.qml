@@ -277,10 +277,14 @@ Item {
                     rowSpacing: 12
                     Repeater {
                         model: [
-                            { key: "obsidian", label: "Horizon Obsidian", sub: "Default · Glacier Accent", top: "#091826", mid: "#0C2D42", glow: "#7CE2F7" },
-                            { key: "amber", label: "Starship Amber", sub: "Warm · Champagne Accent", top: "#1A120A", mid: "#3D2410", glow: "#F2B96E" },
-                            { key: "midnight", label: "Midnight Minimal", sub: "Sleek · Violet Accent", top: "#0E0B1E", mid: "#241748", glow: "#A88BFF" },
-                            { key: "daylight", label: "High-Contrast", sub: "Accessibility · Bright", top: "#162636", mid: "#2A445C", glow: "#FFFFFF" }
+                            { key: "obsidian", label: "Horizon Obsidian", sub: "Arctic Navy · Glacier Cyan", top: "#091826", mid: "#0C2D42", glow: "#7CE2F7" },
+                            { key: "amber", label: "Starship Amber", sub: "Bronze · Blazing Amber", top: "#1C0E05", mid: "#4A2509", glow: "#FFB347" },
+                            { key: "midnight", label: "Midnight Minimal", sub: "Void Indigo · Nebula Violet", top: "#0E0720", mid: "#2A1254", glow: "#C084FC" },
+                            { key: "daylight", label: "High-Contrast Daylight", sub: "Bright Alabaster · Cobalt", top: "#E2ECF7", mid: "#B8D0EC", glow: "#0052CC" },
+                            { key: "emerald", label: "Matrix Phosphor", sub: "Terminal Jade · Emerald", top: "#03140B", mid: "#0B3B22", glow: "#34F5A4" },
+                            { key: "crimson", label: "Red Alert", sub: "Tactical Stealth · Crimson", top: "#1C060B", mid: "#4A0F1D", glow: "#FF4D6D" },
+                            { key: "synthwave", label: "Outrun 1984", sub: "Retro Plum · Neon Magenta", top: "#15062B", mid: "#3E0E66", glow: "#FF2E97" },
+                            { key: "nordic", label: "Arctic Frost", sub: "Glacier Slate · Aurora Mint", top: "#182636", mid: "#2B4560", glow: "#6EE7B7" }
                         ]
                         delegate: Rectangle {
                             id: themeCard
