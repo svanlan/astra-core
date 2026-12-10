@@ -766,98 +766,133 @@ ApplicationWindow {
     }
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: 5
-        spacing: 8
+        anchors.margins: 0
+        spacing: 0
         enabled: window.previewKind === "" && !window.mediaExpanded
         visible: enabled && !window.clockMode
-        ConsoleHeader {
+
+        ActivityStrip {
             Layout.fillWidth: true
-            core: VoiceController.core
-            brandWidth: window.width < 720 ? 78 : Math.max(190,Math.min(275,window.width*0.2))
-            section: (navigation.group?.label || window.sections[window.sectionIndex].label).toUpperCase()
-            onSearchRequested: window.openSearch()
-            onSettingsRequested: { window.displaySettingsFocus=false; if (window.sectionKey !== "settings") window.route("settings") }
-            onDisplayRequested: {
-                if (window.sectionKey !== "settings") window.route("settings")
-                window.displaySettingsFocus = true
-                if (window.currentPage) window.currentPage.selection = 10
-            }
-            onAssistantRequested: compactAi.open()
-            onHomeRequested: window.route("command")
+            sentinelArmed: VoiceController.core.cameraMonitoring === true
+            sentinelAlert: window.automaticCamera
+            activeTimer: (VoiceController.core.timers || []).length > 0 ? VoiceController.core.timers[0] : null
+            serverNow: Date.now() / 1000 + (VoiceController.core.clockState?.client_offset || 0)
+            nowPlayingTitle: VoiceController.media.current?.title || ""
+            cortexActive: window.cortexId !== ""
+            onOpenClock: window.route("clock")
+            onOpenSentinel: window.route("cameras")
+            onOpenEntertainment: window.route(VoiceController.media.current?.engine === "music" ? "audio" : "cinema")
+            onOpenRelay: { window.leaveClock(); relayPanel.open() }
+            onOpenCortex: { window.leaveClock(); VoiceController.core.cortexRequest("state", window.cortexId); cortexPanel.open() }
+            onOpenSearch: window.openSearch()
         }
-        RowLayout {
+
+        ColumnLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            spacing: 10
-            NavigationRail {
-                Layout.fillHeight: true
-                Layout.preferredWidth: window.width < 720 ? 72 : Math.max(190,Math.min(275,window.width*0.2))
-                compact: window.width < 720
-                currentIndex: navigation.groupIndex
-                sections: navigation.groups
-                relayActive: VoiceController.relay.active
-                relayEnabled: !window.automaticCamera
-                onRelayRequested: { window.leaveClock(); relayPanel.open() }
-                onCortexRequested: { window.leaveClock(); VoiceController.core.cortexRequest("state", window.cortexId); cortexPanel.open() }
-                onNavigate: index => {
-                    const destination = navigation.groups[index]?.routes[0]
-                    if (destination) window.route(destination)
+            Layout.margins: 10
+            spacing: 8
+
+            // Clean 1-touch sub-switcher for multi-view destinations (Environment & Entertainment)
+            RowLayout {
+                visible: window.sectionKey === "lighting" || window.sectionKey === "cameras"
+                      || window.sectionKey === "cinema" || window.sectionKey === "audio"
+                spacing: 8
+
+                TerminalButton {
+                    visible: window.sectionKey === "lighting" || window.sectionKey === "cameras"
+                    text: "Rooms & Lights"
+                    glyphName: "light"
+                    selected: window.sectionKey === "lighting"
+                    onClicked: window.route("lighting")
                 }
+                TerminalButton {
+                    visible: window.sectionKey === "lighting" || window.sectionKey === "cameras"
+                    text: "Cameras & SENTINEL"
+                    glyphName: "camera"
+                    selected: window.sectionKey === "cameras"
+                    onClicked: window.route("cameras")
+                }
+                TerminalButton {
+                    visible: window.sectionKey === "cinema" || window.sectionKey === "audio"
+                    text: "Cinema & Video"
+                    glyphName: "media"
+                    selected: window.sectionKey === "cinema"
+                    onClicked: window.route("cinema")
+                }
+                TerminalButton {
+                    visible: window.sectionKey === "cinema" || window.sectionKey === "audio"
+                    text: "Music & Radio"
+                    glyphName: "audio"
+                    selected: window.sectionKey === "audio"
+                    onClicked: window.route("audio")
+                }
+                Item { Layout.fillWidth: true }
             }
-            ColumnLayout {
+
+            Loader {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                spacing: 6
-                RowLayout {
-                    visible: navigation.secondary.length > 1 && window.sectionKey !== "cinema"
-                    spacing: Theme.small
-                    Repeater {
-                        model: navigation.secondary
-                        delegate: TerminalButton {
-                            required property var modelData
-                            text: modelData.label
-                            glyphName: modelData.icon
-                            selected: window.sectionKey === modelData.key
-                            onClicked: if (!selected) window.route(modelData.key)
-                        }
+                id: pageLoader
+                visible: window.sectionKey !== "cinema"
+                active: visible
+                sourceComponent: window.pages[window.sectionIndex]
+                opacity: status === Loader.Ready ? 1 : 0
+                Behavior on opacity { NumberAnimation { duration: Theme.transition } }
+                onLoaded: if (item) item.forceActiveFocus()
+            }
+            Loader {
+                id: cinemaLoader
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                visible: window.sectionKey === "cinema"
+                active: false
+                sourceComponent: cinemaPage
+                onVisibleChanged: {
+                    if (visible) {
+                        active = true
+                        if (item) item.forceActiveFocus()
                     }
                 }
-                Loader {
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    id: pageLoader
-                    visible: window.sectionKey !== "cinema"
-                    active: visible
-                    sourceComponent: window.pages[window.sectionIndex]
-                    opacity: status === Loader.Ready ? 1 : 0
-                    Behavior on opacity { NumberAnimation { duration: Theme.transition } }
-                    onLoaded: if (item) item.forceActiveFocus()
-                }
-                Loader {
-                    id: cinemaLoader
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    visible: window.sectionKey === "cinema"
-                    active: false
-                    sourceComponent: cinemaPage
-                    onVisibleChanged: {
-                        if (visible) {
-                            active = true
-                            if (item) item.forceActiveFocus()
-                        }
-                    }
-                    Component.onCompleted: if (visible) active = true
-                    onLoaded: if (item) item.forceActiveFocus()
-                }
-                MediaDock {
-                    Layout.fillWidth: true
-                    media: VoiceController.media
-                    core: VoiceController.core
-                    visible: mediaPrefs.showDock && window.sectionKey !== "command" && Object.keys(VoiceController.media.current).length > 0 && !window.mediaExpanded && window.previewKind === ""
-                    onExpandRequested: window.mediaExpanded=true
-                }
+                Component.onCompleted: if (visible) active = true
+                onLoaded: if (item) item.forceActiveFocus()
+            }
+            MediaDock {
+                Layout.fillWidth: true
+                media: VoiceController.media
+                core: VoiceController.core
+                visible: mediaPrefs.showDock && window.sectionKey !== "command" && Object.keys(VoiceController.media.current).length > 0 && !window.mediaExpanded && window.previewKind === ""
+                onExpandRequested: window.mediaExpanded=true
             }
         }
+
+        HorizonDock {
+            Layout.fillWidth: true
+            activeSection: window.sectionKey
+            applicationsOpen: applicationsHub.opened
+            dimmed: relayPanel.opened
+            astraState: window.automaticCamera ? "alert"
+                      : VoiceController.recording ? "listening"
+                      : VoiceController.speaking ? "speaking"
+                      : VoiceController.busy ? "reasoning"
+                      : "idle"
+            onNavigate: key => {
+                applicationsHub.close()
+                window.route(key)
+            }
+            onToggleApplications: {
+                if (applicationsHub.opened) applicationsHub.close()
+                else applicationsHub.open()
+            }
+        }
+    }
+
+    ApplicationsHub {
+        id: applicationsHub
+        adultEnabled: navigation.adultEnabled
+        onOpenRoute: key => window.route(key)
+        onOpenRelay: { window.leaveClock(); relayPanel.open() }
+        onOpenCortex: { window.leaveClock(); VoiceController.core.cortexRequest("state", window.cortexId); cortexPanel.open() }
     }
 
     Loader {

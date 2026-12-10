@@ -45,6 +45,10 @@ qt_add_qml_module(appAstra
         components/VisualResponseOverlay.qml
         components/RelayPanel.qml
         components/CortexPanel.qml
+        components/AstraOrb.qml
+        components/HorizonDock.qml
+        components/ActivityStrip.qml
+        components/ApplicationsHub.qml
         screens/ClockScreen.qml
         widgets/ClockWidget.qml
         components/SourceStrip.qml
