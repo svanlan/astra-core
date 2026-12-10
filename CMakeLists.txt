@@ -46,7 +46,10 @@ qt_add_qml_module(appAstra
         components/RelayPanel.qml
         components/CortexPanel.qml
         components/AstraOrb.qml
+        components/HorizonCheck.qml
         components/HorizonDock.qml
+        components/HorizonProgressBar.qml
+        components/HorizonStepper.qml
         components/ActivityStrip.qml
         components/ApplicationsHub.qml
         components/AmbientClock.qml

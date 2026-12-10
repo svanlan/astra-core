@@ -12,7 +12,11 @@ Item {
         property string thumbnail: ""
         onPathChanged: {
             thumbnail = ""
+            if (path && (path.startsWith("file://") || path.startsWith("qrc:"))) { thumbnail = path; return }
             if (path) VoiceController.core.fetchCinemaArtwork(path)
+        }
+        Component.onCompleted: {
+            if (path && (path.startsWith("file://") || path.startsWith("qrc:"))) thumbnail = path
         }
         Connections {
             target: VoiceController.core

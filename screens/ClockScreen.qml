@@ -461,12 +461,52 @@ Item {
                     }
                 }
 
-                RowLayout {
+                // Integrated HORIZON vertical numeric stepper drums
+                Item {
                     Layout.fillWidth: true
-                    spacing: 8
-                    SpinBox { id: timerHours; from: 0; to: 23; editable: true; Layout.fillWidth: true; Accessible.name: "Timer hours" }
-                    SpinBox { id: timerMinutes; from: 0; to: 59; value: 10; editable: true; Layout.fillWidth: true; Accessible.name: "Timer minutes" }
-                    SpinBox { id: timerSeconds; from: 0; to: 59; editable: true; Layout.fillWidth: true; Accessible.name: "Timer seconds" }
+                    Layout.preferredHeight: 168
+
+                    // Subtle orbital ring glow behind the time drums
+                    Rectangle {
+                        anchors.centerIn: parent
+                        width: Math.min(parent.width, 280)
+                        height: 160
+                        radius: 80
+                        color: "transparent"
+                        border.width: 1
+                        border.color: Qt.rgba(Theme.cyan.r, Theme.cyan.g, Theme.cyan.b, 0.16)
+                        visible: AppearanceSettings.decorations
+                    }
+
+                    RowLayout {
+                        anchors.fill: parent
+                        spacing: 12
+                        HorizonStepper {
+                            id: timerHours
+                            from: 0; to: 23; value: 0
+                            unitLabel: "HOURS"
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            Accessible.name: "Timer hours"
+                        }
+                        HorizonStepper {
+                            id: timerMinutes
+                            from: 0; to: 59; value: 10
+                            unitLabel: "MINUTES"
+                            activeGlow: true
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            Accessible.name: "Timer minutes"
+                        }
+                        HorizonStepper {
+                            id: timerSeconds
+                            from: 0; to: 59; value: 0
+                            unitLabel: "SECONDS"
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            Accessible.name: "Timer seconds"
+                        }
+                    }
                 }
 
                 TerminalField {
@@ -576,8 +616,10 @@ Item {
                                     }
                                 }
 
-                                // Large tactile pill switch
-                                Switch {
+                                // Large tactile HORIZON pill switch
+                                ToggleRow {
+                                    text: ""
+                                    Layout.preferredWidth: 56
                                     checked: alarmStrip.modelData.enabled
                                     enabled: !screen.core.clockBusy
                                     Accessible.name: "Toggle " + alarmStrip.modelData.label
@@ -625,16 +667,49 @@ Item {
                     font.family: Theme.sans; font.pixelSize: 13; font.letterSpacing: 2.2; color: Theme.titanium
                 }
 
-                Text {
-                    text: hours.value.toString().padStart(2, "0") + ":" + minutes.value.toString().padStart(2, "0")
-                    font.family: Theme.display; font.pixelSize: 56; font.weight: Font.DemiBold; color: Theme.text
-                }
-
                 RowLayout {
-                    Layout.fillWidth: true; spacing: 10
-                    SpinBox { id: hours; from: 0; to: 23; value: 7; editable: true; Layout.fillWidth: true; Accessible.name: "Alarm hour" }
-                    SpinBox { id: minutes; from: 0; to: 59; editable: true; Layout.fillWidth: true; Accessible.name: "Alarm minute" }
-                    CheckBox { id: alarmEnabled; text: "On"; checked: true; Accessible.name: "Alarm enabled" }
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 164
+                    spacing: 12
+                    HorizonStepper {
+                        id: hours
+                        from: 0; to: 23; value: 7
+                        unitLabel: ClockPreferences.use24Hour ? "HOUR (24H)" : (value >= 12 ? "HOUR · PM" : "HOUR · AM")
+                        activeGlow: true
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        Accessible.name: "Alarm hour"
+                    }
+                    HorizonStepper {
+                        id: minutes
+                        from: 0; to: 59; value: 0
+                        unitLabel: "MINUTE"
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        Accessible.name: "Alarm minute"
+                    }
+                    ColumnLayout {
+                        Layout.preferredWidth: 96
+                        Layout.fillHeight: true
+                        spacing: 10
+                        TerminalButton {
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            visible: !ClockPreferences.use24Hour
+                            text: hours.value >= 12 ? "PM" : "AM"
+                            selected: true
+                            Accessible.name: "Toggle AM or PM"
+                            onClicked: hours.setValue((hours.value + 12) % 24)
+                        }
+                        HorizonCheck {
+                            id: alarmEnabled
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            text: "Armed"
+                            checked: true
+                            Accessible.name: "Alarm enabled"
+                        }
+                    }
                 }
 
                 RowLayout {

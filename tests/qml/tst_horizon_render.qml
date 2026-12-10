@@ -16,6 +16,7 @@ TestCase {
     visible: true
 
     readonly property string outDir: "/Users/sheavanlaningham/.gemini/antigravity/brain/466d3955-59df-4174-a903-9261d4b15c83/horizon_renders"
+    readonly property string fx: "file:///Users/sheavanlaningham/Astra-worktrees/antigravity/tests/qml/fixtures/"
 
     function seedRealisticState() {
         const nowSec = Date.now() / 1000
@@ -74,9 +75,9 @@ TestCase {
             timezone: "America/Chicago",
             client_offset: 0,
             alarms: [
-                { id: "a1", label: "Weekday Wakeup", time: "06:30", enabled: true, days: ["mon", "tue", "wed", "thu", "fri"], state: "armed" },
-                { id: "a2", label: "School Bus", time: "07:40", enabled: true, days: ["mon", "tue", "wed", "thu", "fri"], state: "armed" },
-                { id: "a3", label: "Weekend", time: "08:30", enabled: false, days: ["sat", "sun"], state: "off" }
+                { id: "a1", label: "Weekday Wakeup", hour: 6, minute: 30, enabled: true, days: [0, 1, 2, 3, 4], state: "armed" },
+                { id: "a2", label: "School Bus", hour: 7, minute: 40, enabled: true, days: [0, 1, 2, 3, 4], state: "armed" },
+                { id: "a3", label: "Weekend", hour: 8, minute: 30, enabled: false, days: [5, 6], state: "off" }
             ],
             timers: VoiceController.core.timers,
             events: []
@@ -96,8 +97,8 @@ TestCase {
                     name: "cinema",
                     status: "completed",
                     items: [
-                        { id: "m1", type: "movie", name: "Arrival", year: 2016, duration: 6960000, position: 1840000, reason: "Thoughtful first-contact sci-fi · 4K HDR in Movies" },
-                        { id: "m2", type: "movie", name: "Blade Runner 2049", year: 2017, duration: 9840000, position: 0, reason: "Atmospheric neo-noir cinematography · 4K Atmos" }
+                        { id: "m1", type: "movie", name: "Arrival", year: 2016, duration: 6960000, position: 1840000, artwork_url: fx + "poster_arrival.svg", reason: "Thoughtful first-contact sci-fi · 4K HDR in Movies" },
+                        { id: "m2", type: "movie", name: "Blade Runner 2049", year: 2017, duration: 9840000, position: 0, artwork_url: fx + "poster_bladerunner.svg", reason: "Atmospheric neo-noir cinematography · 4K Atmos" }
                     ]
                 }
             }
@@ -118,8 +119,10 @@ TestCase {
         }
         VoiceController.core.continueWatching = {
             items: [
-                { id: "m1", type: "movie", name: "Arrival", year: 2016, duration: 6960000, position: 1840000, content_rating: "PG-13", summary: "A linguist works with the military to communicate with alien lifeforms after twelve mysterious spacecraft appear around the world." },
-                { id: "s1", type: "episode", name: "Severance · S2E4", year: 2025, duration: 3120000, position: 900000 }
+                { id: "m1", type: "movie", name: "Dune: Part Two", year: 2024, duration: 9960000, position: 5280000, content_rating: "PG-13", backdrop_url: fx + "backdrop_dune.svg", artwork_url: fx + "poster_dune.svg", summary: "Paul Atreides unites with the Fremen to seek revenge against those who destroyed his family and fulfill his destiny on Arrakis." },
+                { id: "s1", type: "episode", name: "Andor · S2E5", year: 2025, duration: 3180000, position: 1200000, backdrop_url: fx + "backdrop_andor.svg", artwork_url: fx + "poster_andor.svg" },
+                { id: "s2", type: "episode", name: "Severance · S2E4", year: 2025, duration: 3120000, position: 2100000, backdrop_url: fx + "backdrop_severance.svg", artwork_url: fx + "backdrop_severance.svg" },
+                { id: "s3", type: "episode", name: "Silo · S2E3", year: 2024, duration: 3000000, position: 1950000, backdrop_url: fx + "backdrop_silo.svg", artwork_url: fx + "poster_silo.svg" }
             ]
         }
         VoiceController.media.current = {
@@ -127,6 +130,7 @@ TestCase {
             title: "Midnight City",
             source_name: "M83 · Hurry Up, We're Dreaming",
             classification: "YOUTUBE MUSIC · LIVING ROOM",
+            artwork_url: fx + "album_m83.svg",
             engine: "music"
         }
         VoiceController.media.playing = true
@@ -196,16 +200,19 @@ TestCase {
             entry: ({
                 id: "show-1", type: "show", name: "Andor", year: 2022, content_rating: "TV-14",
                 episode_count: 12, watched_count: 7,
+                backdrop_url: test.fx + "backdrop_andor.svg",
+                artwork_url: test.fx + "poster_andor.svg",
                 summary: "In an era filled with danger, deception and intrigue, Cassian Andor embarks on a path that is destined to turn him into a rebel hero."
             })
             entries: [
-                { id: "ep1", type: "episode", episode: 8, name: "Narkina 5", duration: 3180000, position: 1200000, watched: false },
-                { id: "ep2", type: "episode", episode: 9, name: "Nobody's Listening!", duration: 2940000, position: 0, watched: false },
-                { id: "ep3", type: "episode", episode: 10, name: "One Way Out", duration: 3060000, position: 0, watched: false }
+                { id: "ep1", type: "episode", episode: 8, name: "Narkina 5", aired: "2022-10-26", duration: 3180000, position: 1200000, watched: false, artwork_url: test.fx + "backdrop_andor.svg" },
+                { id: "ep2", type: "episode", episode: 9, name: "Nobody's Listening!", aired: "2022-11-02", duration: 2940000, position: 0, watched: false, artwork_url: test.fx + "backdrop_silo.svg" },
+                { id: "ep3", type: "episode", episode: 10, name: "One Way Out", aired: "2022-11-09", duration: 3060000, position: 0, watched: false, artwork_url: test.fx + "backdrop_severance.svg" }
             ]
             seasons: [{ id: "s1", type: "season", name: "Season 1" }, { id: "s2", type: "season", name: "Season 2" }]
         }
     }
+    Component { id: clockComp; ClockScreen {} }
     Component { id: audioComp; AudioScreen {} }
     Component { id: downloadsComp; DownloadsScreen {} }
     Component { id: agendaComp; AgendaScreen {} }
@@ -290,15 +297,15 @@ TestCase {
                 activeSection: "cinema", bodyComp: cinemaComp,
                 bodyInit: function(item) {
                     item.movies = [
-                        { id: "m1", type: "movie", name: "Arrival", year: 2016, duration: 6960000 },
-                        { id: "m2", type: "movie", name: "Dune: Part Two", year: 2024, duration: 9960000 },
-                        { id: "m3", type: "movie", name: "Interstellar", year: 2014, duration: 10140000 },
-                        { id: "m4", type: "movie", name: "Ex Machina", year: 2015, duration: 6480000 }
+                        { id: "m1", type: "movie", name: "Dune: Part Two", year: 2024, duration: 9960000, artwork_url: test.fx + "poster_dune.svg" },
+                        { id: "m2", type: "movie", name: "Arrival", year: 2016, duration: 6960000, artwork_url: test.fx + "poster_arrival.svg" },
+                        { id: "m3", type: "movie", name: "Interstellar", year: 2014, duration: 10140000, artwork_url: test.fx + "poster_interstellar.svg" },
+                        { id: "m4", type: "movie", name: "Blade Runner 2049", year: 2017, duration: 9840000, artwork_url: test.fx + "poster_bladerunner.svg" }
                     ]
                     item.shows = [
-                        { id: "s1", type: "show", name: "Andor", year: 2022 },
-                        { id: "s2", type: "show", name: "Severance", year: 2022 },
-                        { id: "s3", type: "show", name: "Silo", year: 2023 }
+                        { id: "s1", type: "show", name: "Andor", year: 2022, artwork_url: test.fx + "poster_andor.svg" },
+                        { id: "s2", type: "show", name: "Silo", year: 2023, artwork_url: test.fx + "poster_silo.svg" },
+                        { id: "s3", type: "show", name: "Severance", year: 2022, artwork_url: test.fx + "backdrop_severance.svg" }
                     ]
                 }
             })
@@ -330,15 +337,18 @@ TestCase {
                 item.statusData = {
                     status: "ok",
                     vpn: { status: "protected", verified: true },
-                    transfer: { dl_info_speed: 18400000, up_info_speed: 1200000 },
+                    transfer: { dl_speed: 18350080, up_speed: 1258291 },
                     torrents: [
-                        { hash: "abc1", name: "Dune.Part.Two.2024.2160p.HDR", progress: 0.74, state: "downloading", dlspeed: 18400000, eta: 245, size: 19400000000 },
-                        { hash: "abc2", name: "Andor.S02E05.2160p.WEB-DL", progress: 1.0, state: "uploading", dlspeed: 0, eta: 0, size: 4200000000 }
+                        { hash: "abc1", name: "Dune.Part.Two.2024.2160p.HDR.HEVC", progress: 42, state: "downloading", state_label: "Downloading", dlspeed: 18350080, downloaded: 11274289152, eta: 602, size: 19402506240, artwork_url: test.fx + "poster_dune.svg" },
+                        { hash: "abc2", name: "Andor.S02E05.2160p.WEB-DL", progress: 67, state: "uploading", state_label: "Uploading", dlspeed: 0, upspeed: 1258291, downloaded: 2813203578, eta: 1069, size: 4198330368, artwork_url: test.fx + "poster_andor.svg" }
                     ]
                 }
             }
         })
         capture("full_13_recipe_viewer", 1280, 800, { activeSection: "voice", bodyComp: recipeComp })
+        capture("full_16_clock_timers", 1280, 800, { activeSection: "clock", bodyComp: clockComp, bodyInit: function(item) { item.tab = 1 } })
+        capture("full_17_clock_alarms", 1280, 800, { activeSection: "clock", bodyComp: clockComp, bodyInit: function(item) { item.tab = 2 } })
+        capture("full_18_settings_appearance", 1280, 800, { activeSection: "settings", bodyComp: settingsComp, bodyInit: function(item) { item.selection = 2 } })
         Theme.homeLayout = "guardian"
         capturePopup("full_14_applications_hub", 1280, 800, appsHubComp)
         capturePopup("full_15_cortex_plan", 1280, 800, cortexComp)

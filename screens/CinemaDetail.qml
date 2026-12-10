@@ -109,13 +109,13 @@ ListView {
                            item.episode_count != null ? item.episode_count + " episodes" : "",
                            item.watched_count != null ? item.watched_count + " watched" : ""].filter(Boolean).join("   ·   ")
                     visible: !!text
-                    color: Theme.success
+                    color: Theme.cyan
                     wrapMode: Text.Wrap
                 }
                 TerminalText {
                     Layout.fillWidth: true
                     visible: detail.playable
-                    color: Theme.success
+                    color: Theme.accent
                     text: detail.entry ? detail.watchStatus(detail.entry) : ""
                 }
                 Flow {
@@ -224,7 +224,7 @@ ListView {
                     textFormat: Text.PlainText
                 }
                 TerminalText {
-                    Layout.fillWidth: true; color: Theme.success
+                    Layout.fillWidth: true; color: Theme.cyan
                     text: [episode.modelData.aired || "", detail.runtime(episode.modelData.duration),
                            detail.watchStatus(episode.modelData)].filter(Boolean).join(" · ")
                 }
@@ -281,7 +281,14 @@ ListView {
         property string url: ""
         onPathChanged: {
             url = ""
+            if (path && (path.startsWith("file://") || path.startsWith("qrc:"))) {
+                url = path
+                return
+            }
             if (path) detail.core.fetchCinemaArtwork(path)
+        }
+        Component.onCompleted: {
+            if (path && (path.startsWith("file://") || path.startsWith("qrc:"))) url = path
         }
         Connections {
             target: detail.core

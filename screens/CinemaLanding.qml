@@ -70,8 +70,10 @@ Flickable {
 
     ColumnLayout {
         id: sections
-        width: landing.width - 10
-        spacing: 14
+        x: 24
+        y: 14
+        width: Math.max(0, landing.width - 48)
+        spacing: 20
         Rectangle {
             id: hero
             Layout.fillWidth: true
@@ -143,16 +145,32 @@ Flickable {
                 }
                 RowLayout {
                     visible: !!landing.featured
+                    spacing: 10
                     TerminalButton {
                         primary: true
                         glyphName: landing.featured?.type === "show" ? "media" : "play"
-                        text: landing.featured?.position ? "Resume" : landing.featured?.type === "show" ? "Browse episodes" : "Play"
+                        text: landing.featured?.position ? "Resume" : landing.featured?.type === "show" ? "Browse Episodes" : "Play"
                         onClicked: landing.playOrOpen(landing.featured)
                     }
                     TerminalButton {
                         visible: !!landing.featured && landing.featured.type !== "show"
                         text: "Details"
                         onClicked: landing.detailsRequested(landing.featured)
+                    }
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    visible: !!landing.featured?.position && !!landing.featured?.duration
+                    spacing: 12
+                    HorizonProgressBar {
+                        Layout.preferredWidth: Math.min(340, heroText.width * 0.65)
+                        progress: (landing.featured?.position || 0) / Math.max(1, landing.featured?.duration || 1)
+                    }
+                    TerminalText {
+                        text: Math.round(((landing.featured?.position || 0) / Math.max(1, landing.featured?.duration || 1)) * 100) + "%"
+                        font.family: Theme.mono
+                        font.pixelSize: 13
+                        color: Theme.cyan
                     }
                 }
             }
@@ -172,11 +190,17 @@ Flickable {
         Layout.fillWidth: true
         visible: shelf.entries.length > 0
         spacing: 8
-        TerminalText {
+        RowLayout {
             Layout.fillWidth: true
-            text: shelf.title
-            font.weight: Font.DemiBold
-            font.pixelSize: 27
+            spacing: 10
+            Rectangle { width: 3; height: 22; radius: 2; color: Theme.cyan }
+            TerminalText {
+                Layout.fillWidth: true
+                text: shelf.title
+                font.family: Theme.display
+                font.weight: Font.DemiBold
+                font.pixelSize: 22
+            }
         }
         Loader {
             id: row
@@ -220,18 +244,11 @@ Flickable {
                             path: shelf.resumeShelf ? card.modelData.backdrop_url || card.modelData.artwork_url || ""
                                                     : card.modelData.artwork_url || ""
                         }
-                        Rectangle {
+                        HorizonProgressBar {
                             Layout.fillWidth: true
-                            Layout.preferredHeight: 4
+                            Layout.preferredHeight: 5
                             visible: shelf.resumeShelf
-                            radius: 2
-                            color: Theme.controlBorder
-                            Rectangle {
-                                width: parent.width * (card.modelData.position || 0) / (card.modelData.duration || 1)
-                                height: parent.height
-                                radius: 2
-                                color: Theme.success
-                            }
+                            progress: (card.modelData.position || 0) / Math.max(1, card.modelData.duration || 1)
                         }
                         TerminalText {
                             Layout.fillWidth: true
@@ -255,11 +272,19 @@ Flickable {
         function load() {
             thumbnail = ""
             requested = path
+            if (requested && (requested.startsWith("file://") || requested.startsWith("qrc:"))) {
+                thumbnail = requested
+                return
+            }
             if (ready && requested) landing.core.fetchCinemaArtwork(requested)
         }
         function tryFallback() {
             if (fallback && requested === path && fallback !== path) {
                 requested = fallback
+                if (requested.startsWith("file://") || requested.startsWith("qrc:")) {
+                    thumbnail = requested
+                    return
+                }
                 landing.core.fetchCinemaArtwork(requested)
             }
         }

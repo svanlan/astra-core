@@ -198,92 +198,232 @@ Item {
             IconControl { glyphName: "refresh"; Accessible.name: "Refresh audio sources"; enabled: !root.core.mediaBusy; onClicked: root.refreshAll() }
         }
         TerminalSelect { id: section; objectName: "audioSection"; visible: false; model:["Music","Loveline","Space Radio","Favorites","Queue"] }
-        // Premium atmospheric Now Playing hero stage
+        // Premium atmospheric Now Playing hero stage — ONE unified transport deck (zero duplicated controls)
         Rectangle {
             Layout.fillWidth: true
-            Layout.minimumHeight: 256
-            Layout.preferredHeight: Math.max(272, root.height * 0.44)
-            radius: 20
+            Layout.minimumHeight: 248
+            Layout.preferredHeight: Math.max(264, root.height * 0.42)
+            radius: 22
             clip: true
             color: Qt.rgba(1, 1, 1, 0.03)
             border.width: 1
-            border.color: root.media.playing ? Qt.rgba(Theme.cyan.r, Theme.cyan.g, Theme.cyan.b, 0.32) : Qt.rgba(1, 1, 1, 0.08)
+            border.color: root.media.playing ? Qt.rgba(Theme.cyan.r, Theme.cyan.g, Theme.cyan.b, 0.34) : Qt.rgba(1, 1, 1, 0.08)
 
-            // Subtle ambient audio glow behind album art
+            // Artwork-derived atmospheric ambient wash
+            Image {
+                anchors.fill: parent
+                source: root.media.current.artwork_url || ""
+                fillMode: Image.PreserveAspectCrop
+                opacity: 0.14
+                visible: source !== ""
+                asynchronous: true
+            }
             Rectangle {
-                width: 320; height: 320; radius: 160
-                x: -40; y: -40
-                color: root.media.playing ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.09) : Qt.rgba(Theme.cyan.r, Theme.cyan.g, Theme.cyan.b, 0.05)
+                anchors.fill: parent
+                gradient: Gradient {
+                    orientation: Gradient.Horizontal
+                    GradientStop { position: 0.0; color: Qt.rgba(0.03, 0.06, 0.11, 0.72) }
+                    GradientStop { position: 0.5; color: Qt.rgba(0.03, 0.05, 0.09, 0.88) }
+                    GradientStop { position: 1.0; color: Qt.rgba(0.02, 0.04, 0.08, 0.96) }
+                }
+            }
+            Rectangle {
+                width: 340; height: 340; radius: 170
+                x: -60; y: -60
+                color: root.media.playing ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.10) : Qt.rgba(Theme.cyan.r, Theme.cyan.g, Theme.cyan.b, 0.06)
                 visible: AppearanceSettings.decorations
             }
 
             ColumnLayout {
                 anchors.fill: parent
-                anchors.margins: 20
+                anchors.margins: 22
                 spacing: 14
+
                 RowLayout {
-                    Layout.fillWidth: true; Layout.fillHeight: true; spacing: 22
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    spacing: 24
+
+                    // Prominent square album artwork
                     Rectangle {
-                        Layout.preferredWidth: root.width < 600 ? 104 : Math.min(220, root.width * 0.22)
-                        Layout.fillHeight: true; Layout.maximumHeight: 220
-                        color: "#050910"; radius: 16; clip: true
-                        border.color: root.media.playing ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.45) : Qt.rgba(1, 1, 1, 0.12)
-                        MusicArt { anchors.fill: parent; core: root.core; artKey: root.media.current.artwork_key || ""; decodeWidth: 480; visible: !!artKey }
-                        ObservationImage { anchors.fill: parent; core: root.core; mediaKey: root.media.current.thumbnail || ""; visible: !root.media.current.artwork_key && !!mediaKey }
-                        Glyph { anchors.centerIn: parent; width: 52; height: 52; name: "audio"; ink: Theme.muted; visible: !root.media.current.artwork_key && !root.media.current.thumbnail }
-                    }
-                    ColumnLayout {
-                        Layout.fillWidth: true; spacing: 6
-                        TerminalText {
-                            Layout.fillWidth: true
-                            text: (root.media.current.classification || "AUDIO CONSOLE").toUpperCase()
-                            color: Theme.cyan
-                            font.pixelSize: 12
-                            font.letterSpacing: 1.8
+                        Layout.preferredWidth: root.width < 600 ? 112 : 196
+                        Layout.preferredHeight: root.width < 600 ? 112 : 196
+                        Layout.alignment: Qt.AlignVCenter
+                        color: "#060B13"
+                        radius: 18
+                        clip: true
+                        border.width: 1.5
+                        border.color: root.media.playing ? Qt.rgba(Theme.cyan.r, Theme.cyan.g, Theme.cyan.b, 0.45) : Qt.rgba(1, 1, 1, 0.12)
+
+                        Image {
+                            anchors.fill: parent
+                            source: root.media.current.artwork_url || ""
+                            fillMode: Image.PreserveAspectCrop
+                            visible: source !== ""
+                            asynchronous: true
                         }
+                        MusicArt {
+                            anchors.fill: parent
+                            core: root.core
+                            artKey: root.media.current.artwork_key || ""
+                            decodeWidth: 480
+                            visible: !root.media.current.artwork_url && !!artKey
+                        }
+                        ObservationImage {
+                            anchors.fill: parent
+                            core: root.core
+                            mediaKey: root.media.current.thumbnail || ""
+                            visible: !root.media.current.artwork_url && !root.media.current.artwork_key && !!mediaKey
+                        }
+                        Glyph {
+                            anchors.centerIn: parent
+                            width: 54; height: 54
+                            name: "audio"
+                            ink: Theme.muted
+                            visible: !root.media.current.artwork_url && !root.media.current.artwork_key && !root.media.current.thumbnail
+                        }
+                    }
+
+                    // Track metadata + single coherent transport & seek deck
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        Layout.alignment: Qt.AlignVCenter
+                        spacing: 6
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 10
+                            TerminalText {
+                                Layout.fillWidth: true
+                                text: (root.media.current.classification || "AUDIO CONSOLE").toUpperCase()
+                                color: Theme.cyan
+                                font.pixelSize: 12
+                                font.letterSpacing: 2.0
+                                elide: Text.ElideRight
+                            }
+                            IconControl { glyphName: "favorite"; Accessible.name: "Toggle favorite for current source"; enabled: !!root.media.current.id; onClicked: root.media.favorite(root.media.current) }
+                            IconControl { glyphName: "queue"; Accessible.name: "Add current source to queue"; enabled: !!root.media.current.id; onClicked: root.media.enqueue(root.media.current) }
+                            IconControl { glyphName: "expand"; Accessible.name: "Expand media player"; enabled: !!root.media.current.id; onClicked: root.expandRequested() }
+                        }
+
                         TerminalText {
                             Layout.fillWidth: true
                             text: root.media.current.title || "Select a track, playlist, or stream"
                             font.family: Theme.display
-                            font.pixelSize: 30
-                            font.weight: Font.Medium
+                            font.pixelSize: 32
+                            font.weight: Font.DemiBold
                             wrapMode: Text.Wrap
                             maximumLineCount: 2
                             elide: Text.ElideRight
                         }
+
                         TerminalText {
                             Layout.fillWidth: true
                             text: root.media.current.source_name || ""
                             color: Theme.muted
                             font.pixelSize: 16
-                            wrapMode: Text.Wrap
-                        }
-                        TerminalText {
-                            Layout.fillWidth: true
-                            text: root.media.current.credits || ""
-                            color: Theme.muted
-                            font.pixelSize: 13
-                            wrapMode: Text.Wrap
-                            maximumLineCount: 1
                             elide: Text.ElideRight
-                            visible: text !== ""
                         }
+
+                        // Seek scrubber + time readout
                         RowLayout {
+                            Layout.fillWidth: true
                             Layout.topMargin: 6
-                            spacing: 8
-                            IconControl { glyphName: "previous"; Accessible.name: "Previous media item"; enabled: (root.media.queue || []).length > 1; onClicked: root.media.next(-1) }
-                            IconControl { ring: true; glyphName: root.media.playing ? "pause" : "play"; Accessible.name: root.media.playing ? "Pause media" : "Play media"; enabled: !!root.media.current.id; onClicked: root.media.playing ? root.media.pause() : root.media.resume() }
-                            IconControl { glyphName: "next"; Accessible.name: "Next media item"; enabled: (root.media.queue || []).length > 1; onClicked: root.media.next(1) }
-                            IconControl { glyphName: "favorite"; Accessible.name: "Toggle favorite for current source"; enabled: !!root.media.current.id; onClicked: root.media.favorite(root.media.current) }
-                            IconControl { glyphName: "queue"; Accessible.name: "Add current source to queue"; enabled: !!root.media.current.id; onClicked: root.media.enqueue(root.media.current) }
-                            IconControl { glyphName: "info"; Accessible.name: "Open provider information"; enabled: !!root.media.current.provider_url; onClicked: { const url = root.media.current.provider_url || ""; if (url.startsWith("https://")) Qt.openUrlExternally(url) } }
-                            IconControl { glyphName: "expand"; Accessible.name: "Expand media player"; enabled: !!root.media.current.id; onClicked: root.expandRequested() }
+                            visible: root.media.seekable && !!root.media.current.id
+                            spacing: 12
+                            TerminalText {
+                                text: Math.floor(root.media.position / 60000) + ":" + String(Math.floor(root.media.position / 1000) % 60).padStart(2, "0")
+                                font.family: Theme.mono
+                                font.pixelSize: 13
+                                color: Theme.muted
+                            }
+                            TerminalSlider {
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: 34
+                                from: 0
+                                to: Math.max(1, root.media.duration)
+                                value: pressed ? value : root.media.position
+                                stepSize: 1000
+                                Accessible.name: "Media playback position"
+                                onMoved: root.media.seek(Math.round(value))
+                            }
+                            TerminalText {
+                                text: root.media.duration > 0 ? (Math.floor(root.media.duration / 60000) + ":" + String(Math.floor(root.media.duration / 1000) % 60).padStart(2, "0")) : ""
+                                font.family: Theme.mono
+                                font.pixelSize: 13
+                                color: Theme.muted
+                            }
+                        }
+
+                        // Single unified transport + shuffle/repeat + volume row
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Layout.topMargin: 4
+                            spacing: 10
+                            IconControl { glyphName: "previous"; Accessible.name: "Previous track"; enabled: (root.media.queue || []).length > 1; onClicked: root.media.next(-1) }
+                            Rectangle {
+                                width: 52; height: 52; radius: 26
+                                color: root.media.playing ? Theme.cyan : Qt.rgba(Theme.cyan.r, Theme.cyan.g, Theme.cyan.b, 0.16)
+                                border.width: 1.5
+                                border.color: Theme.cyan
+                                Glyph {
+                                    anchors.centerIn: parent
+                                    width: 24; height: 24
+                                    name: root.media.playing ? "pause" : "play"
+                                    ink: root.media.playing ? "#050A12" : Theme.cyan
+                                }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    enabled: !!root.media.current.id
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: root.media.playing ? root.media.pause() : root.media.resume()
+                                }
+                                Accessible.role: Accessible.Button
+                                Accessible.name: root.media.playing ? "Pause media" : "Play media"
+                            }
+                            IconControl { glyphName: "next"; Accessible.name: "Next track"; enabled: (root.media.queue || []).length > 1; onClicked: root.media.next(1) }
+                            TerminalButton {
+                                text: "Shuffle"
+                                selected: root.media.shuffle
+                                subtle: !root.media.shuffle
+                                onClicked: root.media.shuffle = !root.media.shuffle
+                            }
+                            TerminalButton {
+                                text: root.media.repeat === "off" ? "Repeat" : ("Repeat · " + root.media.repeat)
+                                selected: root.media.repeat !== "off"
+                                subtle: root.media.repeat === "off"
+                                onClicked: {
+                                    const modes = ["off", "all", "one"]
+                                    root.media.repeat = modes[(modes.indexOf(root.media.repeat) + 1) % modes.length]
+                                }
+                            }
+                            Item { Layout.fillWidth: true }
+                            Glyph { width: 18; height: 18; name: "audio"; ink: Theme.muted }
+                            TerminalSlider {
+                                Layout.preferredWidth: root.width < 800 ? 90 : 140
+                                Layout.preferredHeight: 36
+                                from: 0; to: 100; stepSize: 1
+                                value: root.media.volume
+                                Accessible.name: "Media output volume"
+                                onMoved: root.media.volume = Math.round(value)
+                            }
+                            TerminalText {
+                                text: root.media.volume + "%"
+                                font.family: Theme.mono
+                                font.pixelSize: 13
+                                color: Theme.muted
+                            }
                         }
                     }
-                    SignalSpectrum { Layout.preferredWidth: Math.min(200, root.width * 0.20); Layout.fillHeight: true; visible: root.width >= 900 && ["recording", "radio", "music"].includes(root.media.current.engine); media: root.media }
+
+                    // Live spectrum visualization ONLY when decoded audio spectrum is actually active
+                    SignalSpectrum {
+                        Layout.preferredWidth: Math.min(180, root.width * 0.16)
+                        Layout.fillHeight: true
+                        visible: root.width >= 960 && (root.media.spectrum || []).length > 0
+                        media: root.media
+                    }
                 }
-                MediaControls { Layout.fillWidth: true; media: root.media; visible: !!root.media.current.id }
-                TerminalText { Layout.fillWidth: true; text: root.media.status || root.core.mediaStatus; visible: text !== ""; color: Theme.muted; font.pixelSize: 14; wrapMode: Text.Wrap; maximumLineCount: 2; elide: Text.ElideRight }
             }
         }
 
@@ -894,10 +1034,11 @@ Item {
             }
         }
         RowLayout {
-            Layout.fillWidth:true;spacing:10
-            TerminalSelect { Layout.fillWidth:true;Layout.minimumWidth:0;model:root.media.outputs;currentIndex:root.media.outputIndex;Accessible.name:"Audio output";onActivated:root.media.selectOutput(currentIndex) }
-            TerminalButton { text:root.media.shuffle?"Shuffle on":"Shuffle";onClicked:root.media.shuffle=!root.media.shuffle }
-            TerminalSelect { model:["off","one","all"];currentIndex:["off","one","all"].indexOf(root.media.repeat);Accessible.name:"Repeat mode";onActivated:root.media.repeat=currentText }
+            Layout.fillWidth: true
+            visible: (root.media.outputs || []).length > 0
+            spacing: 10
+            TerminalText { text: "OUTPUT DEVICE"; font.pixelSize: 11; font.letterSpacing: 1.5; color: Theme.muted }
+            TerminalSelect { Layout.fillWidth: true; Layout.minimumWidth: 0; model: root.media.outputs; currentIndex: root.media.outputIndex; Accessible.name: "Audio output"; onActivated: root.media.selectOutput(currentIndex) }
         }
     }
     }

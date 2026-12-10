@@ -77,25 +77,56 @@ Item {
     }
 
     RowLayout {
-        anchors.fill: parent; anchors.margins: 10; spacing: 10
-        Panel {
-            Layout.preferredWidth: screen.width < 650 ? 145 : 250
-            Layout.fillHeight: true; padding: 6
-            ScrollView {
-                anchors.fill: parent; contentWidth: availableWidth; clip: true
-                ColumnLayout {
-                    width: parent.availableWidth; spacing: 4
-                    Repeater {
-                        model: screen.categories
-                        delegate: TerminalButton {
-                            required property var modelData
-                            required property int index
-                            objectName: "settingsSection_" + index
-                            Layout.fillWidth: true; Layout.minimumWidth: 0
-                            text: modelData.name
-                            glyphName: modelData.icon
-                            alignLeft: true; subtle: true; selected: modelData.pages.includes(screen.selection)
-                            onClicked: screen.selection = modelData.pages[0]
+        anchors.fill: parent; anchors.margins: 16; spacing: 18
+        Rectangle {
+            Layout.preferredWidth: screen.width < 650 ? 155 : 262
+            Layout.fillHeight: true
+            radius: 18
+            color: Qt.rgba(1, 1, 1, 0.025)
+            border.width: 1
+            border.color: Qt.rgba(1, 1, 1, 0.08)
+
+            ColumnLayout {
+                anchors.fill: parent
+                anchors.margins: 12
+                spacing: 10
+
+                // Branded ASTRA SETTINGS header
+                RowLayout {
+                    Layout.fillWidth: true
+                    Layout.leftMargin: 4
+                    Layout.bottomMargin: 4
+                    spacing: 12
+                    AstraOrb { Layout.preferredWidth: 38; Layout.preferredHeight: 38; state: "idle" }
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 1
+                        TerminalText { text: "ASTRA SETTINGS"; font.family: Theme.display; font.pixelSize: 16; font.letterSpacing: 1.8; font.weight: Font.DemiBold }
+                        TerminalText { text: "HORIZON CONFIGURATION"; font.pixelSize: 10; font.letterSpacing: 1.2; color: Theme.muted }
+                    }
+                }
+
+                Rectangle { Layout.fillWidth: true; height: 1; color: Qt.rgba(1, 1, 1, 0.08) }
+
+                ScrollView {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    contentWidth: availableWidth
+                    clip: true
+                    ColumnLayout {
+                        width: parent.availableWidth; spacing: 4
+                        Repeater {
+                            model: screen.categories
+                            delegate: TerminalButton {
+                                required property var modelData
+                                required property int index
+                                objectName: "settingsSection_" + index
+                                Layout.fillWidth: true; Layout.minimumWidth: 0
+                                text: modelData.name
+                                glyphName: modelData.icon
+                                alignLeft: true; subtle: true; selected: modelData.pages.includes(screen.selection)
+                                onClicked: screen.selection = modelData.pages[0]
+                            }
                         }
                     }
                 }
@@ -105,22 +136,42 @@ Item {
             id: scroll
             Layout.fillWidth: true; Layout.fillHeight: true
             contentWidth: availableWidth
-            contentHeight: settingsBody.implicitHeight
+            contentHeight: settingsBody.implicitHeight + 16
             clip: true
             ColumnLayout {
                 id: settingsBody
                 width: scroll.availableWidth
-                spacing: 10
-                Flow {
-                    Layout.fillWidth: true; spacing: 6
-                    Repeater { model: screen.currentCategory.pages; delegate: TerminalButton {
-                        required property int modelData
-                        text: screen.labels[modelData];selected: screen.selection===modelData
-                        visible: screen.currentCategory.pages.length>1
-                        onClicked: screen.selection=modelData
-                    } }
+                spacing: 14
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 12
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 2
+                        TerminalText {
+                            text: screen.labels[screen.selection].toUpperCase()
+                            font.family: Theme.display
+                            font.pixelSize: 24
+                            font.weight: Font.Light
+                            font.letterSpacing: 2.4
+                        }
+                        TerminalText {
+                            text: "Configure ASTRA HORIZON behavior, appearance, and terminal preferences."
+                            font.pixelSize: 13
+                            color: Theme.muted
+                        }
+                    }
+                    Flow {
+                        spacing: 6
+                        Repeater { model: screen.currentCategory.pages; delegate: TerminalButton {
+                            required property int modelData
+                            text: screen.labels[modelData]; selected: screen.selection === modelData
+                            visible: screen.currentCategory.pages.length > 1
+                            onClicked: screen.selection = modelData
+                        } }
+                    }
                 }
-                TerminalText { text: screen.labels[screen.selection]; font.pixelSize: 24; Layout.bottomMargin: 6 }
+                Rectangle { Layout.fillWidth: true; height: 1; color: Qt.rgba(1, 1, 1, 0.08) }
                 Loader {
                     id: settingsPage
                     Layout.fillWidth: true
@@ -203,21 +254,103 @@ Item {
         Panel {
             ColumnLayout {
                 anchors.fill: parent; spacing: 14
-                TerminalText { text: "HORIZON Theme"; font.pixelSize: 20 }
-                Flow {
-                    Layout.fillWidth: true; spacing: 8
+                TerminalText { text: "HORIZON THEME"; font.pixelSize: 12; font.letterSpacing: 1.8; color: Theme.muted }
+                GridLayout {
+                    Layout.fillWidth: true
+                    columns: screen.width >= 960 ? 4 : 2
+                    columnSpacing: 12
+                    rowSpacing: 12
                     Repeater {
-                        model: Theme.presets
-                        delegate: TerminalButton {
+                        model: [
+                            { key: "obsidian", label: "Horizon Obsidian", sub: "Default · Glacier Accent", top: "#091826", mid: "#0C2D42", glow: "#7CE2F7" },
+                            { key: "amber", label: "Starship Amber", sub: "Warm · Champagne Accent", top: "#1A120A", mid: "#3D2410", glow: "#F2B96E" },
+                            { key: "midnight", label: "Midnight Minimal", sub: "Sleek · Violet Accent", top: "#0E0B1E", mid: "#241748", glow: "#A88BFF" },
+                            { key: "daylight", label: "High-Contrast", sub: "Accessibility · Bright", top: "#162636", mid: "#2A445C", glow: "#FFFFFF" }
+                        ]
+                        delegate: Rectangle {
+                            id: themeCard
                             required property var modelData
+                            readonly property bool active: Theme.preset === modelData.key
                             objectName: "themePreset_" + modelData.key
-                            text: modelData.label
-                            selected: Theme.preset === modelData.key
-                            onClicked: Theme.preset = modelData.key
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 132
+                            radius: 14
+                            clip: true
+                            color: Qt.rgba(1, 1, 1, 0.03)
+                            border.width: active ? 2 : 1
+                            border.color: active ? Theme.cyan : Qt.rgba(1, 1, 1, 0.10)
+
+                            ColumnLayout {
+                                anchors.fill: parent
+                                spacing: 0
+
+                                // Atmospheric horizon preview strip
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    Layout.preferredHeight: 68
+                                    clip: true
+                                    gradient: Gradient {
+                                        GradientStop { position: 0.0; color: themeCard.modelData.top }
+                                        GradientStop { position: 0.7; color: themeCard.modelData.mid }
+                                        GradientStop { position: 1.0; color: "#050911" }
+                                    }
+                                    // Horizon glow arc
+                                    Rectangle {
+                                        anchors.horizontalCenter: parent.horizontalCenter
+                                        anchors.bottom: parent.bottom
+                                        anchors.bottomMargin: -18
+                                        width: parent.width * 0.7
+                                        height: 36
+                                        radius: 18
+                                        color: themeCard.modelData.glow
+                                        opacity: 0.35
+                                    }
+                                    // Checkmark badge on active theme
+                                    Rectangle {
+                                        visible: themeCard.active
+                                        anchors.top: parent.top
+                                        anchors.right: parent.right
+                                        anchors.margins: 8
+                                        width: 24; height: 24; radius: 12
+                                        color: Theme.cyan
+                                        Text { anchors.centerIn: parent; text: "✓"; font.pixelSize: 13; font.weight: Font.Bold; color: "#050A12" }
+                                    }
+                                }
+
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    Layout.fillHeight: true
+                                    Layout.margins: 10
+                                    spacing: 2
+                                    TerminalText {
+                                        Layout.fillWidth: true
+                                        text: themeCard.modelData.label
+                                        font.pixelSize: 14
+                                        font.weight: Font.DemiBold
+                                        color: themeCard.active ? Theme.cyan : Theme.text
+                                        elide: Text.ElideRight
+                                    }
+                                    TerminalText {
+                                        Layout.fillWidth: true
+                                        text: themeCard.modelData.sub
+                                        font.pixelSize: 11
+                                        color: Theme.muted
+                                        elide: Text.ElideRight
+                                    }
+                                }
+                            }
+
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: Theme.preset = themeCard.modelData.key
+                            }
+                            Accessible.role: Accessible.Button
+                            Accessible.name: themeCard.modelData.label + (themeCard.active ? " (Selected)" : "")
                         }
                     }
                 }
-                TerminalText { text: "Ambient Art Clock Artwork"; font.pixelSize: 20 }
+                TerminalText { text: "AMBIENT ART CLOCK ARTWORK"; font.pixelSize: 12; font.letterSpacing: 1.8; color: Theme.muted; Layout.topMargin: 6 }
                 Flow {
                     Layout.fillWidth: true; spacing: 8
                     Repeater {
