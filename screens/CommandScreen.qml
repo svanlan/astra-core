@@ -44,20 +44,26 @@ Item {
     readonly property var areas: core.home?.areas || []
     readonly property var rawCameras: core.cameras?.cameras || []
     readonly property var cameras: {
-        // Deduplicate by normalized camera name & keep only working streaming feeds (1 working feed per physical camera)
+        // Deduplicate by normalized camera name & exclude broken/secondary _hd_stream/_sd_stream feeds
         const byName = {}
         function norm(c) {
             let s = String(c.name || c.id || "").toLowerCase()
-            s = s.replace(/\b(live\s*view|hd\s*stream|sd\s*stream|main\s*stream|sub\s*stream|stream|camera)\b/g, "")
+            s = s.replace(/\b(live\s*view|hd\s*stream|sd\s*stream|main\s*stream|sub\s*stream|stream|camera|bedroom|bed|room)\b/g, "")
             s = s.replace(/[^a-z0-9]+/g, " ").trim()
             return s || c.id || ""
+        }
+        function isSecondary(c) {
+            const id = String(c.id || "").toLowerCase()
+            const nm = String(c.name || "").toLowerCase()
+            return id.endsWith("_hd_stream") || id.endsWith("_sd_stream") || nm.indexOf("hd stream") >= 0 || nm.indexOf("sd stream") >= 0
         }
         function rank(c) {
             const rtsp = (c.health?.source === "rtsp") ? 0 : 1
             const snd = c.sound ? 0 : 1
+            const sec = isSecondary(c) ? 1 : 0
             const id = String(c.id || "")
-            const suffix = id.endsWith("_live_view") ? 0 : id.endsWith("_hd_stream") ? 1 : 2
-            return (c.online && c.stream ? 0 : 100) + rtsp * 10 + snd * 4 + suffix
+            const suffix = id.endsWith("_live_view") ? 0 : 1
+            return (c.online && c.stream ? 0 : 200) + sec * 50 + rtsp * 10 + snd * 4 + suffix
         }
         for (const c of rawCameras) {
             if (!c || !c.id) continue
@@ -65,6 +71,8 @@ Item {
             if (!byName[k] || rank(c) < rank(byName[k])) byName[k] = c
         }
         const all = Object.values(byName)
+        const primaryWorking = all.filter(c => c.online && c.stream && !isSecondary(c))
+        if (primaryWorking.length > 0) return primaryWorking
         const working = all.filter(c => c.online && c.stream)
         return working.length > 0 ? working : all
     }

@@ -372,9 +372,14 @@ def install_camera_routes(app, lighting, identity):
 
         def _norm_cam_name(name: str, entity_id: str) -> str:
             raw = (name or entity_id or "").lower()
-            raw = re.sub(r"\b(live\s*view|hd\s*stream|sd\s*stream|main\s*stream|sub\s*stream|stream|camera)\b", "", raw)
+            raw = re.sub(r"\b(live\s*view|hd\s*stream|sd\s*stream|main\s*stream|sub\s*stream|stream|camera|bedroom|bed|room)\b", "", raw)
             raw = re.sub(r"[^a-z0-9]+", " ", raw).strip()
             return raw or entity_id
+
+        def _is_secondary_stream(row: dict) -> bool:
+            eid = (row.get("id") or "").lower()
+            nm = (row.get("name") or "").lower()
+            return eid.endswith(("_hd_stream", "_sd_stream")) or "hd stream" in nm or "sd stream" in nm
 
         def _cam_rank(row: dict) -> tuple:
             h = row.get("health") or {}
@@ -382,9 +387,10 @@ def install_camera_routes(app, lighting, identity):
             eid = row.get("id", "")
             return (
                 0 if (row.get("online") and row.get("stream")) else 1,
+                0 if not _is_secondary_stream(row) else 1,
                 0 if is_rtsp else 1,
                 0 if row.get("sound") else 1,
-                0 if eid.endswith("_live_view") else 1 if eid.endswith("_hd_stream") else 2,
+                0 if eid.endswith("_live_view") else 1,
                 eid,
             )
 
@@ -393,7 +399,9 @@ def install_camera_routes(app, lighting, identity):
             key = _norm_cam_name(row.get("name", ""), row.get("id", ""))
             if key not in deduped or _cam_rank(row) < _cam_rank(deduped[key]):
                 deduped[key] = row
-        working = [r for r in deduped.values() if r.get("online") and r.get("stream")]
+        working = [r for r in deduped.values() if r.get("online") and r.get("stream") and not _is_secondary_stream(r)]
+        if not working:
+            working = [r for r in deduped.values() if r.get("online") and r.get("stream")]
         final_rows = working if working else list(deduped.values())
         return sorted(final_rows, key=lambda row: row["name"].casefold())
 
