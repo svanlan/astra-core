@@ -82,6 +82,9 @@ Popup {
     Connections {
         target: panel.relay
         function onChanged() {
+            if (panel.relay.active && panel.pendingHoldTalk && !panel.relay.talking) {
+                panel.relay.talk(true)
+            }
             for (const s of panel.sessions) {
                 const autoOpen = s.incoming && (s.status === "offered" || (s.kind === "intercom" && s.status === "active"))
                 if (autoOpen && !panel.seen.includes(s.id) && !panel.sentinel) {
