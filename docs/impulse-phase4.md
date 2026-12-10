@@ -1,6 +1,6 @@
 # IMPULSE Phase 4 — local Cinema candidate
 
-Base: codex/dev 5fa0ecf, which includes latest local main 1645558. Antigravity's HORIZON runtime change remains confined to relay.py; this candidate changes neither it nor terminal/QML files. No merge, commit, build, deployment, production configuration change, extended monitoring or manual-testing wait.
+Base: codex/dev 5fa0ecf, which includes latest local main 1645558. Antigravity's HORIZON runtime change remains confined to relay.py; this candidate changes neither it nor terminal/QML files. At the review checkpoint, no merge, commit, build or deployment had occurred. The subsequent approved deployment is recorded below.
 
 ## Changes
 
@@ -39,4 +39,24 @@ Literal title syntax is deliberately narrow; other wording can still use inferen
 
 Model, personalities (revision 15), adaptive context, cache ordering, primary indefinite residency and CPU fallback settings remain unchanged. No microphone, wake word, STT, endpointing, TTS, playback implementation, Cinema UI or unrelated services were modified. Live Plex/physical playback validation is intentionally pending any later approved deployment; no manual testing was requested or awaited.
 
-[Raw synthetic measurements](impulse-phase4-benchmark.json). Changes remain uncommitted and isolated for review. Stop here; no production activation is authorized.
+[Raw synthetic measurements](impulse-phase4-benchmark.json). The reviewed candidate was subsequently approved, committed and deployed as recorded below.
+
+
+## Approved production deployment — December 10, 2026
+
+Candidate commit abb8de2; runtime integration commit ec0840f merged completed local main 3c6abe4 and preserves HORIZON build-102 corrections. No overlapping Core changes or active deployment lock were found. Existing deploy-only workflow passed its fresh two-terminal monitoring-safe gate and activated **20261210T204012Z-RilcDM**. Prior HORIZON release **20261210T202331Z-vF0Uxu** is recovery-pinned. No APK build, remote push, new UI work or production configuration change occurred.
+
+43 focused tests passed after integration. Both terminals reconnected and Core is ready. Deployed Cinema, telemetry, HORIZON and protected voice source hashes match. Revision 15, Bella, Qwen3 4B and primary keep_alive=-1m were read back successfully; the model remains fully GPU-resident. CPU fallback configuration is unchanged. Cached sudo was revoked after verification.
+
+Six bounded live ASTRA Direct/Plex metadata checks passed, without playback, TTS or terminal acknowledgements. Private catalog titles and IDs were not included in development commits:
+
+| Live check | Core processing | AI stages | Verification |
+|---|---:|---:|---|
+| Initial literal search | 58 ms | 0 | Bounded live Plex results |
+| Exact title search | 48 ms | 0 | Expected server item found |
+| Objective year/type filters | 28 ms | 0 | All returned items satisfy filters |
+| Recommendation | 5319 ms | 1 | Three server-validated matches; ranking 4866 ms |
+| Contextual low-gore follow-up | 6440 ms | 2 | Prior genre/runtime and qualitative constraint retained; extraction 1518 ms, ranking 4505 ms |
+| Ambiguous title details | 51 ms | 0 | Clarification with multiple server choices; no terminal action |
+
+NEXUS matched the live inference cases to “Inference-assisted tool”, including call counts and timings; neither claimed no model was required. Qualitative suitability remains inferred from metadata. Ranking is still the dominant recommendation bottleneck. Physical playback/resume/acknowledgement acceptance was not performed or awaited; existing position/action semantics are covered by the focused tests. No extended observation or soak testing was conducted. Phase 4 stops here.
