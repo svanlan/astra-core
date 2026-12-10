@@ -46,7 +46,7 @@ SERVICE_BROKER_MAP: dict[str, tuple[str, str, str]] = {
     "gluetun": ("FILES", "docker", "gluetun"),
     "music-assistant": ("FILES", "docker", "music-assistant"),
     "adguard-primary": ("FILES", "docker", "adguardhome"),
-    "mobile-api": ("FILES", "docker", "astra-mobile"),
+    "mobile-api": ("FILES", "docker", "astra-mobile-api"),
 }
 
 

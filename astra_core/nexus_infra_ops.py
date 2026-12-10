@@ -453,7 +453,7 @@ def install_nexus_infra_ops(
         {"id": "gluetun", "name": "Gluetun VPN", "host": "FILES", "mechanism": "docker_compose", "container": "gluetun", "oci_repo": "qmcgaw/gluetun", "oci_tag": "latest", "github_repo": "qdm12/gluetun", "dependencies": [], "backup_type": "compose_volumes", "rollback_supported": True},
         {"id": "music-assistant", "name": "Music Assistant", "host": "FILES", "mechanism": "docker_compose", "container": "music-assistant", "oci_repo": "ghcr.io/music-assistant/server", "oci_tag": "latest", "github_repo": "music-assistant/server", "dependencies": [], "backup_type": "compose_volumes", "rollback_supported": True},
         {"id": "adguard-primary", "name": "AdGuard Home (Primary)", "host": "FILES", "mechanism": "docker_compose", "container": "adguardhome", "oci_repo": "adguard/adguardhome", "oci_tag": "latest", "github_repo": "AdguardTeam/AdGuardHome", "dependencies": ["adguard-secondary"], "backup_type": "compose_volumes", "rollback_supported": True},
-        {"id": "mobile-api", "name": "ASTRA Mobile API", "host": "FILES", "mechanism": "docker_compose", "container": "astra-mobile", "dependencies": [], "backup_type": "compose_volumes", "rollback_supported": True},
+        {"id": "mobile-api", "name": "ASTRA Mobile API", "host": "FILES", "mechanism": "docker_compose", "container": "astra-mobile-api", "dependencies": [], "backup_type": "compose_volumes", "rollback_supported": True},
         {"id": "plex", "name": "Plex Media Server", "host": "ASTRA-CORE", "mechanism": "apt", "package": "plexmediaserver", "dependencies": ["files-host"], "backup_type": "nas_backup", "rollback_supported": False},
         {"id": "home-assistant", "name": "Home Assistant", "host": "ASTRA-CORE", "mechanism": "docker_compose", "container": "homeassistant", "oci_repo": "ghcr.io/home-assistant/home-assistant", "oci_tag": "stable", "github_repo": "home-assistant/core", "dependencies": ["mosquitto", "matter-server"], "backup_type": "nas_backup", "rollback_supported": True},
         {"id": "matter-server", "name": "Matter Server", "host": "ASTRA-CORE", "mechanism": "docker_compose", "container": "matter-server", "oci_repo": "ghcr.io/home-assistant-libs/python-matter-server", "oci_tag": "stable", "dependencies": [], "backup_type": "nas_backup", "rollback_supported": True},
@@ -720,12 +720,34 @@ def install_nexus_infra_ops(
         if meta.get("arr_key") and media_manager is not None:
             key = meta["arr_key"]
             try:
-                async with media_manager.service(key) as svc:
-                    st, upd_list, health = await asyncio.gather(
-                        svc.request("/system/status"),
-                        svc.request("/update"),
-                        svc.request("/health"),
-                    )
+                if key == "lidarr":
+                    cred = await asyncio.to_thread(media_manager.vault.resolve, "lidarr")
+                    if not cred or not cred.get("token"):
+                        st, upd_list, health = None, [], []
+                        notice = "Lidarr API key not configured in Vault (using container/GitHub check)"
+                    else:
+                        async with httpx.AsyncClient(
+                            base_url=f"{SCHEME}://192.168.68.83:8686",
+                            timeout=6,
+                            trust_env=False,
+                            headers={"X-Api-Key": cred["token"]},
+                        ) as lc:
+                            r_st, r_upd, r_h = await asyncio.gather(
+                                lc.get("/api/v1/system/status"),
+                                lc.get("/api/v1/update"),
+                                lc.get("/api/v1/health"),
+                            )
+                            st = r_st.json() if r_st.status_code == 200 else {}
+                            upd_list = r_upd.json() if r_upd.status_code == 200 else []
+                            health = r_h.json() if r_h.status_code == 200 else []
+                else:
+                    async with media_manager.service(key) as svc:
+                        st, upd_list, health = await asyncio.gather(
+                            svc.request("/system/status"),
+                            svc.request("/update"),
+                            svc.request("/health"),
+                        )
+                if st is not None:
                     current_ver = str((st or {}).get("version") or "")
                     upds = [u for u in (upd_list or []) if isinstance(u, dict)]
                     cand = next((u for u in upds if u.get("installable")), None) or (upds[0] if upds else None)

@@ -153,8 +153,8 @@
         ]),
         el("div", { class: "feed-list" }, [
           el("div", { class: "feed-item" }, [el("span", { text: "Recorded Sessions (SQLite)" }), el("span", { class: "mono", text: String(plex.total_recorded_sessions ?? "—") })]),
-          el("div", { class: "feed-item" }, [el("span", { text: "Last Poll / Last Good" }), el("span", { class: "mono", text: `${plex.last_poll_at ? fmtRelative(plex.last_poll_at) : "—"} / ${plex.last_good_at ? fmtRelative(plex.last_good_at) : "—"}` })]),
-          el("div", { class: "feed-item" }, [el("span", { text: "History Synced / Consecutive Failures" }), el("span", { class: "mono", text: `${plex.history_synced ? "Yes" : "Pending"} · ${plex.consecutive_failures ?? 0}` })]),
+          el("div", { class: "feed-item" }, [el("span", { text: "Last Poll / Last Good" }), el("span", { class: "mono", text: `${(plex.last_attempt_at || plex.last_poll_at) ? fmtRelative(plex.last_attempt_at || plex.last_poll_at) : "—"} / ${(plex.last_success_at || plex.last_good_at) ? fmtRelative(plex.last_success_at || plex.last_good_at) : "—"}` })]),
+          el("div", { class: "feed-item" }, [el("span", { text: "History Synced / Consecutive Failures" }), el("span", { class: "mono", text: `${(plex.history_sync_ok || plex.history_synced) ? (plex.last_history_sync_at ? fmtRelative(plex.last_history_sync_at) : "Yes") : "Pending"} · ${plex.consecutive_failures ?? 0}` })]),
           plex.last_error ? el("div", { class: "feed-item" }, [el("span", { text: "Last Error" }), el("span", { class: "mono-muted", text: plex.last_error })]) : null,
         ]),
       ]),

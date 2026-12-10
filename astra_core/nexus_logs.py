@@ -37,7 +37,7 @@ LOG_SOURCES: dict[str, dict[str, str]] = {
     "gluetun": {"label": "Gluetun VPN (Docker)", "host": "FILES", "kind": "files_docker", "unit": "gluetun"},
     "music-assistant": {"label": "Music Assistant (Docker)", "host": "FILES", "kind": "files_docker", "unit": "music-assistant"},
     "adguard-primary": {"label": "AdGuard Home Primary (Docker)", "host": "FILES", "kind": "files_docker", "unit": "adguardhome"},
-    "mobile-api": {"label": "ASTRA Mobile & Push (Docker)", "host": "FILES", "kind": "files_docker", "unit": "astra-mobile"},
+    "mobile-api": {"label": "ASTRA Mobile & Push (Docker)", "host": "FILES", "kind": "files_docker", "unit": "astra-mobile-api"},
     "ollama-gpu": {"label": "Ollama GPU Inference (systemd)", "host": "ASTRA-2", "kind": "astra2_service", "unit": "ollama.service"},
     "nexus-audit": {"label": "NEXUS Action & Admin Audit", "host": "ASTRA-CORE", "kind": "audit", "unit": ""},
     "incidents": {"label": "Incident Center Events", "host": "Ecosystem", "kind": "incidents", "unit": ""},

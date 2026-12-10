@@ -148,6 +148,18 @@
         else if (k.startsWith("on") && typeof v === "function") node.addEventListener(k.slice(2).toLowerCase(), v);
         else if (k === "value") node.value = v;
         else if (k === "checked") node.checked = Boolean(v);
+        else if (k === "style") {
+          for (const decl of String(v).split(";")) {
+            const idx = decl.indexOf(":");
+            if (idx <= 0) continue;
+            const prop = decl.slice(0, idx).trim();
+            const rawVal = decl.slice(idx + 1).trim();
+            if (!prop || !rawVal) continue;
+            const important = rawVal.endsWith("!important");
+            const val = important ? rawVal.slice(0, -10).trim() : rawVal;
+            node.style.setProperty(prop, val, important ? "important" : "");
+          }
+        }
         else node.setAttribute(k, v === true ? "" : String(v));
       }
     }

@@ -25,7 +25,10 @@ ALLOWED_CONTAINERS = {
     "gluetun",
     "music-assistant",
     "adguardhome",
-    "astra-mobile",
+    "astra-mobile-api",
+    "astra-mobile-dispatcher",
+    "astra-mobile-web-downloads",
+    "astra-mobile-terminal-downloads-api",
     "nexus-broker-test",
 }
 
