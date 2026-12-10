@@ -76,9 +76,11 @@ Flickable {
             id: hero
             Layout.fillWidth: true
             visible: !!landing.featured
-            Layout.preferredHeight: Math.max(heroText.implicitHeight + 28, Math.min(350, width * 0.29))
-            radius: 12
-            color: Theme.panel
+            Layout.preferredHeight: Math.max(heroText.implicitHeight + 32, Math.min(360, width * 0.30))
+            radius: 18
+            color: "#060B12"
+            border.width: 1
+            border.color: Qt.rgba(1, 1, 1, 0.08)
             clip: true
 
             LandingArtwork {
@@ -93,31 +95,32 @@ Flickable {
                 anchors.fill: parent
                 gradient: Gradient {
                     orientation: Gradient.Horizontal
-                    GradientStop { position: 0; color: "#050A0D" }
-                    GradientStop { position: 0.38; color: "#F2060A0C" }
-                    GradientStop { position: 0.7; color: "#6010191D" }
-                    GradientStop { position: 1; color: "#0C10191D" }
+                    GradientStop { position: 0; color: "#050911" }
+                    GradientStop { position: 0.38; color: "#F2060B12" }
+                    GradientStop { position: 0.72; color: "#580B131E" }
+                    GradientStop { position: 1; color: "#080B131E" }
                 }
             }
             Rectangle {
                 anchors.fill: parent
                 gradient: Gradient {
-                    GradientStop { position: 0.65; color: "transparent" }
-                    GradientStop { position: 1; color: "#DB050809" }
+                    GradientStop { position: 0.62; color: "transparent" }
+                    GradientStop { position: 1; color: "#E605080F" }
                 }
             }
             ColumnLayout {
                 id: heroText
                 anchors.left: parent.left
                 anchors.bottom: parent.bottom
-                anchors.margins: Math.max(12, Math.min(24, hero.width * 0.025))
+                anchors.margins: Math.max(16, Math.min(28, hero.width * 0.028))
                 width: Math.min(hero.width - 46, Math.max(hero.width * 0.62, 320))
-                spacing: 6
+                spacing: 8
                 TerminalText {
                     visible: !!landing.featured?.position
                     text: "CONTINUE WATCHING"
-                    color: Theme.success
-                    font.pixelSize: 20
+                    color: Theme.cyan
+                    font.pixelSize: 13
+                    font.letterSpacing: 2.0
                 }
                 TerminalText {
                     Layout.fillWidth: true

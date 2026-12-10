@@ -48,10 +48,10 @@ Rectangle {
     Rectangle {
         visible: overlay.open && overlay.payload?.type !== "recipe"
         anchors.fill: parent
-        anchors.margins: 24
-        radius: 12
-        color: Theme.panel
-        border.color: Theme.cyan
+        anchors.margins: 28
+        radius: 20
+        color: "#09101B"
+        border.color: Qt.rgba(Theme.cyan.r, Theme.cyan.g, Theme.cyan.b, 0.32)
         border.width: 1
 
         ColumnLayout {

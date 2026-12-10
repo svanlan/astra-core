@@ -8,11 +8,16 @@ ScrollView {
     default property alias sections: body.data
     required property string heading
     property string description
-    property int inset: width < 700 ? 16 : 26
+    property int inset: width < 700 ? 18 : 28
 
     Accessible.name: heading
     focus: true
-    background: Rectangle { color: Theme.background }
+    background: Rectangle {
+        gradient: Gradient {
+            GradientStop { position: 0.0; color: Theme.background }
+            GradientStop { position: 1.0; color: "#050912" }
+        }
+    }
     clip: true
     contentWidth: availableWidth
     contentHeight: body.implicitHeight + 2 * inset
@@ -28,14 +33,15 @@ ScrollView {
 
         ColumnLayout {
             Layout.fillWidth: true
-            Layout.bottomMargin: 4
-            spacing: 5
+            Layout.bottomMargin: 6
+            spacing: 4
             visible: page.heading !== ""
             TerminalText {
                 Layout.fillWidth: true
                 text: page.heading
-                font.pixelSize: (page.width < 650 ? 28 : 35) * Theme.textScale
-                font.weight: Font.Bold
+                font.pixelSize: (page.width < 650 ? 28 : 34) * Theme.textScale
+                font.weight: Font.Light
+                font.letterSpacing: 1.0
                 elide: Text.ElideRight
             }
             TerminalText {

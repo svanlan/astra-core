@@ -46,9 +46,11 @@ ListView {
             id: hero
             Layout.fillWidth: true
             Layout.preferredHeight: Math.max(300, Math.min(width * 0.32, 422))
-            radius: 12
+            radius: 18
             clip: true
-            color: Theme.panel
+            color: "#060B12"
+            border.width: 1
+            border.color: Qt.rgba(1, 1, 1, 0.08)
             opacity: 0
             NumberAnimation on opacity { id: reveal; to: 1; duration: Theme.transition; running: true }
             Connections {

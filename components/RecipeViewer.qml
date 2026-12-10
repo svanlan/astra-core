@@ -12,9 +12,9 @@ Rectangle {
     signal closeRequested()
     signal timerRequested(int minutes, string label)
 
-    color: Theme.background
-    radius: 10
-    border.color: Theme.cyan
+    color: "#09101B"
+    radius: 20
+    border.color: Qt.rgba(Theme.cyan.r, Theme.cyan.g, Theme.cyan.b, 0.32)
     border.width: 1
 
     readonly property var ingredients: recipe?.ingredients || []

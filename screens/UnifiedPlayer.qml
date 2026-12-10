@@ -8,19 +8,47 @@ Rectangle {
     required property var media
     required property var core
     signal closed
-    color: Theme.background
+
+    gradient: Gradient {
+        GradientStop { position: 0.0; color: "#050912" }
+        GradientStop { position: 1.0; color: "#03050A" }
+    }
+
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: 14
-        spacing: 8
+        anchors.margins: 22
+        spacing: 12
+
         RowLayout {
             Layout.fillWidth: true
-            TerminalText { Layout.fillWidth: true; text: root.media.current.title || "Primary media"; textFormat: Text.PlainText; font.pixelSize: 20; elide: Text.ElideRight }
-            TerminalButton { text: "Favorite"; Accessible.name: "Toggle current media favorite"; onClicked: root.media.favorite(root.media.current) }
-            TerminalButton { id: close; text: "Close fullscreen"; Accessible.name: text; onClicked: root.closed() }
+            spacing: 12
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 2
+                TerminalText {
+                    Layout.fillWidth: true
+                    text: (root.media.current.classification || "MEDIA").toUpperCase()
+                    color: Theme.cyan
+                    font.pixelSize: 12
+                    font.letterSpacing: 1.8
+                    textFormat: Text.PlainText
+                }
+                TerminalText {
+                    Layout.fillWidth: true
+                    text: root.media.current.title || "Primary Media"
+                    textFormat: Text.PlainText
+                    font.family: Theme.display
+                    font.pixelSize: 26
+                    font.weight: Font.Medium
+                    elide: Text.ElideRight
+                }
+            }
+            TerminalButton { text: "Favorite"; glyphName: "favorite"; Accessible.name: "Toggle current media favorite"; onClicked: root.media.favorite(root.media.current) }
+            TerminalButton { id: close; text: "Exit Fullscreen"; primary: true; Accessible.name: text; onClicked: root.closed() }
         }
-        TerminalText { Layout.fillWidth: true; text: root.media.current.classification || ""; color: Theme.accent; textFormat: Text.PlainText }
+
         MediaSurface { Layout.fillWidth: true; Layout.fillHeight: true; media: root.media; core: root.core }
+
         TerminalText {
             Layout.fillWidth: true
             visible: text !== ""
@@ -31,10 +59,21 @@ Rectangle {
                     : (root.media.current.time_label || "No observation time supplied")
             wrapMode: Text.Wrap
             textFormat: Text.PlainText
+            color: Theme.muted
             font.pixelSize: Theme.caption
         }
+
         MediaControls { Layout.fillWidth: true; media: root.media }
-        TerminalText { Layout.fillWidth: true; text: "Credit: " + (root.media.current.credits || ""); textFormat: Text.PlainText; wrapMode: Text.Wrap; font.pixelSize: 12 }
+
+        TerminalText {
+            Layout.fillWidth: true
+            visible: (root.media.current.credits || "") !== ""
+            text: "Credit: " + (root.media.current.credits || "")
+            textFormat: Text.PlainText
+            color: Theme.muted
+            wrapMode: Text.Wrap
+            font.pixelSize: 12
+        }
     }
     Component.onCompleted: close.forceActiveFocus()
 }
