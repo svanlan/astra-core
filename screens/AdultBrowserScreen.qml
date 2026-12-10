@@ -5,16 +5,18 @@ import QtQuick.Layouts
 import QtCore as Core
 import Astra
 
-ScreenPage {
+// PROJECT HORIZON — Private Adult Media Lounge
+// Atmospheric midnight-crimson aesthetic, instant privacy veil, mood lighting & rich site cards.
+Item {
     id: screen
-    heading: ""
-    description: ""
     signal quickHideRequested()
     readonly property var core: VoiceController.core
     property string feedback: ""
     property string activeFilter: "all" // "all" | "favorites" | "video" | "cams"
     property bool revealed: !adultPrefs.veilByDefault
     property bool moodActive: false
+    readonly property color loungeAccent: "#E05A88"
+    readonly property color loungeGold: Theme.champagne
 
     Core.Settings {
         id: adultPrefs
@@ -123,199 +125,332 @@ ScreenPage {
         function onAdultBrowserError(message) { screen.feedback = message }
     }
 
-    RowLayout {
-        Layout.fillWidth: true
-        spacing: Theme.small
+    // Atmospheric velvet-obsidian & crimson-violet backdrop
+    Canvas {
+        anchors.fill: parent
+        onWidthChanged: requestPaint()
+        onHeightChanged: requestPaint()
+        onPaint: {
+            const ctx = getContext("2d")
+            ctx.reset()
+            const w = width, h = height
+            if (w <= 0 || h <= 0) return
+            const bg = ctx.createLinearGradient(0, 0, w, h)
+            bg.addColorStop(0.0, "#08060D")
+            bg.addColorStop(0.55, "#110918")
+            bg.addColorStop(1.0, "#090610")
+            ctx.fillStyle = bg
+            ctx.fillRect(0, 0, w, h)
 
-        StatusTag {
-            text: "ADULT · " + screen.filteredSites.length + " SITES"
-            indicator: Theme.accent
-        }
+            const g1 = ctx.createRadialGradient(w * 0.18, h * 0.14, 10, w * 0.18, h * 0.14, Math.min(w, h) * 0.6)
+            g1.addColorStop(0.0, "rgba(224,90,136,0.16)")
+            g1.addColorStop(1.0, "rgba(8,6,13,0.0)")
+            ctx.fillStyle = g1
+            ctx.fillRect(0, 0, w, h)
 
-        Item { Layout.fillWidth: true }
-
-        TerminalButton {
-            text: "Random Pick"
-            glyphName: "play"
-            enabled: screen.filteredSites.length > 0 && screen.revealed
-            onClicked: screen.launchRandom()
-        }
-
-        TerminalButton {
-            text: screen.moodActive ? "Mood On" : "Mood"
-            glyphName: "light"
-            selected: screen.moodActive
-            enabled: screen.core.connected
-            onClicked: screen.toggleMoodLighting()
-        }
-
-        TerminalButton {
-            text: adultPrefs.veilByDefault ? "Veil On" : "Veil"
-            selected: adultPrefs.veilByDefault
-            onClicked: {
-                adultPrefs.veilByDefault = !adultPrefs.veilByDefault
-                screen.revealed = !adultPrefs.veilByDefault
-            }
-        }
-
-        TerminalButton {
-            text: "Quick Hide"
-            primary: true
-            onClicked: {
-                screen.revealed = !adultPrefs.veilByDefault
-                screen.quickHideRequested()
-            }
+            const g2 = ctx.createRadialGradient(w * 0.86, h * 0.84, 10, w * 0.86, h * 0.84, Math.min(w, h) * 0.5)
+            g2.addColorStop(0.0, "rgba(168,120,245,0.12)")
+            g2.addColorStop(1.0, "rgba(8,6,13,0.0)")
+            ctx.fillStyle = g2
+            ctx.fillRect(0, 0, w, h)
         }
     }
 
-    RowLayout {
-        Layout.fillWidth: true
-        spacing: Theme.small
-        visible: screen.revealed
+    ColumnLayout {
+        anchors.fill: parent
+        anchors.leftMargin: 28; anchors.rightMargin: 28
+        anchors.topMargin: 18; anchors.bottomMargin: 16
+        spacing: 16
 
-        TerminalButton { text: "All"; selected: screen.activeFilter === "all"; onClicked: screen.activeFilter = "all" }
-        TerminalButton { text: "Favorites"; selected: screen.activeFilter === "favorites"; onClicked: screen.activeFilter = "favorites" }
-        TerminalButton { text: "Video"; selected: screen.activeFilter === "video"; onClicked: screen.activeFilter = "video" }
-        TerminalButton { text: "Cams"; selected: screen.activeFilter === "cams"; onClicked: screen.activeFilter = "cams" }
-
-        TerminalField {
-            id: searchField
+        // Editorial Private Lounge Header + Action Controls
+        RowLayout {
             Layout.fillWidth: true
-            placeholderText: "Filter sites…"
-            Accessible.name: "Filter adult websites"
-        }
-    }
+            spacing: 12
 
-    TerminalText {
-        Layout.fillWidth: true
-        visible: !!screen.feedback || (!screen.allSites.length && screen.revealed)
-        text: screen.feedback || "No websites are enabled."
-        color: screen.feedback ? Theme.cyan : Theme.muted
-        micro: true
-        wrapMode: Text.Wrap
-    }
-
-    Panel {
-        Layout.fillWidth: true
-        Layout.preferredHeight: 220
-        visible: !screen.revealed
-        padding: 24
-
-        ColumnLayout {
-            anchors.centerIn: parent
-            spacing: Theme.gap
-            TerminalText {
-                Layout.alignment: Qt.AlignHCenter
-                text: "Privacy Veil Active"
-                font.family: Theme.display
-                font.pixelSize: Theme.title
-            }
-            TerminalText {
-                Layout.alignment: Qt.AlignHCenter
-                text: "Bookmarks are hidden until revealed."
-                color: Theme.muted
-                micro: true
-            }
-            TerminalButton {
-                Layout.alignment: Qt.AlignHCenter
-                text: "Tap to Reveal"
-                primary: true
-                onClicked: screen.revealed = true
-            }
-        }
-    }
-
-    GridLayout {
-        Layout.fillWidth: true
-        visible: screen.revealed
-        columns: screen.width >= 960 ? 3 : screen.width >= 560 ? 2 : 1
-        columnSpacing: Theme.gap
-        rowSpacing: Theme.gap
-
-        Repeater {
-            model: screen.filteredSites
-            delegate: Panel {
-                id: card
-                required property var modelData
-                readonly property bool fav: screen.isFavorite(modelData.id)
-                highlighted: fav
-                Layout.fillWidth: true
-                Layout.minimumWidth: 0
-                padding: 12
-
-                ColumnLayout {
-                    anchors.fill: parent
-                    spacing: Theme.small
-
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: Theme.gap
-
-                        Rectangle {
-                            Layout.preferredWidth: 42
-                            Layout.preferredHeight: 42
-                            radius: 6
-                            color: Theme.surface
-                            border.color: card.fav ? Theme.accentEdge : Theme.border
-
-                            TerminalText {
-                                anchors.centerIn: parent
-                                text: screen.siteMonogram(card.modelData.name)
-                                font.family: Theme.display
-                                font.weight: Font.SemiBold
-                                color: card.fav ? Theme.accent : Theme.cyan
-                            }
-                        }
-
-                        ColumnLayout {
-                            Layout.fillWidth: true
-                            Layout.minimumWidth: 0
-                            spacing: 1
-                            TerminalText {
-                                Layout.fillWidth: true
-                                text: card.modelData.name
-                                font.family: Theme.display
-                                font.weight: Font.Medium
-                                elide: Text.ElideRight
-                            }
-                            TerminalText {
-                                Layout.fillWidth: true
-                                text: screen.siteDomain(card.modelData.url)
-                                color: Theme.muted
-                                micro: true
-                                elide: Text.ElideRight
-                            }
-                        }
-
-                        AbstractButton {
-                            implicitWidth: 34
-                            implicitHeight: 34
-                            Accessible.name: (card.fav ? "Remove favorite " : "Favorite ") + card.modelData.name
-                            onClicked: screen.toggleFavorite(card.modelData.id)
-                            Glyph {
-                                anchors.centerIn: parent
-                                width: 16
-                                height: 16
-                                name: "favorite"
-                                ink: card.fav ? Theme.accent : Theme.muted
-                            }
+            ColumnLayout {
+                spacing: 1
+                RowLayout {
+                    spacing: 10
+                    TerminalText {
+                        text: "PRIVATE LOUNGE"
+                        font.family: Theme.display
+                        font.pixelSize: 24
+                        font.weight: Font.Light
+                        font.letterSpacing: 3.0
+                    }
+                    Rectangle {
+                        height: 24; implicitWidth: cntLbl.implicitWidth + 18; radius: 12
+                        color: Qt.rgba(screen.loungeAccent.r, screen.loungeAccent.g, screen.loungeAccent.b, 0.18)
+                        border.width: 1; border.color: Qt.rgba(screen.loungeAccent.r, screen.loungeAccent.g, screen.loungeAccent.b, 0.45)
+                        TerminalText {
+                            id: cntLbl; anchors.centerIn: parent
+                            text: screen.filteredSites.length + " SITES"
+                            font.pixelSize: 11; font.weight: Font.DemiBold; font.letterSpacing: 1.0
+                            color: screen.loungeAccent
                         }
                     }
+                }
+                TerminalText {
+                    text: "Authorized Adult Mode · Instant privacy veil & room mood control"
+                    font.pixelSize: 12; color: Theme.muted
+                }
+            }
 
-                    RowLayout {
+            Item { Layout.fillWidth: true }
+
+            TerminalButton {
+                text: "Random Pick"
+                glyphName: "play"
+                enabled: screen.filteredSites.length > 0 && screen.revealed
+                onClicked: screen.launchRandom()
+            }
+
+            TerminalButton {
+                text: screen.moodActive ? "Mood On" : "Mood Lights"
+                glyphName: "light"
+                selected: screen.moodActive
+                enabled: screen.core.connected
+                onClicked: screen.toggleMoodLighting()
+            }
+
+            TerminalButton {
+                text: adultPrefs.veilByDefault ? "Veil On" : "Veil"
+                selected: adultPrefs.veilByDefault
+                onClicked: {
+                    adultPrefs.veilByDefault = !adultPrefs.veilByDefault
+                    screen.revealed = !adultPrefs.veilByDefault
+                }
+            }
+
+            Rectangle {
+                height: 40; implicitWidth: 116; radius: 20
+                color: hideTap.pressed ? "#C83E6B" : screen.loungeAccent
+                TerminalText { anchors.centerIn: parent; text: "Quick Hide"; font.pixelSize: 13; font.weight: Font.DemiBold; color: "#090610" }
+                MouseArea {
+                    id: hideTap; anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                        screen.revealed = !adultPrefs.veilByDefault
+                        screen.quickHideRequested()
+                    }
+                }
+                Accessible.role: Accessible.Button; Accessible.name: "Quick hide private lounge"
+            }
+        }
+
+        // Sleek Filter Pills + Search Bar
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 10
+            visible: screen.revealed
+
+            Repeater {
+                model: [
+                    { key: "all", label: "All" },
+                    { key: "favorites", label: "Favorites" },
+                    { key: "video", label: "Video" },
+                    { key: "cams", label: "Live Cams" }
+                ]
+                delegate: Rectangle {
+                    id: fPill
+                    required property var modelData
+                    readonly property bool active: screen.activeFilter === modelData.key
+                    height: 36; implicitWidth: fLbl.implicitWidth + 28; radius: 18
+                    color: active ? Qt.rgba(screen.loungeAccent.r, screen.loungeAccent.g, screen.loungeAccent.b, 0.22) : Qt.rgba(1, 1, 1, 0.04)
+                    border.width: 1; border.color: active ? screen.loungeAccent : Qt.rgba(1, 1, 1, 0.10)
+                    TerminalText {
+                        id: fLbl; anchors.centerIn: parent
+                        text: fPill.modelData.label
+                        font.pixelSize: 13; font.weight: fPill.active ? Font.DemiBold : Font.Normal
+                        color: fPill.active ? screen.loungeAccent : Theme.titanium
+                    }
+                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: screen.activeFilter = fPill.modelData.key }
+                }
+            }
+
+            Item { Layout.preferredWidth: 8 }
+
+            TerminalField {
+                id: searchField
+                Layout.fillWidth: true
+                placeholderText: "Search private bookmarks…"
+                Accessible.name: "Filter adult websites"
+            }
+        }
+
+        TerminalText {
+            Layout.fillWidth: true
+            visible: !!screen.feedback || (!screen.allSites.length && screen.revealed)
+            text: screen.feedback || "No websites are enabled. Configure sites in NEXUS."
+            color: screen.feedback ? screen.loungeGold : Theme.muted
+            font.pixelSize: 13
+            wrapMode: Text.Wrap
+        }
+
+        // Privacy Veil Curtain
+        Rectangle {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            visible: !screen.revealed
+            radius: 22
+            color: Qt.rgba(1, 1, 1, 0.03)
+            border.width: 1
+            border.color: Qt.rgba(screen.loungeAccent.r, screen.loungeAccent.g, screen.loungeAccent.b, 0.28)
+
+            ColumnLayout {
+                anchors.centerIn: parent
+                spacing: 14
+                Rectangle {
+                    Layout.alignment: Qt.AlignHCenter
+                    width: 68; height: 68; radius: 34
+                    color: Qt.rgba(screen.loungeAccent.r, screen.loungeAccent.g, screen.loungeAccent.b, 0.14)
+                    border.width: 1.5; border.color: screen.loungeAccent
+                    Glyph { anchors.centerIn: parent; width: 28; height: 28; name: "media"; ink: screen.loungeAccent }
+                }
+                TerminalText {
+                    Layout.alignment: Qt.AlignHCenter
+                    text: "PRIVACY VEIL ACTIVE"
+                    font.family: Theme.display; font.pixelSize: 24; font.letterSpacing: 2.4
+                }
+                TerminalText {
+                    Layout.alignment: Qt.AlignHCenter
+                    text: "Bookmarks are concealed until you choose to reveal them."
+                    color: Theme.muted; font.pixelSize: 14
+                }
+                TerminalButton {
+                    Layout.alignment: Qt.AlignHCenter
+                    Layout.topMargin: 6
+                    text: "Reveal Lounge"
+                    primary: true
+                    onClicked: screen.revealed = true
+                }
+            }
+        }
+
+        // Rich Scrollable Site Cards Grid
+        ScrollView {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            visible: screen.revealed
+            contentWidth: availableWidth
+            clip: true
+            ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+
+            GridLayout {
+                width: parent.width
+                columns: screen.width >= 960 ? 3 : screen.width >= 560 ? 2 : 1
+                columnSpacing: 16
+                rowSpacing: 16
+
+                Repeater {
+                    model: screen.filteredSites
+                    delegate: Rectangle {
+                        id: card
+                        required property var modelData
+                        readonly property bool fav: screen.isFavorite(modelData.id)
+                        readonly property string cat: screen.siteCategory(modelData)
                         Layout.fillWidth: true
-                        spacing: Theme.small
-                        TerminalButton {
-                            Layout.fillWidth: true
-                            text: "Open"
-                            primary: true
-                            onClicked: { screen.feedback = ""; screen.core.openAdultSite(card.modelData.id) }
+                        Layout.preferredHeight: 142
+                        radius: 18
+                        clip: true
+                        gradient: Gradient {
+                            GradientStop { position: 0.0; color: card.fav ? Qt.rgba(screen.loungeAccent.r, screen.loungeAccent.g, screen.loungeAccent.b, 0.12) : Qt.rgba(1, 1, 1, 0.04) }
+                            GradientStop { position: 1.0; color: Qt.rgba(1, 1, 1, 0.02) }
                         }
-                        TerminalButton {
-                            text: "Browser"
-                            subtle: true
-                            Accessible.name: "Open " + card.modelData.name + " in the external browser"
-                            onClicked: { screen.feedback = ""; screen.core.openAdultSite(card.modelData.id, true) }
+                        border.width: card.fav ? 1.5 : 1
+                        border.color: card.fav ? Qt.rgba(screen.loungeAccent.r, screen.loungeAccent.g, screen.loungeAccent.b, 0.55) : Qt.rgba(1, 1, 1, 0.10)
+
+                        ColumnLayout {
+                            anchors.fill: parent
+                            anchors.margins: 16
+                            spacing: 12
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 12
+
+                                // Glowing Monogram Crest
+                                Rectangle {
+                                    Layout.preferredWidth: 48; Layout.preferredHeight: 48; radius: 14
+                                    color: card.fav ? Qt.rgba(screen.loungeAccent.r, screen.loungeAccent.g, screen.loungeAccent.b, 0.22) : Qt.rgba(1, 1, 1, 0.06)
+                                    border.width: 1
+                                    border.color: card.fav ? screen.loungeAccent : Qt.rgba(1, 1, 1, 0.16)
+                                    TerminalText {
+                                        anchors.centerIn: parent
+                                        text: screen.siteMonogram(card.modelData.name)
+                                        font.family: Theme.display; font.pixelSize: 18; font.weight: Font.Bold
+                                        color: card.fav ? screen.loungeAccent : Theme.text
+                                    }
+                                }
+
+                                ColumnLayout {
+                                    Layout.fillWidth: true; Layout.minimumWidth: 0; spacing: 3
+                                    RowLayout {
+                                        Layout.fillWidth: true; spacing: 6
+                                        TerminalText {
+                                            Layout.fillWidth: true
+                                            text: card.modelData.name
+                                            font.family: Theme.display; font.pixelSize: 18; font.weight: Font.DemiBold
+                                            elide: Text.ElideRight
+                                        }
+                                    }
+                                    RowLayout {
+                                        Layout.fillWidth: true; spacing: 6
+                                        Rectangle {
+                                            height: 18; implicitWidth: catBadge.implicitWidth + 10; radius: 9
+                                            color: card.cat === "cams" ? Qt.rgba(Theme.cyan.r, Theme.cyan.g, Theme.cyan.b, 0.16) : Qt.rgba(1, 1, 1, 0.07)
+                                            TerminalText {
+                                                id: catBadge; anchors.centerIn: parent
+                                                text: card.cat === "cams" ? "LIVE CAM" : "VIDEO"
+                                                font.pixelSize: 9; font.weight: Font.DemiBold; font.letterSpacing: 0.8
+                                                color: card.cat === "cams" ? Theme.cyan : Theme.titanium
+                                            }
+                                        }
+                                        TerminalText {
+                                            Layout.fillWidth: true
+                                            text: screen.siteDomain(card.modelData.url)
+                                            color: Theme.muted; font.pixelSize: 11; elide: Text.ElideRight
+                                        }
+                                    }
+                                }
+
+                                // Favorite toggle
+                                Rectangle {
+                                    width: 36; height: 36; radius: 18
+                                    color: card.fav ? Qt.rgba(screen.loungeAccent.r, screen.loungeAccent.g, screen.loungeAccent.b, 0.18) : "transparent"
+                                    Glyph {
+                                        anchors.centerIn: parent; width: 17; height: 17
+                                        name: "favorite"
+                                        ink: card.fav ? screen.loungeAccent : Theme.muted
+                                    }
+                                    MouseArea {
+                                        anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                        onClicked: screen.toggleFavorite(card.modelData.id)
+                                    }
+                                    Accessible.role: Accessible.Button
+                                    Accessible.name: (card.fav ? "Remove favorite " : "Favorite ") + card.modelData.name
+                                }
+                            }
+
+                            Item { Layout.fillHeight: true }
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 8
+                                TerminalButton {
+                                    Layout.fillWidth: true
+                                    implicitHeight: 38
+                                    text: "Launch"
+                                    primary: true
+                                    onClicked: { screen.feedback = ""; screen.core.openAdultSite(card.modelData.id) }
+                                }
+                                TerminalButton {
+                                    implicitHeight: 38
+                                    text: "Browser"
+                                    subtle: true
+                                    Accessible.name: "Open " + card.modelData.name + " in external browser"
+                                    onClicked: { screen.feedback = ""; screen.core.openAdultSite(card.modelData.id, true) }
+                                }
+                            }
                         }
                     }
                 }

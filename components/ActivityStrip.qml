@@ -29,6 +29,7 @@ Rectangle {
     signal openCortex()
     signal openSearch()
     signal openAstra()
+    signal openSettings()
 
     implicitHeight: 50
     color: "#060B12"
@@ -183,7 +184,7 @@ Rectangle {
                     anchors.fill: parent
                     anchors.leftMargin: 12; anchors.rightMargin: 8
                     spacing: 10
-                    AstraOrb { compact: true; implicitWidth: 24; implicitHeight: 24; state: VoiceController.recording ? "listening" : VoiceController.busy ? "thinking" : "speaking" }
+                    AstraOrb { compact: true; implicitWidth: 24; implicitHeight: 24; stateName: VoiceController.recording ? "listening" : VoiceController.busy ? "reasoning" : "speaking" }
                     Text {
                         Layout.fillWidth: true
                         text: VoiceController.recording ? ("Listening… " + (VoiceController.recognizedCommand || ""))
@@ -256,20 +257,48 @@ Rectangle {
             }
         }
 
-        // ==================== RIGHT: Authoritative 12/24-hour Clock ====================
-        Text {
-            text: ClockPreferences.formatTime(strip.now, false, true)
-            font.family: Theme.display
-            font.pixelSize: 18
-            font.weight: Font.DemiBold
-            color: Theme.text
-            MouseArea {
-                anchors.fill: parent
-                cursorShape: Qt.PointingHandCursor
-                onClicked: strip.openClock()
+        // ==================== RIGHT: Authoritative 12/24-hour Clock + Instant Settings ====================
+        RowLayout {
+            spacing: 12
+
+            Text {
+                text: ClockPreferences.formatTime(strip.now, false, true)
+                font.family: Theme.display
+                font.pixelSize: 18
+                font.weight: Font.DemiBold
+                color: Theme.text
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: strip.openClock()
+                }
+                Accessible.role: Accessible.Button
+                Accessible.name: "Current time " + text + ", open Clock Studio"
             }
-            Accessible.role: Accessible.Button
-            Accessible.name: "Current time " + text + ", open Clock Studio"
+
+            Rectangle {
+                id: topSettingsBtn
+                width: 34; height: 34; radius: 17
+                color: topSettingsTap.pressed
+                       ? Qt.rgba(Theme.cyan.r, Theme.cyan.g, Theme.cyan.b, 0.24)
+                       : Qt.rgba(1, 1, 1, 0.06)
+                border.width: 1
+                border.color: topSettingsTap.pressed ? Theme.cyan : Qt.rgba(1, 1, 1, 0.14)
+                Glyph {
+                    anchors.centerIn: parent
+                    width: 17; height: 17
+                    name: "settings"
+                    ink: topSettingsTap.pressed ? Theme.cyan : Theme.titanium
+                }
+                MouseArea {
+                    id: topSettingsTap
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: strip.openSettings()
+                }
+                Accessible.role: Accessible.Button
+                Accessible.name: "Open Settings"
+            }
         }
     }
 }

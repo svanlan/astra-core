@@ -509,12 +509,15 @@ Item {
         Accessible.role: Accessible.Button; Accessible.name: "Open Today's Agenda"
     }
 
-    // 6. Persistent Living ASTRA Intelligence Widget on Home (always alive, animated, & interactive)
+    // 6. Persistent Living ASTRA Intelligence Widget on Home (fixed-height containers — zero text wobble)
     component IntegratedAstraCard: Rectangle {
         id: aCard
         readonly property bool isActive: screen.assistant.recording || screen.assistant.busy || screen.assistant.stateLabel === "SPEAKING" || screen.assistant.handsFreeInteraction
         readonly property string orbMode: screen.astraState === "thinking" ? "reasoning" : screen.astraState
-        implicitHeight: Math.max(118, aCardCol.implicitHeight + 24)
+        implicitHeight: 114
+        Layout.preferredHeight: 114
+        Layout.minimumHeight: 114
+        Layout.maximumHeight: 114
         radius: 18
         clip: true
         gradient: Gradient {
@@ -533,16 +536,31 @@ Item {
             color: Qt.rgba(Theme.cyan.r, Theme.cyan.g, Theme.cyan.b, aCard.isActive ? 0.16 : 0.08)
         }
 
+        // Whole card is tappable to talk/stop; press-and-hold opens full ASTRA view
+        MouseArea {
+            anchors.fill: parent
+            cursorShape: Qt.PointingHandCursor
+            onClicked: {
+                if (screen.assistant.recording || screen.assistant.busy) screen.assistant.cancel()
+                else if (screen.assistant.pushToTalk) screen.assistant.pushToTalk()
+                else screen.navigate("voice")
+            }
+            onPressAndHold: screen.navigate("voice")
+        }
+        Accessible.role: Accessible.Button
+        Accessible.name: aCard.isActive ? "Stop ASTRA" : "Talk to ASTRA"
+
         RowLayout {
             id: aCardCol
             anchors.fill: parent
-            anchors.leftMargin: 14; anchors.rightMargin: 14
+            anchors.leftMargin: 16; anchors.rightMargin: 16
             anchors.topMargin: 12; anchors.bottomMargin: 12
-            spacing: 14
+            spacing: 16
 
-            // Left: Persistent Animated Neural/Orbital ASTRA Core (tap to speak immediately)
+            // Left: Persistent Animated Neural/Orbital ASTRA Core
             Item {
                 Layout.preferredWidth: 84; Layout.preferredHeight: 84
+                Layout.minimumWidth: 84; Layout.maximumWidth: 84
                 Layout.alignment: Qt.AlignVCenter
                 AstraOrb {
                     anchors.centerIn: parent
@@ -550,124 +568,106 @@ Item {
                     stateName: aCard.orbMode
                     level: screen.assistant.level || 0
                 }
-                MouseArea {
-                    anchors.fill: parent
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: {
-                        if (screen.assistant.recording || screen.assistant.busy) screen.assistant.cancel()
-                        else if (screen.assistant.pushToTalk) screen.assistant.pushToTalk()
-                        else screen.navigate("voice")
-                    }
-                }
-                Accessible.role: Accessible.Button
-                Accessible.name: aCard.isActive ? "Stop ASTRA" : "Talk to ASTRA"
             }
 
-            // Center: Status, Live Waveform / Ambient Harmonic Telemetry, & Response
+            // Right: Fixed-height containers for Status, Equalizer/Waveform, and Response (zero bounce!)
             ColumnLayout {
                 Layout.fillWidth: true; Layout.minimumWidth: 0
-                Layout.alignment: Qt.AlignVCenter
-                spacing: 6
+                Layout.fillHeight: true
+                spacing: 4
 
-                RowLayout {
-                    Layout.fillWidth: true; spacing: 8
-                    Rectangle {
-                        width: 7; height: 7; radius: 4
-                        color: screen.assistant.recording ? Theme.champagne
-                             : aCard.isActive ? Theme.cyan
-                             : screen.core.connected ? Theme.success : Theme.warning
-                    }
-                    TerminalText {
-                        Layout.fillWidth: true
-                        text: screen.assistant.recording ? "ASTRA · LISTENING"
-                            : screen.assistant.stateLabel === "SPEAKING" ? "ASTRA · SPEAKING"
-                            : screen.assistant.busy ? "ASTRA · REASONING"
-                            : screen.core.connected ? "ASTRA · INTELLIGENCE READY" : "ASTRA · CORE OFFLINE"
-                        font.family: Theme.display
-                        font.pixelSize: 12; font.letterSpacing: 1.8; font.weight: Font.DemiBold
-                        color: screen.assistant.recording ? Theme.champagne : Theme.cyan
-                        elide: Text.ElideRight
-                    }
-                }
-
-                // Live audio waveform when listening
-                Waveform {
+                // Container 1: Fixed-height status header (18px)
+                Item {
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 24
-                    visible: screen.assistant.recording
-                    active: screen.assistant.recording
-                    level: screen.assistant.level
+                    Layout.preferredHeight: 18; Layout.minimumHeight: 18; Layout.maximumHeight: 18
+                    RowLayout {
+                        anchors.fill: parent; spacing: 8
+                        Rectangle {
+                            width: 7; height: 7; radius: 4
+                            color: screen.assistant.recording ? Theme.champagne
+                                 : aCard.isActive ? Theme.cyan
+                                 : screen.core.connected ? Theme.success : Theme.warning
+                        }
+                        TerminalText {
+                            Layout.fillWidth: true
+                            text: screen.assistant.recording ? "ASTRA · LISTENING"
+                                : screen.assistant.stateLabel === "SPEAKING" ? "ASTRA · SPEAKING"
+                                : screen.assistant.busy ? "ASTRA · REASONING"
+                                : screen.core.connected ? "ASTRA · INTELLIGENCE READY" : "ASTRA · CORE OFFLINE"
+                            font.family: Theme.display
+                            font.pixelSize: 12; font.letterSpacing: 1.8; font.weight: Font.DemiBold
+                            color: screen.assistant.recording ? Theme.champagne : Theme.cyan
+                            elide: Text.ElideRight
+                        }
+                    }
                 }
 
-                // Animated harmonic telemetry equalizer when speaking/reasoning/idle
-                Row {
-                    visible: !screen.assistant.recording
-                    spacing: 4
-                    height: 18
-                    Repeater {
-                        model: 9
-                        delegate: Rectangle {
-                            id: hBar
-                            required property int index
-                            width: 3
-                            radius: 1.5
-                            anchors.verticalCenter: parent.verticalCenter
-                            color: aCard.isActive ? Theme.cyan : Qt.rgba(Theme.cyan.r, Theme.cyan.g, Theme.cyan.b, 0.45)
-                            height: 6
-                            SequentialAnimation on height {
-                                running: Theme.motion && aCard.visible && !screen.assistant.recording && screen.core.connected
-                                loops: Animation.Infinite
-                                NumberAnimation {
-                                    to: aCard.isActive ? (10 + ((hBar.index * 5) % 9)) : (6 + ((hBar.index * 3) % 7))
-                                    duration: (aCard.isActive ? 280 : 950) + (hBar.index % 4) * (aCard.isActive ? 90 : 220)
-                                    easing.type: Easing.InOutSine
-                                }
-                                NumberAnimation {
-                                    to: aCard.isActive ? 4 : 3
-                                    duration: (aCard.isActive ? 280 : 950) + (hBar.index % 3) * (aCard.isActive ? 80 : 210)
-                                    easing.type: Easing.InOutSine
+                // Container 2: Fixed-height equalizer / waveform stage (24px, clipped — never affects sibling layout)
+                Item {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 24; Layout.minimumHeight: 24; Layout.maximumHeight: 24
+                    clip: true
+
+                    Waveform {
+                        anchors.fill: parent
+                        visible: screen.assistant.recording
+                        active: screen.assistant.recording
+                        level: screen.assistant.level
+                    }
+
+                    Item {
+                        anchors.fill: parent
+                        visible: !screen.assistant.recording
+                        Repeater {
+                            model: 12
+                            delegate: Rectangle {
+                                id: hBar
+                                required property int index
+                                x: index * 7
+                                width: 3
+                                radius: 1.5
+                                anchors.verticalCenter: parent.verticalCenter
+                                color: aCard.isActive ? Theme.cyan : Qt.rgba(Theme.cyan.r, Theme.cyan.g, Theme.cyan.b, 0.50)
+                                height: 6
+                                SequentialAnimation on height {
+                                    running: Theme.motion && aCard.visible && !screen.assistant.recording && screen.core.connected
+                                    loops: Animation.Infinite
+                                    NumberAnimation {
+                                        to: aCard.isActive ? (12 + ((hBar.index * 5) % 10)) : (6 + ((hBar.index * 3) % 10))
+                                        duration: (aCard.isActive ? 260 : 920) + (hBar.index % 4) * (aCard.isActive ? 85 : 210)
+                                        easing.type: Easing.InOutSine
+                                    }
+                                    NumberAnimation {
+                                        to: aCard.isActive ? 4 : 3
+                                        duration: (aCard.isActive ? 260 : 920) + (hBar.index % 3) * (aCard.isActive ? 80 : 200)
+                                        easing.type: Easing.InOutSine
+                                    }
                                 }
                             }
                         }
                     }
                 }
 
-                TerminalText {
+                // Container 3: Fixed-height response / prompt area (38px — never shifts)
+                Item {
                     Layout.fillWidth: true
-                    text: screen.assistant.recording
-                          ? (screen.assistant.recognizedCommand || "Listening — speak naturally…")
-                          : screen.assistant.busy
-                            ? (screen.assistant.message || "Reasoning…")
-                            : screen.latestResponse !== ""
-                              ? ("“" + screen.latestResponse + "”")
-                              : "Tap the orb or Ask to start a conversation."
-                    font.pixelSize: 13
-                    color: aCard.isActive ? Theme.text : Theme.titanium
-                    wrapMode: Text.Wrap
-                    maximumLineCount: 2
-                    elide: Text.ElideRight
-                }
-            }
-
-            // Right: Direct Ask/Stop + Full View Controls
-            ColumnLayout {
-                Layout.alignment: Qt.AlignVCenter
-                spacing: 6
-                TerminalButton {
-                    implicitHeight: 34; implicitWidth: 78; leftPadding: 8; rightPadding: 8
-                    primary: !aCard.isActive
-                    text: aCard.isActive ? "Stop" : "Ask"
-                    onClicked: {
-                        if (aCard.isActive) screen.assistant.cancel()
-                        else if (screen.assistant.pushToTalk) screen.assistant.pushToTalk()
-                        else screen.navigate("voice")
+                    Layout.preferredHeight: 38; Layout.minimumHeight: 38; Layout.maximumHeight: 38
+                    clip: true
+                    TerminalText {
+                        anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
+                        text: screen.assistant.recording
+                              ? (screen.assistant.recognizedCommand || "Listening — speak naturally…")
+                              : screen.assistant.busy
+                                ? (screen.assistant.message || "Reasoning…")
+                                : screen.latestResponse !== ""
+                                  ? ("“" + screen.latestResponse + "”")
+                                  : "Tap to speak with ASTRA."
+                        font.pixelSize: 13
+                        color: aCard.isActive ? Theme.text : Theme.titanium
+                        wrapMode: Text.Wrap
+                        maximumLineCount: 2
+                        elide: Text.ElideRight
                     }
-                }
-                TerminalButton {
-                    implicitHeight: 30; implicitWidth: 78; leftPadding: 8; rightPadding: 8
-                    subtle: true
-                    text: "Open"
-                    onClicked: screen.navigate("voice")
                 }
             }
         }
@@ -1024,7 +1024,7 @@ Item {
                             id: gTimeCol; anchors.left: parent.left; anchors.right: parent.right; spacing: 1
                             Text {
                                 text: ClockPreferences.formatTime(screen.now, false, true)
-                                font.family: Theme.display; font.pixelSize: Math.min(68, Math.max(48, screen.width * 0.044))
+                                font.family: Theme.display; font.pixelSize: Math.min(64, Math.max(46, screen.width * 0.042))
                                 font.weight: Font.Light; color: gTimeTap.pressed ? Theme.cyan : Theme.text
                             }
                             Text {
@@ -1034,6 +1034,60 @@ Item {
                         }
                         MouseArea { id: gTimeTap; anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: screen.navigate("clock") }
                         Accessible.role: Accessible.Button; Accessible.name: "Open Clock Studio"
+                    }
+
+                    // Branded ASTRA HORIZON Logo Crest on the right side next to the time
+                    RowLayout {
+                        Layout.alignment: Qt.AlignVCenter | Qt.AlignRight
+                        spacing: 10
+                        Canvas {
+                            width: 44; height: 44
+                            onPaint: {
+                                const ctx = getContext("2d")
+                                ctx.reset()
+                                const cx = 22, cy = 22
+                                // Outer geometric star/orbital ring
+                                ctx.strokeStyle = "#80DEF4"
+                                ctx.lineWidth = 1.6
+                                ctx.beginPath(); ctx.arc(cx, cy, 19, 0, Math.PI * 2); ctx.stroke()
+                                // Stylized 'A' chevron spire
+                                ctx.strokeStyle = "#F1F6FA"
+                                ctx.lineWidth = 2.2
+                                ctx.lineJoin = "round"
+                                ctx.beginPath()
+                                ctx.moveTo(cx - 10, cy + 10)
+                                ctx.lineTo(cx, cy - 12)
+                                ctx.lineTo(cx + 10, cy + 10)
+                                ctx.stroke()
+                                // Horizon crossbar + glowing core dot
+                                ctx.strokeStyle = "#DFB981"
+                                ctx.lineWidth = 1.8
+                                ctx.beginPath()
+                                ctx.moveTo(cx - 7, cy + 3)
+                                ctx.lineTo(cx + 7, cy + 3)
+                                ctx.stroke()
+                                ctx.fillStyle = "#80DEF4"
+                                ctx.beginPath(); ctx.arc(cx, cy - 12, 2.4, 0, Math.PI * 2); ctx.fill()
+                            }
+                        }
+                        ColumnLayout {
+                            spacing: 0
+                            Text {
+                                text: "ASTRA"
+                                font.family: Theme.display
+                                font.pixelSize: 22
+                                font.weight: Font.DemiBold
+                                font.letterSpacing: 4.0
+                                color: Theme.text
+                            }
+                            Text {
+                                text: "HORIZON"
+                                font.family: Theme.sans
+                                font.pixelSize: 9
+                                font.letterSpacing: 3.2
+                                color: Theme.cyan
+                            }
+                        }
                     }
                 }
 

@@ -807,6 +807,7 @@ ApplicationWindow {
             onOpenRelay: { window.leaveClock(); relayPanel.open() }
             onOpenCortex: { window.leaveClock(); VoiceController.core.cortexRequest("state", window.cortexId); cortexPanel.open() }
             onOpenSearch: window.openSearch()
+            onOpenSettings: window.route("settings")
             onOpenAstra: window.route("voice")
         }
 
