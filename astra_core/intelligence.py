@@ -25,7 +25,7 @@ def env_flag(name, default=False):
 
 OLLAMA_SETTINGS = Path("/var/lib/astra/ollama-routing.json")
 OLLAMA_KEYS = frozenset({
-    "ASTRA_OLLAMA_URL", "ASTRA_OLLAMA_MODEL", "ASTRA_OLLAMA_NUM_GPU",
+    "ASTRA_OLLAMA_URL", "ASTRA_OLLAMA_MODEL", "ASTRA_OLLAMA_NUM_GPU", "ASTRA_OLLAMA_KEEP_ALIVE",
     "ASTRA_OLLAMA_FALLBACK_URL", "ASTRA_OLLAMA_FALLBACK_MODEL",
     "ASTRA_OLLAMA_FALLBACK_NUM_GPU", "ASTRA_OLLAMA_FALLBACK_ENABLED",
 })
@@ -41,6 +41,18 @@ def ollama_settings(env):
                                              for key, value in override.items()):
         raise ValueError("Invalid Ollama routing configuration.")
     return {**env, **override}
+
+
+def primary_keep_alive():
+    """Read the primary-only runtime override; default/fallback stays 30m.
+
+    The existing root-managed routing file can revert a trial without a Core
+    restart. No credentials, model selection or failover policy are changed.
+    """
+    value = ollama_settings(os.environ).get("ASTRA_OLLAMA_KEEP_ALIVE", "30m")
+    if not re.fullmatch(r"(?:-1m|0|[1-9][0-9]{0,3}[smh])", value):
+        raise ValueError("Invalid primary Ollama keep-alive duration.")
+    return value
 
 
 def gpu_count(value):
@@ -82,6 +94,7 @@ class AIConfig:
     @classmethod
     def from_env(cls):
         e = ollama_settings(os.environ)
+        primary_keep_alive()
         value = cls(
             db=Path(e.get("ASTRA_MEMORY_DB", cls.db)).expanduser(),
             mode=e.get("ASTRA_AI_MODE", cls.mode),
@@ -216,7 +229,7 @@ class Router:
     def __init__(self, config, local=None, cloud=None):
         self.config = config
         self.local = local or Ollama(config.ollama_url, config.ollama_model, config.timeout,
-                                     threads=config.local_threads, num_gpu=config.ollama_num_gpu)
+                                     threads=config.local_threads, num_gpu=config.ollama_num_gpu, keep_alive=primary_keep_alive)
         if config.ollama_fallback_enabled:
             if not config.ollama_fallback_url or not config.ollama_model:
                 raise ValueError("Ollama failover requires a primary model and fallback URL.")

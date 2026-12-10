@@ -108,7 +108,7 @@ class Ollama:
             "model": self.model, "stream": False,
             "messages": [{"role": "system", "content": instructions}, *messages],
             "options": self.options(conversation=schema is None),
-            "think": False, "keep_alive": self.keep_alive,
+            "think": False, "keep_alive": self.keep_alive() if callable(self.keep_alive) else self.keep_alive,
         }
         if schema is not None:
             body["format"] = schema
@@ -126,7 +126,7 @@ class Ollama:
 
     async def answer_stream(self, instructions, messages, on_chunk):
         await self.test()
-        body = {"model":self.model,"stream":True,"think":False,"keep_alive":self.keep_alive,
+        body = {"model":self.model,"stream":True,"think":False,"keep_alive":self.keep_alive() if callable(self.keep_alive) else self.keep_alive,
                 "messages":[{"role":"system","content":instructions},*messages],
                 "options":self.options(conversation=True)}
         start=time.monotonic();first=None;parts=[];last={};pending="";sentinel="__ASTRA_ESCALATE__"
