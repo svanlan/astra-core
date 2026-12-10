@@ -295,7 +295,7 @@ ListView {
             ignoreUnknownSignals: true
             function onCinemaArtworkReady(path, url) { if (path === artwork.path) artwork.url = url }
         }
-        Rectangle { anchors.fill: parent; color: "#111D23"; radius: 5 }
+        Rectangle { anchors.fill: parent; color: "#08101A"; radius: 12 }
         Image {
             anchors.fill: parent
             source: artwork.url

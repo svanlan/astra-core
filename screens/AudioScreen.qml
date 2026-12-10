@@ -173,17 +173,26 @@ Item {
         }
     }
 
+    // Continuous HORIZON Obsidian atmospheric backdrop
+    Rectangle {
+        anchors.fill: parent
+        gradient: Gradient {
+            GradientStop { position: 0.0; color: Theme.background }
+            GradientStop { position: 1.0; color: "#04070E" }
+        }
+    }
+
     ScrollView {
         id: bodyScroll
         anchors.fill: parent
         contentWidth: availableWidth
-        contentHeight: audioBody.implicitHeight+20
+        contentHeight: audioBody.implicitHeight + 28
         clip: true
     ColumnLayout {
         id: audioBody
-        x:10; y:10
-        width: bodyScroll.availableWidth-20
-        spacing:12
+        x: 24; y: 14
+        width: bodyScroll.availableWidth - 48
+        spacing: 16
         RowLayout {
             Layout.fillWidth: true
             SectionTabs {

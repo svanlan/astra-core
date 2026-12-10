@@ -324,7 +324,19 @@ TestCase {
                     ]
                 }
             })
-            capture("full_08_audio_console", w, h, { activeSection: "audio", bodyComp: audioComp })
+            capture("full_08_audio_console", w, h, {
+                activeSection: "audio", bodyComp: audioComp,
+                bodyInit: function(item) {
+                    item.maStatus = "connected"
+                    item.maPlayers = [{ player_id: "living-sonos", name: "Living Room Sonos" }, { player_id: "garage-echo", name: "Garage Speaker" }]
+                    item.maPlaylists = [
+                        { uri: "ytm:pl1", title: "Late Night Synthwave", artwork_key: test.fx + "album_m83.svg" },
+                        { uri: "ytm:pl2", title: "Sci-Fi Soundtracks", artwork_key: test.fx + "poster_interstellar.svg" },
+                        { uri: "ytm:pl3", title: "Arrakis Ambient", artwork_key: test.fx + "poster_dune.svg" }
+                    ]
+                }
+            })
+            Theme.homeLayout = "guardian"
             capture("full_09_settings_home", w, h, {
                 activeSection: "settings", bodyComp: settingsComp,
                 bodyInit: function(item) { item.selection = 3 }

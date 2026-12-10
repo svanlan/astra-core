@@ -299,7 +299,7 @@ Flickable {
                 else artwork.tryFallback()
             }
         }
-        Rectangle { anchors.fill: parent; color: "#111D23"; radius: 5 }
+        Rectangle { anchors.fill: parent; color: "#08101A"; radius: 12 }
         Image {
             anchors.fill: parent
             source: artwork.thumbnail

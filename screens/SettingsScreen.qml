@@ -76,6 +76,15 @@ Item {
         property string slot3: ""
     }
 
+    // Continuous HORIZON atmospheric backdrop
+    Rectangle {
+        anchors.fill: parent
+        gradient: Gradient {
+            GradientStop { position: 0.0; color: Theme.background }
+            GradientStop { position: 1.0; color: "#040810" }
+        }
+    }
+
     RowLayout {
         anchors.fill: parent; anchors.margins: 16; spacing: 18
         Rectangle {
@@ -387,17 +396,51 @@ Item {
         Panel {
             ColumnLayout {
                 anchors.fill: parent; spacing: 14
-                TerminalText { text: "HORIZON Home Layout"; font.pixelSize: 20 }
-                Flow {
-                    Layout.fillWidth: true; spacing: 8
+                TerminalText { text: "HORIZON HOME LAYOUT"; font.pixelSize: 12; font.letterSpacing: 1.8; color: Theme.muted }
+                GridLayout {
+                    Layout.fillWidth: true
+                    columns: screen.width >= 960 ? 4 : 2
+                    columnSpacing: 12
+                    rowSpacing: 12
                     Repeater {
-                        model: Theme.homeLayouts
-                        delegate: TerminalButton {
+                        model: [
+                            { key: "intelligence", label: "Intelligence", sub: "ASTRA orb · Media · Rooms", accent: Theme.cyan },
+                            { key: "guardian", label: "Guardian", sub: "Live 16:9 camera · RELAY", accent: Theme.accent },
+                            { key: "entertainment", label: "Entertainment", sub: "Audio hero · Timers · Rooms", accent: Theme.violet },
+                            { key: "surveillance", label: "Surveillance", sub: "2×2 multi-camera grid", accent: Theme.cyan }
+                        ]
+                        delegate: Rectangle {
+                            id: layCard
                             required property var modelData
+                            readonly property bool active: Theme.homeLayout === modelData.key
                             objectName: "homeLayout_" + modelData.key
-                            text: modelData.label
-                            selected: Theme.homeLayout === modelData.key
-                            onClicked: Theme.homeLayout = modelData.key
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 98
+                            radius: 14
+                            color: active ? Qt.rgba(Theme.cyan.r, Theme.cyan.g, Theme.cyan.b, 0.12) : Qt.rgba(1, 1, 1, 0.03)
+                            border.width: active ? 2 : 1
+                            border.color: active ? Theme.cyan : Qt.rgba(1, 1, 1, 0.10)
+
+                            ColumnLayout {
+                                anchors.fill: parent
+                                anchors.margins: 12
+                                spacing: 4
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    Rectangle { width: 10; height: 10; radius: 5; color: layCard.modelData.accent }
+                                    Item { Layout.fillWidth: true }
+                                    Rectangle {
+                                        visible: layCard.active
+                                        width: 22; height: 22; radius: 11; color: Theme.cyan
+                                        Text { anchors.centerIn: parent; text: "✓"; font.pixelSize: 12; font.weight: Font.Bold; color: "#050A12" }
+                                    }
+                                }
+                                Item { Layout.fillHeight: true }
+                                TerminalText { Layout.fillWidth: true; text: layCard.modelData.label; font.pixelSize: 15; font.weight: Font.DemiBold; color: layCard.active ? Theme.cyan : Theme.text; elide: Text.ElideRight }
+                                TerminalText { Layout.fillWidth: true; text: layCard.modelData.sub; font.pixelSize: 11; color: Theme.muted; elide: Text.ElideRight }
+                            }
+                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Theme.homeLayout = layCard.modelData.key }
+                            Accessible.role: Accessible.Button; Accessible.name: layCard.modelData.label + " Home layout"
                         }
                     }
                 }
