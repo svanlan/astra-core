@@ -203,6 +203,21 @@ Item {
     }
     Component.onDestruction: if (core.watchHome) core.watchHome(false)
 
+    // Refresh cameras, home lighting, clock, and agenda automatically as soon as Core connects on cold startup
+    Connections {
+        target: screen.core
+        ignoreUnknownSignals: true
+        function onConnectionChanged() {
+            if (screen.core.connected) {
+                if (screen.core.watchHome) screen.core.watchHome(true)
+                if (screen.core.refreshHome) screen.core.refreshHome()
+                if (screen.core.refreshCameras) screen.core.refreshCameras()
+                if (screen.core.refreshClock) screen.core.refreshClock()
+                screen.refreshHomeAgenda()
+            }
+        }
+    }
+
     // Continuous 2051 atmospheric aurora backdrop (painted once per resize/mode — Fire HD 10 GPU-safe)
     Canvas {
         anchors.fill: parent
@@ -346,35 +361,77 @@ Item {
         Accessible.name: (rTile.areaData?.name || "Room") + " lighting, " + (rTile.isOn ? (rTile.level + "% on") : "off")
     }
 
-    // 2. Front-and-center RELAY Intercom Pill/Card
+    // 2. Front-and-center RELAY Intercom Card (taller with large breathing circular red-glow push button, no text on button)
     component RelayHeroBar: Rectangle {
         id: rBar
-        implicitHeight: 62
-        radius: 16
+        implicitHeight: 82
+        Layout.preferredHeight: 82
+        Layout.minimumHeight: 82
+        radius: 18
+        clip: false
         color: rBarTap.pressed
-               ? Qt.rgba(Theme.cyan.r, Theme.cyan.g, Theme.cyan.b, 0.24)
-               : Qt.rgba(Theme.cyan.r, Theme.cyan.g, Theme.cyan.b, 0.11)
+               ? Qt.rgba(Theme.cyan.r, Theme.cyan.g, Theme.cyan.b, 0.20)
+               : Qt.rgba(Theme.cyan.r, Theme.cyan.g, Theme.cyan.b, 0.09)
         border.width: 1.5
-        border.color: Qt.rgba(Theme.cyan.r, Theme.cyan.g, Theme.cyan.b, 0.52)
+        border.color: Qt.rgba(Theme.cyan.r, Theme.cyan.g, Theme.cyan.b, 0.48)
 
         RowLayout {
             anchors.fill: parent
-            anchors.leftMargin: 14; anchors.rightMargin: 14
-            spacing: 12
+            anchors.leftMargin: 16; anchors.rightMargin: 16
+            spacing: 14
             Rectangle {
-                width: 36; height: 36; radius: 18; color: Theme.cyan
-                Glyph { anchors.centerIn: parent; width: 18; height: 18; name: "signal"; ink: "#050A12" }
+                width: 40; height: 40; radius: 20
+                color: Qt.rgba(Theme.cyan.r, Theme.cyan.g, Theme.cyan.b, 0.18)
+                border.width: 1; border.color: Qt.rgba(Theme.cyan.r, Theme.cyan.g, Theme.cyan.b, 0.55)
+                Glyph { anchors.centerIn: parent; width: 19; height: 19; name: "signal"; ink: Theme.cyan }
             }
             ColumnLayout {
-                Layout.fillWidth: true; Layout.minimumWidth: 0; spacing: 1
-                TerminalText { Layout.fillWidth: true; text: "RELAY INTERCOM"; font.family: Theme.display; font.pixelSize: 14; font.weight: Font.DemiBold; font.letterSpacing: 1.4; elide: Text.ElideRight }
-                TerminalText { Layout.fillWidth: true; text: screen.relaySummary; font.pixelSize: 12; color: Theme.cyan; elide: Text.ElideRight }
+                Layout.fillWidth: true; Layout.minimumWidth: 0; spacing: 2
+                TerminalText { Layout.fillWidth: true; text: "RELAY INTERCOM"; font.family: Theme.display; font.pixelSize: 16; font.weight: Font.DemiBold; font.letterSpacing: 1.8; elide: Text.ElideRight }
+                TerminalText { Layout.fillWidth: true; text: screen.relaySummary; font.pixelSize: 13; color: Theme.cyan; elide: Text.ElideRight }
             }
-            Rectangle {
-                implicitHeight: 30; implicitWidth: 68; radius: 15
-                color: Qt.rgba(Theme.cyan.r, Theme.cyan.g, Theme.cyan.b, 0.20)
-                border.width: 1; border.color: Theme.cyan
-                TerminalText { anchors.centerIn: parent; text: "Talk"; font.pixelSize: 13; font.weight: Font.DemiBold }
+
+            // Large circular breathing button with soft red shadow halo (no text label on button)
+            Item {
+                Layout.preferredWidth: 64; Layout.preferredHeight: 64
+                Layout.alignment: Qt.AlignVCenter
+
+                // Outer breathing crimson shadow halo
+                Rectangle {
+                    id: redAura
+                    anchors.centerIn: parent
+                    width: 66; height: 66; radius: 33
+                    color: Qt.rgba(0.95, 0.22, 0.30, 0.30)
+                    SequentialAnimation on scale {
+                        running: Theme.motion && rBar.visible && !rBarTap.pressed
+                        loops: Animation.Infinite
+                        NumberAnimation { from: 0.94; to: 1.18; duration: 2200; easing.type: Easing.InOutSine }
+                        NumberAnimation { from: 1.18; to: 0.94; duration: 2200; easing.type: Easing.InOutSine }
+                    }
+                    SequentialAnimation on opacity {
+                        running: Theme.motion && rBar.visible && !rBarTap.pressed
+                        loops: Animation.Infinite
+                        NumberAnimation { from: 0.35; to: 0.85; duration: 2200; easing.type: Easing.InOutSine }
+                        NumberAnimation { from: 0.85; to: 0.35; duration: 2200; easing.type: Easing.InOutSine }
+                    }
+                }
+
+                // Inner breathing intercom circle
+                Rectangle {
+                    anchors.centerIn: parent
+                    width: 56; height: 56; radius: 28
+                    color: rBarTap.pressed ? "#E13B4B" : "#1C1420"
+                    border.width: 2
+                    border.color: rBarTap.pressed ? Theme.text : "#F04A5A"
+                    scale: rBarTap.pressed ? 0.94 : 1.0
+                    Behavior on scale { NumberAnimation { duration: 100 } }
+                    Glyph {
+                        anchors.centerIn: parent
+                        width: 24; height: 24
+                        name: "voice"
+                        ink: rBarTap.pressed ? "#050A12" : "#FF6B7A"
+                    }
+                }
             }
         }
         MouseArea { id: rBarTap; anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: screen.openRelay() }
@@ -555,7 +612,7 @@ Item {
             anchors.fill: parent
             anchors.leftMargin: 16; anchors.rightMargin: 16
             anchors.topMargin: 12; anchors.bottomMargin: 12
-            spacing: 16
+            spacing: 26
 
             // Left: Persistent Animated Neural/Orbital ASTRA Core
             Item {
@@ -574,6 +631,7 @@ Item {
             ColumnLayout {
                 Layout.fillWidth: true; Layout.minimumWidth: 0
                 Layout.fillHeight: true
+                Layout.leftMargin: 8
                 spacing: 4
 
                 // Container 1: Fixed-height status header (18px)
@@ -623,7 +681,7 @@ Item {
                             delegate: Rectangle {
                                 id: hBar
                                 required property int index
-                                x: index * 7
+                                x: 8 + index * 8
                                 width: 3
                                 radius: 1.5
                                 anchors.verticalCenter: parent.verticalCenter
