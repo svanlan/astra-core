@@ -18,10 +18,29 @@ Popup {
     property var peers: relay.state.peers || []
     property var seen: []
     property var returnFocus: null
+    property string selectedPeerId: ""
+    property bool pendingHoldTalk: false
+    readonly property var onlinePeers: peers.filter(p => p.online)
+    readonly property var activePeer: {
+        if (selectedPeerId) {
+            const match = peers.find(p => p.id === selectedPeerId)
+            if (match) return match
+        }
+        return onlinePeers.length > 0 ? onlinePeers[0] : (peers.length > 0 ? peers[0] : null)
+    }
     readonly property var call: sessions.find(s => s.kind === "intercom" && s.status === "active") || null
     readonly property bool isMuted: (call?.muted || []).includes(VoiceController.core.terminalId)
     readonly property bool canTalk: call !== null && !isMuted && (!call.talker || call.talker === VoiceController.core.terminalId)
     signal acceptRequest(string id)
+
+    onCallChanged: {
+        if (call !== null && pendingHoldTalk && canTalk) {
+            panel.relay.talk(true)
+        }
+        if (call === null) {
+            pendingHoldTalk = false
+        }
+    }
 
     // Full-bleed immersive screen when a call is active; clean centered sheet when initiating/handoffs
     width: call !== null ? (parent ? parent.width : 1280) : Math.min(820, parent ? parent.width - 48 : 820)
@@ -63,6 +82,9 @@ Popup {
                 const autoOpen = s.incoming && (s.status === "offered" || (s.kind === "intercom" && s.status === "active"))
                 if (autoOpen && !panel.seen.includes(s.id) && !panel.sentinel) {
                     panel.seen = panel.seen.concat([s.id]).slice(-128)
+                    if (s.kind === "intercom" && s.status === "active" && typeof tabletStatus !== "undefined" && tabletStatus.playRelayChime) {
+                        tabletStatus.playRelayChime()
+                    }
                     panel.open()
                 }
             }
@@ -320,49 +342,101 @@ Popup {
                     }
                 }
 
-                // Household Rooms / Terminals
-                Repeater {
-                    model: panel.peers
-                    delegate: ColumnLayout {
-                        id: peerRow
-                        required property var modelData
+                // ALWAYS-AVAILABLE PUSH-TO-TALK INTERCOM (Select destination + Hold TALK)
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 14
+                    visible: panel.peers.length > 0
+
+                    TerminalText {
+                        text: "INSTANT HOUSEHOLD INTERCOM"
+                        font.pixelSize: 12; font.letterSpacing: 1.8; color: Theme.cyan
+                    }
+
+                    Flow {
                         Layout.fillWidth: true
                         spacing: 10
+                        Repeater {
+                            model: panel.peers
+                            delegate: TerminalButton {
+                                required property var modelData
+                                text: modelData.name + (modelData.room ? " · " + modelData.room : "") + (modelData.online ? "" : " (Offline)")
+                                selected: panel.activePeer && panel.activePeer.id === modelData.id
+                                enabled: modelData.online
+                                onClicked: panel.selectedPeerId = modelData.id
+                            }
+                        }
+                    }
+
+                    // Massive instant Hold-to-Talk button (initiates instant session + transmits immediately!)
+                    Rectangle {
+                        id: quickTalkBtn
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 112
+                        radius: 24
+                        readonly property bool canInstantTalk: !!(panel.activePeer && panel.activePeer.online && !panel.sentinel)
+                        color: quickTalkArea.pressed
+                               ? Theme.champagne
+                               : canInstantTalk ? Qt.rgba(Theme.cyan.r, Theme.cyan.g, Theme.cyan.b, 0.16) : Qt.rgba(1, 1, 1, 0.04)
+                        border.width: 2
+                        border.color: quickTalkArea.pressed ? Theme.champagne : canInstantTalk ? Theme.cyan : Qt.rgba(1, 1, 1, 0.12)
+                        opacity: canInstantTalk ? 1.0 : 0.45
 
                         RowLayout {
-                            Layout.fillWidth: true
+                            anchors.centerIn: parent
+                            spacing: 16
+                            Glyph {
+                                width: 34; height: 34; name: "voice"
+                                ink: quickTalkArea.pressed ? "#050A12" : Theme.cyan
+                            }
                             ColumnLayout {
-                                Layout.fillWidth: true
                                 spacing: 2
                                 Text {
-                                    text: peerRow.modelData.name + (peerRow.modelData.room ? " · " + peerRow.modelData.room : "")
-                                    font.family: Theme.display; font.pixelSize: 22; font.weight: Font.DemiBold; color: Theme.text
+                                    text: quickTalkArea.pressed
+                                          ? ("TALKING TO " + (panel.activePeer?.name || "").toUpperCase())
+                                          : ("HOLD TO TALK TO " + (panel.activePeer?.name || "TERMINAL").toUpperCase())
+                                    font.family: Theme.display; font.pixelSize: 24; font.weight: Font.Bold; font.letterSpacing: 1.4
+                                    color: quickTalkArea.pressed ? "#050A12" : Theme.text
                                 }
                                 Text {
-                                    text: (peerRow.modelData.online ? "Online" : "Offline") + (peerRow.modelData.sentinel ? " · SENTINEL active" : "")
-                                    font.family: Theme.sans; font.pixelSize: 15; color: Theme.titanium
-                                }
-                            }
-                            Rectangle {
-                                width: 164; height: 50; radius: 25
-                                color: peerRow.modelData.online ? Theme.champagne : "#1A2B42"
-                                opacity: peerRow.modelData.online ? 1.0 : 0.45
-                                Text { anchors.centerIn: parent; text: "Intercom"; font.family: Theme.display; font.pixelSize: 19; font.weight: Font.DemiBold; color: Theme.darkInk }
-                                MouseArea {
-                                    anchors.fill: parent; enabled: peerRow.modelData.online; cursorShape: Qt.PointingHandCursor
-                                    onClicked: panel.relay.request("intercom", peerRow.modelData.id)
+                                    text: quickTalkArea.pressed ? "Release to stop transmitting" : "Instant two-way intercom · Receiving mic stays off until they reply"
+                                    font.family: Theme.sans; font.pixelSize: 13
+                                    color: quickTalkArea.pressed ? "#050A12" : Theme.titanium
                                 }
                             }
                         }
 
-                        Flow {
-                            Layout.fillWidth: true; spacing: 8
-                            TerminalButton { text: "Send chat"; enabled: peerRow.modelData.online; onClicked: panel.relay.request("conversation", peerRow.modelData.id) }
-                            TerminalButton { text: "Send screen"; enabled: peerRow.modelData.online; onClicked: panel.relay.request("content", peerRow.modelData.id) }
-                            TerminalButton { text: "Move media"; enabled: peerRow.modelData.online; onClicked: panel.relay.request("playback", peerRow.modelData.id) }
+                        MouseArea {
+                            id: quickTalkArea
+                            anchors.fill: parent
+                            enabled: quickTalkBtn.canInstantTalk
+                            cursorShape: Qt.PointingHandCursor
+                            onPressed: {
+                                if (!panel.activePeer) return
+                                panel.pendingHoldTalk = true
+                                if (typeof tabletStatus !== "undefined" && tabletStatus.playRelayChime) tabletStatus.playRelayChime()
+                                panel.relay.request("intercom", panel.activePeer.id)
+                            }
+                            onReleased: {
+                                panel.pendingHoldTalk = false
+                                panel.relay.talk(false)
+                            }
+                            onCanceled: {
+                                panel.pendingHoldTalk = false
+                                panel.relay.talk(false)
+                            }
                         }
+                        Accessible.role: Accessible.Button
+                        Accessible.name: "Hold to talk to " + (panel.activePeer?.name || "terminal")
+                    }
 
-                        Rectangle { Layout.fillWidth: true; height: 1; color: "#18B5C5D2" }
+                    Flow {
+                        Layout.fillWidth: true
+                        spacing: 8
+                        visible: !!(panel.activePeer && panel.activePeer.online)
+                        TerminalButton { text: "Send chat"; subtle: true; onClicked: if (panel.activePeer) panel.relay.request("conversation", panel.activePeer.id) }
+                        TerminalButton { text: "Send screen"; subtle: true; onClicked: if (panel.activePeer) panel.relay.request("content", panel.activePeer.id) }
+                        TerminalButton { text: "Move media"; subtle: true; onClicked: if (panel.activePeer) panel.relay.request("playback", panel.activePeer.id) }
                     }
                 }
             }

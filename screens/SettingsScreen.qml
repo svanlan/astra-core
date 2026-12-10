@@ -24,13 +24,20 @@ Item {
     readonly property var labels: [
         "General", "Connections", "Appearance", "Home Screen",
         "AI Core", "Media", "Voice / ECHO", "SENTINEL",
-        "Accessibility", "About", "Display", "Audio outputs", "Clock", "RELAY", "CORTEX"
+        "Accessibility", "About", "Display & Ambient", "Audio Outputs", "Clock", "RELAY", "CORTEX"
     ]
     readonly property var categories: [
-        {name:"Appearance",icon:"orbit",pages:[2,3,8,10]}, {name:"Voice / ECHO",icon:"voice",pages:[6,4]},
-        {name:"Audio",icon:"audio",pages:[11,5]}, {name:"Clock",icon:"clock",pages:[12]},
-        {name:"RELAY",icon:"devices",pages:[13]}, {name:"CORTEX",icon:"devices",pages:[14]},
-        {name:"SENTINEL",icon:"camera",pages:[7]}, {name:"System",icon:"settings",pages:[0,1,9]}
+        { name: "Appearance", icon: "orbit", pages: [2] },
+        { name: "Home Screen", icon: "home", pages: [3] },
+        { name: "Display & Ambient", icon: "clock", pages: [10] },
+        { name: "Accessibility", icon: "settings", pages: [8] },
+        { name: "Voice / ECHO", icon: "voice", pages: [6, 4] },
+        { name: "Audio & Media", icon: "audio", pages: [11, 5] },
+        { name: "Clock", icon: "clock", pages: [12] },
+        { name: "RELAY", icon: "signal", pages: [13] },
+        { name: "CORTEX", icon: "devices", pages: [14] },
+        { name: "SENTINEL", icon: "camera", pages: [7] },
+        { name: "System", icon: "settings", pages: [0, 1, 9] }
     ]
     readonly property var currentCategory: categories.find(group => group.pages.includes(selection)) || categories[0]
     onVoiceFocusChanged: if (voiceFocus) selection = 6
@@ -39,7 +46,6 @@ Item {
         id: generalPrefs
         category: "General"
         property string startupSection: "command"
-        property bool clock24h: false
         property bool kioskLock: false
     }
     Core.Settings {

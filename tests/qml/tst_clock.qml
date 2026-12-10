@@ -33,7 +33,7 @@ TestCase {
     }
     function test_settings_categories_and_home_widget(){
         const screen=createTemporaryObject(settingsComponent,test);verify(screen)
-        compare(screen.categories.map(c=>c.name).join("|"),"Appearance|Voice / ECHO|Audio|Clock|RELAY|CORTEX|SENTINEL|System")
+        compare(screen.categories.map(c=>c.name).join("|"),"Appearance|Home Screen|Display & Ambient|Accessibility|Voice / ECHO|Audio & Media|Clock|RELAY|CORTEX|SENTINEL|System")
         screen.selection=12;wait(20);compare(screen.currentCategory.name,"Clock")
         const tile=createTemporaryObject(widgetComponent,test);verify(tile)
     }

@@ -33,6 +33,28 @@ public final class TabletStatus {
         });
     }
 
+    public static void playTimerAlert() {
+        Handler main = new Handler(Looper.getMainLooper());
+        main.post(() -> {
+            try {
+                ToneGenerator tone = new ToneGenerator(AudioManager.STREAM_ALARM, 85);
+                tone.startTone(ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD, 650);
+                main.postDelayed(tone::release, 800);
+            } catch (RuntimeException ignored) {}
+        });
+    }
+
+    public static void playRelayChime() {
+        Handler main = new Handler(Looper.getMainLooper());
+        main.post(() -> {
+            try {
+                ToneGenerator tone = new ToneGenerator(AudioManager.STREAM_NOTIFICATION, 75);
+                tone.startTone(ToneGenerator.TONE_PROP_BEEP2, 240);
+                main.postDelayed(tone::release, 350);
+            } catch (RuntimeException ignored) {}
+        });
+    }
+
     private static boolean registered;
 
     private TabletStatus() {}

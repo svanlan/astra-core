@@ -53,6 +53,15 @@ ColumnLayout {
     }
     property string entity: initialEntity
     property string cameraName: initialName
+    onInitialEntityChanged: {
+        if (initialEntity !== entity) {
+            entity = initialEntity
+            cameraName = initialName
+            if (ready && visible) start()
+            else if (!initialEntity) stop()
+        }
+    }
+    onInitialNameChanged: cameraName = initialName
     property string message: ""
     readonly property var core: VoiceController.core
     readonly property var choices: (core.cameras?.cameras || []).filter(camera => camera.online && camera.stream)

@@ -61,17 +61,18 @@ Rectangle {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
 
-                // Subtle luminous glow behind active item (no rectangular border)
+                // Dynamic luminous pill wrapping actual icon + label content
                 Rectangle {
                     visible: navSlot.selected
                     anchors.centerIn: parent
-                    width: navSlot.isCenter ? 132 : 120
+                    width: Math.max(88, navContent.implicitWidth + 32)
                     height: 44
                     radius: 22
                     color: navSlot.isCenter ? "#26A899ED" : "#1A80DEF4"
                 }
 
                 RowLayout {
+                    id: navContent
                     anchors.centerIn: parent
                     spacing: 10
 

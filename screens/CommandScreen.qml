@@ -449,6 +449,73 @@ Item {
         Accessible.role: Accessible.Button; Accessible.name: "Open Today's Agenda"
     }
 
+    // 6. Integrated Home ASTRA Conversation Surface (replaces legacy floating HandsFreeOverlay)
+    component IntegratedAstraCard: Rectangle {
+        id: aCard
+        readonly property bool isActive: screen.assistant.recording || screen.assistant.busy || screen.assistant.stateLabel === "SPEAKING" || screen.assistant.handsFreeInteraction
+        visible: isActive
+        implicitHeight: aCardCol.implicitHeight + 22
+        radius: 16
+        color: "#0C1624"
+        border.width: 1.5
+        border.color: screen.assistant.recording ? Theme.accent : Theme.cyan
+
+        ColumnLayout {
+            id: aCardCol
+            anchors.fill: parent
+            anchors.margins: 12
+            spacing: 8
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+                Rectangle { width: 8; height: 8; radius: 4; color: screen.assistant.recording ? Theme.accent : Theme.cyan }
+                TerminalText {
+                    Layout.fillWidth: true
+                    text: screen.assistant.recording ? "ASTRA · LISTENING"
+                        : screen.assistant.stateLabel === "SPEAKING" ? "ASTRA · SPEAKING"
+                        : screen.assistant.busy ? "ASTRA · REASONING"
+                        : "ASTRA"
+                    font.pixelSize: 11; font.letterSpacing: 1.6; font.weight: Font.DemiBold
+                    color: screen.assistant.recording ? Theme.accent : Theme.cyan
+                }
+                TerminalButton {
+                    implicitHeight: 28; leftPadding: 10; rightPadding: 10; subtle: true
+                    text: "Expand"
+                    onClicked: screen.navigate("voice")
+                }
+                TerminalButton {
+                    implicitHeight: 28; leftPadding: 10; rightPadding: 10
+                    text: "Stop"
+                    onClicked: screen.assistant.cancel()
+                }
+            }
+
+            Waveform {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 28
+                visible: screen.assistant.recording
+                active: screen.assistant.recording
+                level: screen.assistant.level
+            }
+
+            TerminalText {
+                Layout.fillWidth: true
+                visible: text !== ""
+                text: screen.assistant.recording
+                      ? (screen.assistant.recognizedCommand || "Listening…")
+                      : screen.assistant.busy
+                        ? (screen.assistant.message || "Thinking…")
+                        : screen.latestResponse
+                font.pixelSize: 14
+                color: Theme.text
+                wrapMode: Text.Wrap
+                maximumLineCount: 4
+                elide: Text.ElideRight
+            }
+        }
+    }
+
     // =========================================================================
     // COMPOSITION 1: INTELLIGENCE-FIRST (ASTRA Living Presence + Active Media/Timers + Warm Room Tiles)
     // =========================================================================
@@ -473,7 +540,7 @@ Item {
                     id: iClockCol
                     anchors.left: parent.left; anchors.right: parent.right; spacing: 2
                     Text {
-                        text: Qt.formatTime(screen.now, ClockPreferences.clock24h ? "HH:mm" : "h:mm")
+                        text: ClockPreferences.formatTime(screen.now, false, true)
                         font.family: Theme.display; font.pixelSize: Math.min(96, Math.max(66, Math.round(screen.width * 0.062)))
                         font.weight: Font.Light; color: iClockTap.pressed ? Theme.cyan : Theme.text
                     }
@@ -704,7 +771,7 @@ Item {
                         ColumnLayout {
                             id: gTimeCol; anchors.left: parent.left; anchors.right: parent.right; spacing: 1
                             Text {
-                                text: Qt.formatTime(screen.now, ClockPreferences.clock24h ? "HH:mm" : "h:mm")
+                                text: ClockPreferences.formatTime(screen.now, false, true)
                                 font.family: Theme.display; font.pixelSize: Math.min(72, Math.max(52, screen.width * 0.048))
                                 font.weight: Font.Light; color: gTimeTap.pressed ? Theme.cyan : Theme.text
                             }
@@ -726,9 +793,11 @@ Item {
 
                 RelayHeroBar { Layout.fillWidth: true }
 
+                IntegratedAstraCard { Layout.fillWidth: true }
+
                 MiniNowPlayingCard {
                     Layout.fillWidth: true
-                    visible: screen.hasMedia
+                    visible: screen.hasMedia && !(screen.assistant.recording || screen.assistant.busy || screen.assistant.stateLabel === "SPEAKING")
                 }
                 ActiveTimerTile {
                     Layout.fillWidth: true
@@ -888,7 +957,7 @@ Item {
                     color: Qt.rgba(1, 1, 1, 0.035); border.width: 1; border.color: Qt.rgba(1, 1, 1, 0.09)
                     ColumnLayout {
                         anchors.centerIn: parent; spacing: 0
-                        Text { Layout.alignment: Qt.AlignHCenter; text: Qt.formatTime(screen.now, ClockPreferences.clock24h ? "HH:mm" : "h:mm"); font.family: Theme.display; font.pixelSize: 26; font.weight: Font.DemiBold; color: Theme.text }
+                        Text { Layout.alignment: Qt.AlignHCenter; text: ClockPreferences.formatTime(screen.now, false, true); font.family: Theme.display; font.pixelSize: 22; font.weight: Font.DemiBold; color: Theme.text }
                         Text { Layout.alignment: Qt.AlignHCenter; text: "CLOCK ›"; font.family: Theme.sans; font.pixelSize: 10; font.letterSpacing: 1.4; color: Theme.cyan }
                     }
                     MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: screen.navigate("clock") }
@@ -976,7 +1045,7 @@ Item {
             TerminalText { text: screen.cameras.length + " cameras · Tap any feed for fullscreen live audio"; font.pixelSize: 14; color: Theme.titanium; Layout.fillWidth: true; elide: Text.ElideRight }
             TerminalButton { text: "RELAY Intercom"; glyphName: "signal"; primary: true; onClicked: screen.openRelay() }
             Text {
-                text: Qt.formatTime(screen.now, ClockPreferences.clock24h ? "HH:mm" : "h:mm AP")
+                text: ClockPreferences.formatTime(screen.now, false, true)
                 font.family: Theme.display; font.pixelSize: 24; font.weight: Font.DemiBold; color: Theme.text
                 MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: screen.navigate("clock") }
                 Accessible.role: Accessible.Button; Accessible.name: "Open Clock Studio"

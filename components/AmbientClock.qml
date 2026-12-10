@@ -169,6 +169,18 @@ Item {
         }
     }
 
+    Timer {
+        interval: Math.max(60000, Theme.ambientRotationMinutes * 60000)
+        repeat: true
+        running: ambient.visible && Theme.ambientRotationMinutes > 0
+        onTriggered: {
+            const list = Theme.ambientThemes || []
+            if (list.length < 2) return
+            const idx = list.findIndex(t => t.key === Theme.ambientTheme)
+            Theme.ambientTheme = list[(idx + 1) % list.length].key
+        }
+    }
+
     // SAFE-ZONE DYNAMIC REAL CLOCK OVERLAY (Terminal-rendered real numerals)
     ColumnLayout {
         id: safeClock
@@ -183,7 +195,7 @@ Item {
 
         Text {
             objectName: "ambientClockDigits"
-            text: Qt.formatTime(ambient.now, ambient.clock24h ? "HH:mm" : "h:mm")
+            text: ClockPreferences.formatTime(ambient.now, Theme.ambientShowSeconds, true)
             font.family: Theme.display
             font.pixelSize: Math.min(184, Math.max(96, Math.round(ambient.width * 0.11)))
             font.weight: Font.DemiBold
@@ -200,6 +212,7 @@ Item {
         }
 
         RowLayout {
+            visible: Theme.ambientShowContext
             spacing: 16
             Layout.topMargin: 8
 

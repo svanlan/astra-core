@@ -15,11 +15,33 @@ Item {
     property real elapsed: ClockPreferences.elapsed()
     property string editingAlarm: ""
     property var selectedDays: []
-    readonly property var alarms: core.clockState.alarms || []
-    readonly property var timers: core.timers || []
+    property var cachedAlarms: []
+    property var cachedTimers: []
+    property string lastAlarmsJson: ""
+    property string lastTimersJson: ""
+    readonly property var alarms: cachedAlarms
+    readonly property var timers: cachedTimers
     readonly property real serverNow: now.getTime() / 1000 + (core.clockState.client_offset || 0)
 
-    Component.onCompleted: if (core.refreshClock) core.refreshClock()
+    function syncModels() {
+        const nextAlarms = core.clockState?.alarms || []
+        const aJson = JSON.stringify(nextAlarms)
+        if (aJson !== lastAlarmsJson) { lastAlarmsJson = aJson; cachedAlarms = nextAlarms }
+        const nextTimers = core.timers || []
+        const tJson = JSON.stringify(nextTimers)
+        if (tJson !== lastTimersJson) { lastTimersJson = tJson; cachedTimers = nextTimers }
+    }
+
+    Component.onCompleted: {
+        syncModels()
+        if (core.refreshClock) core.refreshClock()
+    }
+    Connections {
+        target: screen.core
+        ignoreUnknownSignals: true
+        function onClockChanged() { screen.syncModels() }
+        function onTimersChanged() { screen.syncModels() }
+    }
 
     Timer {
         interval: screen.tab === 3 && ClockPreferences.stopwatchRunning ? 50 : 1000
@@ -248,14 +270,14 @@ Item {
                         }
                     }
 
-                    Text {
-                        Layout.fillWidth: true
-                        Layout.topMargin: 16
-                        wrapMode: Text.Wrap
-                        font.family: Theme.sans
-                        font.pixelSize: 15
-                        color: "#7C93AA"
-                        text: screen.core.clockBackgroundStatus()
+                    // Actionable permission control ONLY when notifications/alarms are blocked (detailed diagnostics live in Settings → Clock)
+                    TerminalButton {
+                        Layout.topMargin: 12
+                        readonly property string bgStatus: screen.core.clockBackgroundStatus ? String(screen.core.clockBackgroundStatus() || "") : ""
+                        visible: bgStatus.toLowerCase().indexOf("blocked") >= 0 || bgStatus.toLowerCase().indexOf("not granted") >= 0
+                        text: "Enable Alert Notifications"
+                        primary: true
+                        onClicked: if (screen.core.requestClockPermission) screen.core.requestClockPermission()
                     }
                 }
             }
@@ -523,7 +545,7 @@ Item {
                     Layout.fillWidth: true
                     height: 60
                     radius: 30
-                    readonly property bool canStart: screen.core.connected && !screen.core.clockBusy
+                    readonly property bool canStart: screen.core.connected
                         && (timerHours.value * 3600 + timerMinutes.value * 60 + timerSeconds.value) > 0
                     color: canStart ? Theme.glacier : "#1A2B42"
                     opacity: canStart ? 1.0 : 0.45
@@ -578,9 +600,9 @@ Item {
                                 spacing: 20
 
                                 Text {
-                                    text: alarmStrip.modelData.hour.toString().padStart(2, "0") + ":" + alarmStrip.modelData.minute.toString().padStart(2, "0")
+                                    text: ClockPreferences.formatHourMinute(alarmStrip.modelData.hour, alarmStrip.modelData.minute)
                                     font.family: Theme.display
-                                    font.pixelSize: 48
+                                    font.pixelSize: 42
                                     font.weight: Font.DemiBold
                                     color: alarmStrip.modelData.enabled ? Theme.text : "#5C7186"
                                 }
@@ -621,7 +643,7 @@ Item {
                                     text: ""
                                     Layout.preferredWidth: 56
                                     checked: alarmStrip.modelData.enabled
-                                    enabled: !screen.core.clockBusy
+                                    enabled: screen.core.connected
                                     Accessible.name: "Toggle " + alarmStrip.modelData.label
                                     onClicked: screen.core.clockCommand("alarm_save", {
                                         id: alarmStrip.modelData.id, label: alarmStrip.modelData.label,
@@ -674,7 +696,7 @@ Item {
                     HorizonStepper {
                         id: hours
                         from: 0; to: 23; value: 7
-                        unitLabel: ClockPreferences.use24Hour ? "HOUR (24H)" : (value >= 12 ? "HOUR · PM" : "HOUR · AM")
+                        unitLabel: ClockPreferences.clock24h ? "HOUR (24H)" : (value >= 12 ? "HOUR · PM" : "HOUR · AM")
                         activeGlow: true
                         Layout.fillWidth: true
                         Layout.fillHeight: true
@@ -695,7 +717,7 @@ Item {
                         TerminalButton {
                             Layout.fillWidth: true
                             Layout.fillHeight: true
-                            visible: !ClockPreferences.use24Hour
+                            visible: !ClockPreferences.clock24h
                             text: hours.value >= 12 ? "PM" : "AM"
                             selected: true
                             Accessible.name: "Toggle AM or PM"
@@ -745,10 +767,10 @@ Item {
                     Layout.fillWidth: true; spacing: 12
                     Rectangle {
                         Layout.fillWidth: true; height: 58; radius: 29
-                        color: screen.core.connected && !screen.core.clockBusy ? Theme.champagne : "#1A2B42"
+                        color: screen.core.connected ? Theme.champagne : "#1A2B42"
                         Text { anchors.centerIn: parent; text: screen.editingAlarm ? "Save Alarm" : "Create Alarm"; font.family: Theme.display; font.pixelSize: 20; font.weight: Font.DemiBold; color: Theme.darkInk }
                         MouseArea {
-                            anchors.fill: parent; enabled: screen.core.connected && !screen.core.clockBusy; cursorShape: Qt.PointingHandCursor
+                            anchors.fill: parent; enabled: screen.core.connected; cursorShape: Qt.PointingHandCursor
                             onClicked: {
                                 screen.core.clockCommand("alarm_save", {
                                     id: screen.editingAlarm, label: alarmName.text.trim() || "Alarm",

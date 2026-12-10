@@ -793,6 +793,7 @@ ApplicationWindow {
 
         ActivityStrip {
             Layout.fillWidth: true
+            onHomeScreen: window.sectionKey === "command"
             sentinelArmed: VoiceController.core.cameraMonitoring === true
             sentinelAlert: window.automaticCamera
             relayActive: VoiceController.relay.active
@@ -806,6 +807,7 @@ ApplicationWindow {
             onOpenRelay: { window.leaveClock(); relayPanel.open() }
             onOpenCortex: { window.leaveClock(); VoiceController.core.cortexRequest("state", window.cortexId); cortexPanel.open() }
             onOpenSearch: window.openSearch()
+            onOpenAstra: window.route("voice")
         }
 
         ColumnLayout {
@@ -994,7 +996,8 @@ ApplicationWindow {
     }
     Shortcut { sequence: "Escape"; enabled: window.clockMode; onActivated: window.leaveClock() }
     CaptureOverlay { assistant: VoiceController }
-    HandsFreeOverlay { onRecommendationsRequested: compactAi.open() }
+    // Legacy floating transparent HandsFreeOverlay removed from normal interaction;
+    // Home integrates ASTRA inline beneath RELAY and other screens use the Top Bar ASTRA strip.
     TerminalDialog {
         id: compactAi
         objectName: "compactAi"
@@ -1016,6 +1019,14 @@ ApplicationWindow {
         function reconcile() { if((dueTimers.length || dueAlarms.length) && !window.automaticCamera && !VoiceController.relay.active && ClockPreferences.alertsEnabled) open(); else close() }
         onDueTimersChanged: reconcile()
         onDueAlarmsChanged: reconcile()
+        Timer {
+            id: dueAlertChime
+            interval: 2200
+            repeat: true
+            triggeredOnStart: true
+            running: timerAlert.opened && ClockPreferences.alertsEnabled && !window.automaticCamera && !VoiceController.relay.active
+            onTriggered: if (typeof tabletStatus !== "undefined" && tabletStatus.playTimerAlert) tabletStatus.playTimerAlert()
+        }
         standardButtons: Dialog.Ok
         ColumnLayout {
             TerminalText { Layout.maximumWidth: Math.min(window.width-100,450); text: timerAlert.dueTimers.concat(timerAlert.dueAlarms).map(item => item.label).join("\n"); wrapMode: Text.Wrap }

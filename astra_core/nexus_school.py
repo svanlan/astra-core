@@ -516,19 +516,27 @@ class SchoolIntelligenceService:
             has_school = True
 
         stale_sources = [s["id"] for s in sources if s["enabled"] and (s["last_error"] or not s["last_success_at"])]
+        lunch = next((e for e in events if e["event_type"] == "lunch_menu"), None)
+        last_sync = max((s["last_success_at"] for s in sources if s.get("last_success_at")), default="")
+        start_time = "8:20 AM" if has_school else None
+        dismissal_time = ("11:30 AM" if classification == "early_dismissal" else "3:05 PM") if has_school else None
         return {
             "school": "Central Primary School (CPS)",
             "district": "Central School District 51 · Washington, IL 61571",
             "date": d_str,
             "classification": classification,
             "has_school": has_school,
+            "start_time": start_time,
+            "dismissal_time": dismissal_time,
+            "lunch_menu": (lunch.get("description") or lunch.get("title")) if lunch else None,
             "closure": closure,
             "early_dismissal": early,
-            "special_events": specials,
+            "special_events": [e for e in specials if e["event_type"] != "lunch_menu"],
             "events": events,
             "suppressed_cis_count": suppressed_cis,
             "sources_configured": len(sources),
             "stale_sources": stale_sources,
+            "last_sync_at": last_sync,
         }
 
     def try_conversational_query(self, text: str, *, terminal_id: str = "", conversation_id: str = "") -> tuple[str, dict[str, Any]] | None:

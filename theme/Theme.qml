@@ -12,12 +12,21 @@ QtObject {
         property string preset: "obsidian"
         // "atomic" | "heliopause" | "deepspace" | "chronograph" | "minimal"
         property string ambientTheme: "atomic"
+        property int ambientRotationMinutes: 0
+        property bool ambientShowSeconds: false
+        property bool ambientShowContext: true
     }
 
     property string preset: themePrefs.preset
     onPresetChanged: if (themePrefs.preset !== preset) themePrefs.preset = preset
     property string ambientTheme: themePrefs.ambientTheme
     onAmbientThemeChanged: if (themePrefs.ambientTheme !== ambientTheme) themePrefs.ambientTheme = ambientTheme
+    property int ambientRotationMinutes: themePrefs.ambientRotationMinutes
+    onAmbientRotationMinutesChanged: if (themePrefs.ambientRotationMinutes !== ambientRotationMinutes) themePrefs.ambientRotationMinutes = ambientRotationMinutes
+    property bool ambientShowSeconds: themePrefs.ambientShowSeconds
+    onAmbientShowSecondsChanged: if (themePrefs.ambientShowSeconds !== ambientShowSeconds) themePrefs.ambientShowSeconds = ambientShowSeconds
+    property bool ambientShowContext: themePrefs.ambientShowContext
+    onAmbientShowContextChanged: if (themePrefs.ambientShowContext !== ambientShowContext) themePrefs.ambientShowContext = ambientShowContext
     readonly property var ambientThemes: [
         { key: "atomic", label: "Atomic Age" },
         { key: "heliopause", label: "Heliopause" },
