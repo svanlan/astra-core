@@ -307,6 +307,17 @@ ApplicationWindow {
             sentinelCamera: VoiceController.core.monitoredCamera,
             sentinelStatus: VoiceController.core.cameraMonitoringStatus
         }
+        diag.horizon_home = {
+            layout: Theme.homeLayout,
+            cameraMode: Theme.homeCameraMode,
+            featuredCamera: VoiceController.core.homeCamera,
+            showRooms: Theme.homeShowRooms,
+            showBriefing: Theme.homeShowBriefing,
+            showFavorites: Theme.homeShowFavorites,
+            favorites: Theme.homeFavorites,
+            themePreset: Theme.preset,
+            ambientTheme: Theme.ambientTheme
+        }
         diag.battery_percent = tabletStatus.batteryPercent
         diag.charging = tabletStatus.charging
         diag.thermal_status = tabletStatus.thermalStatus
@@ -326,6 +337,15 @@ ApplicationWindow {
         if (s.clockShowDate !== undefined) { display.clockShowDate = Boolean(s.clockShowDate); applied.clockShowDate = display.clockShowDate }
         if (s.showBattery !== undefined) { display.showBattery = Boolean(s.showBattery); applied.showBattery = display.showBattery }
         if (s.startupSection !== undefined) { generalPrefs.startupSection = String(s.startupSection); applied.startupSection = generalPrefs.startupSection }
+        if (s.homeLayout !== undefined && ["guardian", "intelligence", "surveillance"].includes(String(s.homeLayout))) { Theme.homeLayout = String(s.homeLayout); applied.homeLayout = Theme.homeLayout }
+        if (s.homeCameraMode !== undefined && ["live", "snapshot"].includes(String(s.homeCameraMode))) { Theme.homeCameraMode = String(s.homeCameraMode); applied.homeCameraMode = Theme.homeCameraMode }
+        if (s.homeCamera !== undefined) { VoiceController.core.homeCamera = String(s.homeCamera); applied.homeCamera = VoiceController.core.homeCamera }
+        if (s.homeShowRooms !== undefined) { Theme.homeShowRooms = Boolean(s.homeShowRooms); applied.homeShowRooms = Theme.homeShowRooms }
+        if (s.homeShowBriefing !== undefined) { Theme.homeShowBriefing = Boolean(s.homeShowBriefing); applied.homeShowBriefing = Theme.homeShowBriefing }
+        if (s.homeShowFavorites !== undefined) { Theme.homeShowFavorites = Boolean(s.homeShowFavorites); applied.homeShowFavorites = Theme.homeShowFavorites }
+        if (s.homeFavorites !== undefined) { Theme.homeFavorites = String(s.homeFavorites); applied.homeFavorites = Theme.homeFavorites }
+        if (s.themePreset !== undefined) { Theme.preset = String(s.themePreset); applied.themePreset = Theme.preset }
+        if (s.ambientTheme !== undefined) { Theme.ambientTheme = String(s.ambientTheme); applied.ambientTheme = Theme.ambientTheme }
         if (s.clock24h !== undefined) { ClockPreferences.clock24h = Boolean(s.clock24h); applied.clock24h = ClockPreferences.clock24h }
         if (s.clockAlertsEnabled !== undefined) { ClockPreferences.alertsEnabled = Boolean(s.clockAlertsEnabled); applied.clockAlertsEnabled = ClockPreferences.alertsEnabled }
         if (s.clockSnoozeMinutes !== undefined) { ClockPreferences.snoozeMinutes = Math.max(1, Math.min(30, Number(s.clockSnoozeMinutes))); applied.clockSnoozeMinutes = ClockPreferences.snoozeMinutes }
@@ -1013,7 +1033,16 @@ ApplicationWindow {
         target: ClockPreferences
         function onAlertsEnabledChanged() { VoiceController.core.syncClockAlerts(window.automaticCamera || VoiceController.relay.active, ClockPreferences.alertsEnabled); timerAlert.reconcile() }
     }
-    Component { id: commandPage; CommandScreen { onEditRequested: commandEditor.open(); onNavigate: section => window.route(section); onExpandRequested: window.mediaExpanded = true } }
+    Component {
+        id: commandPage
+        CommandScreen {
+            suppressed: window.previewKind !== "" || window.clockMode || window.automaticCamera || window.mediaExpanded
+            onEditRequested: commandEditor.open()
+            onNavigate: section => window.route(section)
+            onExpandRequested: window.mediaExpanded = true
+            onOpenCameraFullscreen: (entity, name) => window.openLiveCamera(entity, name, false)
+        }
+    }
     Component {
         id: mediaPage
         Item {

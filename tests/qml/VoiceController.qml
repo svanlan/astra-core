@@ -97,6 +97,8 @@ QtObject {
         property var cameras: ({cameras: []})
         property bool cameraMonitoring: false
         property string monitoredCamera: ""
+        property string homeCamera: ""
+        function fetchCameraSnapshot(entity) {}
         property string cameraMonitoringStatus: "Disarmed"
         property bool cameraMonitoringWarning: false
         property bool cameraWarningMuted: false

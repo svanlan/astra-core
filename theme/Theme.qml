@@ -25,6 +25,36 @@ QtObject {
         { key: "chronograph", label: "Chronograph" },
         { key: "minimal", label: "Minimal" }
     ]
+
+    property Core.Settings homePrefs: Core.Settings {
+        category: "HorizonHome"
+        // "guardian" (featured live camera) | "intelligence" (ASTRA focal) | "surveillance" (multi-camera)
+        property string layout: "guardian"
+        // "live" (active HLS preview) | "snapshot" (low-power snapshot refresh)
+        property string cameraMode: "live"
+        property bool showRooms: true
+        property bool showBriefing: true
+        property bool showFavorites: true
+        property string favorites: "clock,agenda,cinema,audio"
+    }
+
+    property string homeLayout: homePrefs.layout
+    onHomeLayoutChanged: if (homePrefs.layout !== homeLayout) homePrefs.layout = homeLayout
+    readonly property var homeLayouts: [
+        { key: "guardian", label: "Guardian View" },
+        { key: "intelligence", label: "Intelligence View" },
+        { key: "surveillance", label: "Surveillance View" }
+    ]
+    property string homeCameraMode: homePrefs.cameraMode
+    onHomeCameraModeChanged: if (homePrefs.cameraMode !== homeCameraMode) homePrefs.cameraMode = homeCameraMode
+    property bool homeShowRooms: homePrefs.showRooms
+    onHomeShowRoomsChanged: if (homePrefs.showRooms !== homeShowRooms) homePrefs.showRooms = homeShowRooms
+    property bool homeShowBriefing: homePrefs.showBriefing
+    onHomeShowBriefingChanged: if (homePrefs.showBriefing !== homeShowBriefing) homePrefs.showBriefing = homeShowBriefing
+    property bool homeShowFavorites: homePrefs.showFavorites
+    onHomeShowFavoritesChanged: if (homePrefs.showFavorites !== homeShowFavorites) homePrefs.showFavorites = homeShowFavorites
+    property string homeFavorites: homePrefs.favorites
+    onHomeFavoritesChanged: if (homePrefs.favorites !== homeFavorites) homePrefs.favorites = homeFavorites
     readonly property var presets: [
         { key: "obsidian", label: "Horizon Obsidian" },
         { key: "amber", label: "Starship Amber" },

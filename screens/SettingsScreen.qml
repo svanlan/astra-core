@@ -253,31 +253,52 @@ Item {
         id: dashboardPage
         Panel {
             ColumnLayout {
-                anchors.fill: parent; spacing: 12
-                TerminalText { text: "Featured Card" }
-                TerminalSelect {
-                    Layout.fillWidth: true
-                    Accessible.name: "Featured Card"
-                    readonly property var modes: ["plex", "camera", "home"]
-                    model: ["Plex Continue Watching", "Tapo Camera", "Home Overview"]
-                    currentIndex: Math.max(0, modes.indexOf(VoiceController.core.featuredMode))
-                    onActivated: index => {
-                        VoiceController.core.featuredMode = modes[index]
-                        if (index === 1) VoiceController.core.refreshCameras()
+                anchors.fill: parent; spacing: 14
+                TerminalText { text: "HORIZON Home Layout"; font.pixelSize: 20 }
+                Flow {
+                    Layout.fillWidth: true; spacing: 8
+                    Repeater {
+                        model: Theme.homeLayouts
+                        delegate: TerminalButton {
+                            required property var modelData
+                            objectName: "homeLayout_" + modelData.key
+                            text: modelData.label
+                            selected: Theme.homeLayout === modelData.key
+                            onClicked: Theme.homeLayout = modelData.key
+                        }
                     }
-                    Component.onCompleted: if (currentIndex === 1) VoiceController.core.refreshCameras()
                 }
+                TerminalText { text: "Featured Camera (Independent of SENTINEL Armed Camera)"; font.pixelSize: 18 }
                 TerminalSelect {
                     Layout.fillWidth: true
-                    visible: VoiceController.core.featuredMode === "camera"
                     Accessible.name: "Featured camera"
                     readonly property var cameras: VoiceController.core.cameras?.cameras || []
-                    model: ["Choose a camera"].concat(cameras.map(camera => camera.name))
+                    model: ["Auto (First Available)"].concat(cameras.map(camera => camera.name))
                     currentIndex: cameras.findIndex(camera => camera.id === VoiceController.core.homeCamera) + 1
+                    Component.onCompleted: if (!cameras.length && VoiceController.core.connected) VoiceController.core.refreshCameras()
                     onActivated: index => VoiceController.core.homeCamera = index ? cameras[index - 1].id : ""
                 }
+                TerminalText { text: "Home Camera Display Mode"; font.pixelSize: 18 }
+                Flow {
+                    Layout.fillWidth: true; spacing: 8
+                    TerminalButton {
+                        text: "Live Video (HLS)"
+                        selected: Theme.homeCameraMode === "live"
+                        onClicked: Theme.homeCameraMode = "live"
+                    }
+                    TerminalButton {
+                        text: "Snapshot Refresh (Low Power)"
+                        selected: Theme.homeCameraMode === "snapshot"
+                        onClicked: Theme.homeCameraMode = "snapshot"
+                    }
+                }
                 Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.border }
-                TerminalText { micro: true; text: "HOME WIDGET ROOM SWITCHES (UP TO 4)" }
+                TerminalText { micro: true; text: "VISIBLE HOUSEHOLD INFORMATION" }
+                ToggleRow { Layout.fillWidth: true; text: "Show room lighting controls"; checked: Theme.homeShowRooms; onToggled: Theme.homeShowRooms = checked }
+                ToggleRow { Layout.fillWidth: true; text: "Show household briefing / now playing"; checked: Theme.homeShowBriefing; onToggled: Theme.homeShowBriefing = checked }
+                ToggleRow { Layout.fillWidth: true; text: "Show pinned favorite shortcuts"; checked: Theme.homeShowFavorites; onToggled: Theme.homeShowFavorites = checked }
+                Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.border }
+                TerminalText { micro: true; text: "PINNED ROOMS (UP TO 4)" }
                 Repeater {
                     model: 4
                     delegate: TerminalSelect {
