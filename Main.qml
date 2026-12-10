@@ -1039,6 +1039,7 @@ ApplicationWindow {
             suppressed: window.previewKind !== "" || window.clockMode || window.automaticCamera || window.mediaExpanded
             onEditRequested: commandEditor.open()
             onNavigate: section => window.route(section)
+            onOpenRelay: { window.leaveClock(); relayPanel.open() }
             onExpandRequested: window.mediaExpanded = true
             onOpenCameraFullscreen: (entity, name) => window.openLiveCamera(entity, name, false)
         }

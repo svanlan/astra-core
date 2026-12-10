@@ -6,9 +6,9 @@ import QtCore as Core
 import Astra
 
 // PROJECT HORIZON — Customizable 2051 Home (3 Per-Terminal Layouts)
-// 1. Intelligence View: Prominent ASTRA visualization, time, contextual info & room controls (zero camera streams)
-// 2. Guardian View: Persistent live featured camera (independent of SENTINEL armed camera), ASTRA, time & room controls
-// 3. Surveillance View: Multi-camera monitoring (single live primary + low-power snapshots for Fire HD 10 safety) + ASTRA strip
+// 1. Guardian View: Persistent live featured camera, tappable Time→Clock, prominent RELAY Intercom, ASTRA orb, Room Lights & Agenda card
+// 2. Intelligence View: Prominent tappable Time→Clock, ASTRA orb, RELAY Intercom, Room Lights, SENTINEL & Agenda card (zero camera streams)
+// 3. Surveillance View: Multi-camera monitoring (single live primary + low-power snapshots) + ASTRA, RELAY Intercom & tappable Time header
 Item {
     id: screen
     property var core: VoiceController.core
@@ -16,8 +16,10 @@ Item {
     property var assistant: VoiceController
     property bool watchingHome: true
     property bool suppressed: false
+    property var homeAgendaEvents: []
 
     signal navigate(string section)
+    signal openRelay
     signal expandRequested
     signal editRequested
     signal openCameraFullscreen(string entity, string name)
@@ -38,8 +40,12 @@ Item {
     readonly property var areas: core.home?.areas || []
     readonly property var lights: core.home?.lights || []
     readonly property var cameras: core.cameras?.cameras || []
-    readonly property var activeTimers: core.timers || []
-    readonly property string nowPlaying: media.current?.title || ""
+    readonly property var relayPeers: assistant.relay?.state?.peers || []
+    readonly property string relaySummary: {
+        const online = relayPeers.filter(p => p.online && p.terminal_id !== core.terminalId)
+        if (online.length > 0) return online.map(p => p.name || p.terminal_name || "Terminal").join(", ") + " ready"
+        return "Instant room-to-room intercom"
+    }
     readonly property string astraState: assistant.recording ? "listening"
                                        : assistant.speaking ? "speaking"
                                        : assistant.busy ? "reasoning"
@@ -68,16 +74,24 @@ Item {
     readonly property string featuredName: featuredCameraObj ? (featuredCameraObj.name || "Featured Camera") : "Camera"
     readonly property bool liveStreamAllowed: screen.visible && !screen.suppressed && Theme.homeCameraMode === "live" && featuredEntity !== ""
 
-    readonly property var favoriteList: {
-        const catalog = {
-            clock: { label: "Clock Studio", route: "clock" },
-            agenda: { label: "Agenda", route: "agenda" },
-            cinema: { label: "Cinema", route: "cinema" },
-            audio: { label: "Music", route: "audio" },
-            cameras: { label: "Cameras", route: "cameras" },
-            downloads: { label: "Downloads", route: "downloads" }
+    readonly property var displayedAgenda: {
+        if (homeAgendaEvents && homeAgendaEvents.length > 0) return homeAgendaEvents.slice(0, 3)
+        return [{ title: "Central Primary · Regular Schedule", start_iso: "Today", source: "school" }]
+    }
+
+    function refreshHomeAgenda() {
+        if (!core.address || !core.connected) return
+        const xhr = new XMLHttpRequest()
+        xhr.open("GET", core.address + "/v1/agenda")
+        xhr.onreadystatechange = function() {
+            if (xhr.readyState === XMLHttpRequest.DONE && xhr.status === 200) {
+                try {
+                    const data = JSON.parse(xhr.responseText)
+                    if (data && Array.isArray(data.today_events)) screen.homeAgendaEvents = data.today_events
+                } catch (e) {}
+            }
         }
-        return Theme.homeFavorites.split(",").map(k => catalog[k.trim()]).filter(x => x)
+        xhr.send()
     }
 
     Component.onCompleted: {
@@ -86,6 +100,7 @@ Item {
             if (core.refreshHome) core.refreshHome()
             if (core.refreshCameras) core.refreshCameras()
             if (core.refreshClock) core.refreshClock()
+            refreshHomeAgenda()
         }
     }
     Component.onDestruction: if (core.watchHome) core.watchHome(false)
@@ -122,23 +137,92 @@ Item {
         }
     }
 
-    // Reusable luminous room illumination strip component
+    // =========================================================================
+    // REUSABLE HOME MODULES: Front-and-Center RELAY Intercom, Room Lights, Agenda Card
+    // =========================================================================
+    Component {
+        id: relayCardComp
+        Rectangle {
+            id: relayCard
+            implicitHeight: 68
+            radius: 16
+            color: relayArea.pressed
+                   ? Qt.rgba(Theme.cyan.r, Theme.cyan.g, Theme.cyan.b, 0.22)
+                   : Qt.rgba(Theme.cyan.r, Theme.cyan.g, Theme.cyan.b, 0.11)
+            border.width: 1.5
+            border.color: Qt.rgba(Theme.cyan.r, Theme.cyan.g, Theme.cyan.b, 0.52)
+
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: 16
+                anchors.rightMargin: 14
+                spacing: 14
+
+                Rectangle {
+                    Layout.preferredWidth: 40; Layout.preferredHeight: 40; radius: 20
+                    color: Theme.cyan
+                    Glyph { anchors.centerIn: parent; width: 20; height: 20; name: "signal"; ink: "#050A12" }
+                }
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    spacing: 2
+                    Text {
+                        Layout.fillWidth: true
+                        text: "RELAY INTERCOM"
+                        font.family: Theme.display; font.pixelSize: 16; font.weight: Font.DemiBold; font.letterSpacing: 1.4
+                        color: Theme.text
+                        elide: Text.ElideRight
+                    }
+                    Text {
+                        Layout.fillWidth: true
+                        text: screen.relaySummary
+                        font.family: Theme.sans; font.pixelSize: 13
+                        color: Theme.cyan
+                        elide: Text.ElideRight
+                    }
+                }
+
+                Rectangle {
+                    implicitHeight: 34; implicitWidth: 74; radius: 17
+                    color: Qt.rgba(Theme.cyan.r, Theme.cyan.g, Theme.cyan.b, 0.20)
+                    border.width: 1; border.color: Theme.cyan
+                    Text {
+                        anchors.centerIn: parent
+                        text: "Open"
+                        font.family: Theme.display; font.pixelSize: 14; font.weight: Font.DemiBold; color: Theme.text
+                    }
+                }
+            }
+
+            MouseArea {
+                id: relayArea
+                anchors.fill: parent
+                cursorShape: Qt.PointingHandCursor
+                onClicked: screen.openRelay()
+            }
+            Accessible.role: Accessible.Button
+            Accessible.name: "Open RELAY Intercom"
+        }
+    }
+
     Component {
         id: roomControlsComp
         ColumnLayout {
-            spacing: 10
+            spacing: 8
 
             RowLayout {
                 Layout.fillWidth: true
                 Text {
                     text: "ROOM LIGHTS"
-                    font.family: Theme.sans; font.pixelSize: 13; font.letterSpacing: 2.0; color: Theme.titanium
+                    font.family: Theme.sans; font.pixelSize: 12; font.letterSpacing: 2.0; color: Theme.titanium
                     Layout.fillWidth: true
                 }
                 Text {
                     readonly property int onCount: screen.lights.filter(l => l.on).length
                     text: screen.lights.length > 0 ? (onCount + " / " + screen.lights.length + " lit  ·  All →") : "All Rooms →"
-                    font.family: Theme.sans; font.pixelSize: 14; color: Theme.glacier
+                    font.family: Theme.sans; font.pixelSize: 13; color: Theme.glacier
                     MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: screen.navigate("lighting") }
                 }
             }
@@ -151,7 +235,7 @@ Item {
                     readonly property bool isOn: (modelData.on_count || 0) > 0
                     readonly property real fillRatio: modelData.offline ? 0 : isOn ? Math.min(1.0, 0.35 + (modelData.on_count || 1) * 0.25) : 0.0
                     Layout.fillWidth: true
-                    height: 52
+                    height: 46
 
                     Rectangle {
                         anchors.fill: parent; radius: 12; color: "#0F1A28"; clip: true
@@ -167,20 +251,21 @@ Item {
                         }
                         Rectangle {
                             anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter
-                            width: 4; height: 24; radius: 2
+                            width: 4; height: 22; radius: 2
                             color: rStrip.isOn ? Theme.champagne : "#2E4054"
                         }
                         RowLayout {
-                            anchors.fill: parent; anchors.leftMargin: 18; anchors.rightMargin: 16
+                            anchors.fill: parent; anchors.leftMargin: 16; anchors.rightMargin: 14
                             Text {
                                 text: rStrip.modelData.name || "Room"
-                                font.family: Theme.display; font.pixelSize: 20; font.weight: Font.DemiBold
+                                font.family: Theme.display; font.pixelSize: 18; font.weight: Font.DemiBold
                                 color: rStrip.modelData.offline ? Theme.titanium : Theme.text
                                 Layout.fillWidth: true
+                                elide: Text.ElideRight
                             }
                             Text {
                                 text: rStrip.modelData.offline ? "Offline" : rStrip.isOn ? (rStrip.modelData.on_count + " active") : "Off"
-                                font.family: Theme.sans; font.pixelSize: 14; font.weight: Font.Medium
+                                font.family: Theme.sans; font.pixelSize: 13; font.weight: Font.Medium
                                 color: rStrip.isOn ? Theme.champagne : "#7C93AA"
                             }
                         }
@@ -196,16 +281,89 @@ Item {
         }
     }
 
+    Component {
+        id: agendaCardComp
+        Rectangle {
+            id: agendaCard
+            implicitHeight: agendaInner.implicitHeight + 24
+            radius: 16
+            color: agendaArea.pressed ? Qt.rgba(1, 1, 1, 0.06) : Qt.rgba(1, 1, 1, 0.035)
+            border.width: 1
+            border.color: Qt.rgba(1, 1, 1, 0.09)
+
+            ColumnLayout {
+                id: agendaInner
+                anchors.fill: parent
+                anchors.margins: 12
+                spacing: 8
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    Text {
+                        text: "TODAY'S AGENDA"
+                        font.family: Theme.sans; font.pixelSize: 12; font.letterSpacing: 2.0; color: Theme.violet
+                        Layout.fillWidth: true
+                    }
+                    Text {
+                        text: "Full Agenda →"
+                        font.family: Theme.sans; font.pixelSize: 13; color: Theme.glacier
+                    }
+                }
+
+                Repeater {
+                    model: screen.displayedAgenda
+                    delegate: RowLayout {
+                        required property var modelData
+                        readonly property bool isSchool: modelData.source === "school"
+                        Layout.fillWidth: true
+                        spacing: 10
+
+                        Rectangle {
+                            width: 3; height: 28; radius: 2
+                            color: isSchool ? Theme.champagne : Theme.cyan
+                        }
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
+                            spacing: 1
+                            Text {
+                                Layout.fillWidth: true
+                                text: modelData.title || ""
+                                font.family: Theme.display; font.pixelSize: 16; font.weight: Font.Medium; color: Theme.text
+                                elide: Text.ElideRight
+                            }
+                            Text {
+                                Layout.fillWidth: true
+                                text: [modelData.start_iso || "", modelData.location || (isSchool ? "Central Primary School" : "Calendar")].filter(Boolean).join(" · ")
+                                font.family: Theme.sans; font.pixelSize: 12; color: Theme.muted
+                                elide: Text.ElideRight
+                            }
+                        }
+                    }
+                }
+            }
+
+            MouseArea {
+                id: agendaArea
+                anchors.fill: parent
+                cursorShape: Qt.PointingHandCursor
+                onClicked: screen.navigate("agenda")
+            }
+            Accessible.role: Accessible.Button
+            Accessible.name: "Open Today's Agenda"
+        }
+    }
+
     // =========================================================================
-    // LAYOUT 1: GUARDIAN VIEW (Prominent Persistent Live Featured Camera + ASTRA)
+    // LAYOUT 1: GUARDIAN VIEW (Prominent Persistent Live Featured Camera + RELAY + ASTRA + Agenda)
     // =========================================================================
     RowLayout {
         visible: screen.layoutMode === "guardian"
         anchors.fill: parent
-        anchors.leftMargin: 28; anchors.rightMargin: 28; anchors.topMargin: 18; anchors.bottomMargin: 18
-        spacing: 26
+        anchors.leftMargin: 26; anchors.rightMargin: 26; anchors.topMargin: 16; anchors.bottomMargin: 16
+        spacing: 24
 
-        // Left 58%: Persistent Featured Live Camera Viewport (Full-bleed cinematic frame)
+        // Left 58%: Persistent Featured Live Camera Viewport + Large Camera Switcher Pills
         ColumnLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
@@ -213,7 +371,6 @@ Item {
             Layout.preferredWidth: screen.width * 0.56
             spacing: 12
 
-            // Featured camera header + independent camera switcher + fullscreen control
             RowLayout {
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
@@ -235,8 +392,6 @@ Item {
                     text: "SENTINEL ARMED"
                     font.family: Theme.sans; font.pixelSize: 13; font.weight: Font.DemiBold; color: Theme.glacier
                 }
-
-                // 1-touch Fullscreen expand
                 Rectangle {
                     visible: screen.featuredEntity !== ""
                     height: 32; radius: 16; implicitWidth: 104
@@ -250,7 +405,6 @@ Item {
                 }
             }
 
-            // Live / Snapshot Featured Camera Canvas (automatically releases stream when suppressed!)
             Rectangle {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
@@ -260,7 +414,6 @@ Item {
                 border.color: "#2280DEF4"
                 clip: true
 
-                // Live HLS player (only active when Guardian View is visible, live mode on, and not covered)
                 Loader {
                     id: guardianLiveLoader
                     anchors.fill: parent
@@ -273,7 +426,6 @@ Item {
                     }
                 }
 
-                // Low-power Snapshot mode fallback (when cameraMode === "snapshot")
                 Loader {
                     anchors.fill: parent
                     active: screen.layoutMode === "guardian" && screen.visible && !screen.suppressed
@@ -285,29 +437,20 @@ Item {
                     }
                 }
 
-                // Graceful unconfigured / offline state
                 ColumnLayout {
                     visible: screen.featuredEntity === ""
                     anchors.centerIn: parent
                     spacing: 10
-                    Text {
-                        Layout.alignment: Qt.AlignHCenter
-                        text: "No featured camera available"
-                        font.family: Theme.display; font.pixelSize: 24; color: Theme.text
-                    }
-                    Text {
-                        Layout.alignment: Qt.AlignHCenter
-                        text: "Select a camera in Settings → Home Screen or open Cameras."
-                        font.family: Theme.sans; font.pixelSize: 15; color: Theme.titanium
-                    }
+                    Text { Layout.alignment: Qt.AlignHCenter; text: "No featured camera available"; font.family: Theme.display; font.pixelSize: 24; color: Theme.text }
+                    Text { Layout.alignment: Qt.AlignHCenter; text: "Select a camera in Settings → Home Screen or open Cameras."; font.family: Theme.sans; font.pixelSize: 15; color: Theme.titanium }
                 }
             }
 
-            // Quick featured-camera switcher strip + pinned favorites (independent of SENTINEL armed camera)
+            // Dedicated camera-switcher pills only (zero unrelated app links!)
             RowLayout {
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
-                spacing: 8
+                spacing: 10
                 visible: screen.cameras.length > 1
                 Repeater {
                     model: screen.cameras.slice(0, 4)
@@ -315,14 +458,16 @@ Item {
                         id: camChip
                         required property var modelData
                         readonly property bool chosen: modelData.id === screen.featuredEntity
-                        height: 30; radius: 15
-                        implicitWidth: camChipTxt.implicitWidth + 20
+                        Layout.fillWidth: true
+                        height: 40; radius: 20
                         color: chosen ? "#2680DEF4" : "#10FFFFFF"
                         border.width: 1; border.color: chosen ? Theme.glacier : "#22B5C5D2"
                         Text {
-                            id: camChipTxt; anchors.centerIn: parent
+                            anchors.centerIn: parent
                             text: camChip.modelData.name || "Cam"
-                            font.family: Theme.sans; font.pixelSize: 13; color: camChip.chosen ? Theme.text : Theme.titanium
+                            font.family: Theme.sans; font.pixelSize: 14; font.weight: camChip.chosen ? Font.DemiBold : Font.Medium
+                            color: camChip.chosen ? Theme.text : Theme.titanium
+                            elide: Text.ElideRight
                         }
                         MouseArea {
                             anchors.fill: parent; cursorShape: Qt.PointingHandCursor
@@ -332,65 +477,67 @@ Item {
                         Accessible.name: "Feature camera " + (camChip.modelData.name || "")
                     }
                 }
-                Item { Layout.fillWidth: true }
-                RowLayout {
-                    visible: Theme.homeShowFavorites && screen.favoriteList.length > 0
-                    spacing: 16
-                    Repeater {
-                        model: screen.favoriteList
-                        delegate: Text {
-                            id: gFav
-                            required property var modelData
-                            text: modelData.label
-                            font.family: Theme.display; font.pixelSize: 16; font.weight: Font.DemiBold
-                            color: gFavArea.pressed ? Theme.glacier : Theme.titanium
-                            MouseArea { id: gFavArea; anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: screen.navigate(gFav.modelData.route) }
-                        }
-                    }
-                }
             }
         }
 
-        // Right 39%: ASTRA Presence, Across-the-Room Time, Room Controls & Contextual Info
+        // Right 42%: Tappable Time→Clock + ASTRA Orb, Front-and-Center RELAY Intercom, Room Lights & Agenda Card
         ColumnLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.minimumWidth: 0
             Layout.preferredWidth: screen.width * 0.40
-            spacing: 18
+            spacing: 14
 
-            // Time + ASTRA Presence Header
+            // Tappable Time (→ Clock Studio) + Interactive ASTRA Orb
             RowLayout {
                 Layout.fillWidth: true
-                spacing: 18
+                spacing: 16
 
-                ColumnLayout {
+                Item {
                     Layout.fillWidth: true
-                    spacing: 2
-                    Text {
-                        text: Qt.formatTime(screen.now, ClockPreferences.clock24h ? "HH:mm" : "h:mm")
-                        font.family: Theme.display; font.pixelSize: Math.min(82, Math.max(56, screen.width * 0.052))
-                        font.weight: Font.DemiBold; color: Theme.text
+                    implicitHeight: timeCol.implicitHeight
+                    ColumnLayout {
+                        id: timeCol
+                        anchors.left: parent.left; anchors.right: parent.right
+                        spacing: 2
+                        Text {
+                            text: Qt.formatTime(screen.now, ClockPreferences.clock24h ? "HH:mm" : "h:mm")
+                            font.family: Theme.display; font.pixelSize: Math.min(76, Math.max(54, screen.width * 0.050))
+                            font.weight: Font.DemiBold; color: timeTap.pressed ? Theme.cyan : Theme.text
+                        }
+                        Text {
+                            text: Qt.formatDate(screen.now, "ddd · MMM d").toUpperCase() + "  ·  CLOCK ›"
+                            font.family: Theme.sans; font.pixelSize: 13; font.letterSpacing: 1.6; color: Theme.titanium
+                        }
                     }
-                    Text {
-                        text: Qt.formatDate(screen.now, "ddd · MMM d").toUpperCase()
-                        font.family: Theme.sans; font.pixelSize: 15; font.letterSpacing: 1.8; color: Theme.titanium
+                    MouseArea {
+                        id: timeTap
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: screen.navigate("clock")
                     }
+                    Accessible.role: Accessible.Button
+                    Accessible.name: "Open Clock Studio"
                 }
 
                 Item {
-                    width: 96; height: 96
+                    width: 86; height: 86
                     AstraOrb {
                         anchors.centerIn: parent
                         stateName: screen.astraState
-                        implicitWidth: 90; implicitHeight: 90
+                        implicitWidth: 82; implicitHeight: 82
                     }
                     MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: screen.navigate("voice") }
                     Accessible.role: Accessible.Button; Accessible.name: "Talk to ASTRA"
                 }
             }
 
-            Rectangle { Layout.fillWidth: true; height: 1; color: "#18B5C5D2" }
+            // Front-and-center RELAY Intercom control
+            Loader {
+                active: screen.layoutMode === "guardian"
+                Layout.fillWidth: true
+                sourceComponent: relayCardComp
+            }
 
             // Room Lighting Controls
             Loader {
@@ -400,27 +547,12 @@ Item {
                 sourceComponent: roomControlsComp
             }
 
-            Rectangle { visible: Theme.homeShowRooms && Theme.homeShowBriefing; Layout.fillWidth: true; height: 1; color: "#18B5C5D2" }
-
-            // Contextual Briefing / Now Playing
-            ColumnLayout {
+            // Dedicated Today's Agenda Card
+            Loader {
                 visible: Theme.homeShowBriefing
+                active: visible && screen.layoutMode === "guardian"
                 Layout.fillWidth: true
-                spacing: 4
-                Text {
-                    text: screen.nowPlaying.length > 0 ? "NOW PLAYING" : "HOUSEHOLD BRIEFING"
-                    font.family: Theme.sans; font.pixelSize: 12; font.letterSpacing: 2.0
-                    color: screen.nowPlaying.length > 0 ? Theme.champagne : Theme.violet
-                }
-                Text {
-                    Layout.fillWidth: true; elide: Text.ElideRight
-                    font.family: Theme.display; font.pixelSize: 21; font.weight: Font.DemiBold; color: Theme.text
-                    text: screen.nowPlaying.length > 0 ? screen.nowPlaying : "Central Primary · Regular Schedule"
-                }
-                MouseArea {
-                    anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                    onClicked: screen.navigate(screen.nowPlaying.length > 0 ? "cinema" : "agenda")
-                }
+                sourceComponent: agendaCardComp
             }
 
             Item { Layout.fillHeight: true }
@@ -428,55 +560,75 @@ Item {
     }
 
     // =========================================================================
-    // LAYOUT 2: INTELLIGENCE VIEW (Prominent ASTRA Focal Stage, Zero Camera Streams)
+    // LAYOUT 2: INTELLIGENCE VIEW (Prominent Time→Clock, ASTRA Orb, RELAY Intercom, Rooms & Agenda)
     // =========================================================================
     RowLayout {
         visible: screen.layoutMode === "intelligence"
         anchors.fill: parent
-        anchors.leftMargin: Math.round(parent.width * 0.045)
-        anchors.rightMargin: Math.round(parent.width * 0.045)
-        anchors.topMargin: Math.round(parent.height * 0.05)
+        anchors.leftMargin: Math.round(parent.width * 0.04)
+        anchors.rightMargin: Math.round(parent.width * 0.04)
+        anchors.topMargin: Math.round(parent.height * 0.04)
         anchors.bottomMargin: Math.round(parent.height * 0.04)
-        spacing: Math.round(parent.width * 0.06)
+        spacing: Math.round(parent.width * 0.05)
 
         ColumnLayout {
             Layout.fillWidth: true; Layout.fillHeight: true
-            Layout.preferredWidth: screen.width * 0.48
+            Layout.preferredWidth: screen.width * 0.46
             spacing: 18
 
-            ColumnLayout {
-                Layout.fillWidth: true; spacing: 2
-                Text {
-                    text: Qt.formatTime(screen.now, ClockPreferences.clock24h ? "HH:mm" : "h:mm")
-                    font.family: Theme.display; font.pixelSize: Math.min(116, Math.max(76, Math.round(screen.width * 0.072)))
-                    font.weight: Font.DemiBold; color: Theme.text
+            // Tappable giant Time (→ Clock Studio)
+            Item {
+                Layout.fillWidth: true
+                implicitHeight: intelTimeCol.implicitHeight
+                ColumnLayout {
+                    id: intelTimeCol
+                    anchors.left: parent.left; anchors.right: parent.right
+                    spacing: 2
+                    Text {
+                        text: Qt.formatTime(screen.now, ClockPreferences.clock24h ? "HH:mm" : "h:mm")
+                        font.family: Theme.display; font.pixelSize: Math.min(112, Math.max(72, Math.round(screen.width * 0.068)))
+                        font.weight: Font.DemiBold; color: intelTimeTap.pressed ? Theme.cyan : Theme.text
+                    }
+                    Text {
+                        text: Qt.formatDate(screen.now, "dddd · MMMM d").toUpperCase() + "  ·  OPEN CLOCK ›"
+                        font.family: Theme.sans; font.pixelSize: 15; font.letterSpacing: 1.8; color: Theme.titanium
+                    }
                 }
-                Text {
-                    text: Qt.formatDate(screen.now, "dddd · MMMM d").toUpperCase()
-                    font.family: Theme.sans; font.pixelSize: 18; font.letterSpacing: 2.0; color: Theme.titanium
+                MouseArea {
+                    id: intelTimeTap
+                    anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                    onClicked: screen.navigate("clock")
                 }
+                Accessible.role: Accessible.Button; Accessible.name: "Open Clock Studio"
             }
 
             RowLayout {
-                Layout.fillWidth: true; Layout.topMargin: 10; spacing: 26
+                Layout.fillWidth: true; spacing: 24
                 Item {
-                    width: 156; height: 156
-                    AstraOrb { id: intelOrb; anchors.centerIn: parent; stateName: screen.astraState; implicitWidth: 148; implicitHeight: 148 }
+                    width: 140; height: 140
+                    AstraOrb { id: intelOrb; anchors.centerIn: parent; stateName: screen.astraState; implicitWidth: 132; implicitHeight: 132 }
                     MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: screen.navigate("voice") }
                     Accessible.role: Accessible.Button; Accessible.name: "Talk to ASTRA"
                 }
                 ColumnLayout {
                     Layout.fillWidth: true; spacing: 6
-                    Text { text: "ASTRA"; font.family: Theme.display; font.pixelSize: 34; font.letterSpacing: 3.0; font.weight: Font.DemiBold; color: Theme.text }
-                    Text { text: screen.assistant.stateLabel || (intelOrb.statusText + " · Local GPU"); font.family: Theme.sans; font.pixelSize: 18; color: Theme.glacier }
-                    Text { text: "Say ASTRA or tap to speak"; font.family: Theme.sans; font.pixelSize: 15; color: "#7C93AA" }
+                    Text { text: "ASTRA"; font.family: Theme.display; font.pixelSize: 32; font.letterSpacing: 3.0; font.weight: Font.DemiBold; color: Theme.text }
+                    Text { text: screen.assistant.stateLabel || (intelOrb.statusText + " · Local GPU"); font.family: Theme.sans; font.pixelSize: 17; color: Theme.glacier }
+                    Text { text: "Say ASTRA or tap orb to speak"; font.family: Theme.sans; font.pixelSize: 14; color: "#7C93AA" }
                 }
+            }
+
+            // Front-and-center RELAY Intercom card
+            Loader {
+                active: screen.layoutMode === "intelligence"
+                Layout.fillWidth: true
+                sourceComponent: relayCardComp
             }
 
             Item { Layout.fillHeight: true }
 
             RowLayout {
-                Layout.fillWidth: true; spacing: 12
+                Layout.fillWidth: true; spacing: 10
                 Repeater {
                     model: [
                         { label: "Ask ASTRA", action: "voice" },
@@ -487,9 +639,9 @@ Item {
                     delegate: Rectangle {
                         id: iPill
                         required property var modelData
-                        height: 48; radius: 24; Layout.fillWidth: true
+                        height: 46; radius: 23; Layout.fillWidth: true
                         color: "#12FFFFFF"; border.width: 1; border.color: "#24B5C5D2"
-                        Text { anchors.centerIn: parent; text: iPill.modelData.label; font.family: Theme.display; font.pixelSize: 17; font.weight: Font.DemiBold; color: Theme.text }
+                        Text { anchors.centerIn: parent; text: iPill.modelData.label; font.family: Theme.display; font.pixelSize: 16; font.weight: Font.DemiBold; color: Theme.text }
                         MouseArea {
                             anchors.fill: parent; cursorShape: Qt.PointingHandCursor
                             onClicked: {
@@ -508,8 +660,8 @@ Item {
 
         ColumnLayout {
             Layout.fillWidth: true; Layout.fillHeight: true
-            Layout.preferredWidth: screen.width * 0.44
-            spacing: 20
+            Layout.preferredWidth: screen.width * 0.46
+            spacing: 16
 
             Loader {
                 visible: Theme.homeShowRooms
@@ -518,54 +670,33 @@ Item {
                 sourceComponent: roomControlsComp
             }
 
-            Rectangle { Layout.fillWidth: true; height: 1; color: "#18B5C5D2" }
-
             RowLayout {
                 Layout.fillWidth: true; spacing: 14
-                Rectangle { width: 12; height: 12; radius: 6; color: screen.core.cameraMonitoring ? Theme.glacier : "#5E7287" }
+                Rectangle { width: 10; height: 10; radius: 5; color: screen.core.cameraMonitoring ? Theme.glacier : "#5E7287" }
                 ColumnLayout {
                     Layout.fillWidth: true; spacing: 2
-                    Text { text: screen.core.cameraMonitoring ? "SENTINEL · Bedroom Armed" : "SENTINEL · Standby"; font.family: Theme.display; font.pixelSize: 21; font.weight: Font.DemiBold; color: Theme.text }
-                    Text { text: "Sound monitoring active · Volume preserved"; font.family: Theme.sans; font.pixelSize: 15; color: Theme.titanium }
+                    Text { text: screen.core.cameraMonitoring ? "SENTINEL · Bedroom Armed" : "SENTINEL · Standby"; font.family: Theme.display; font.pixelSize: 19; font.weight: Font.DemiBold; color: Theme.text }
+                    Text { text: "Sound monitoring active · Volume preserved"; font.family: Theme.sans; font.pixelSize: 14; color: Theme.titanium }
                 }
                 Text {
-                    text: "Open Feed →"; font.family: Theme.display; font.pixelSize: 17; font.weight: Font.DemiBold; color: Theme.glacier
+                    text: "Open Feed →"; font.family: Theme.display; font.pixelSize: 16; font.weight: Font.DemiBold; color: Theme.glacier
                     MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: screen.navigate("cameras") }
                 }
             }
 
-            Rectangle { visible: Theme.homeShowBriefing; Layout.fillWidth: true; height: 1; color: "#18B5C5D2" }
-
-            ColumnLayout {
+            Loader {
                 visible: Theme.homeShowBriefing
-                Layout.fillWidth: true; spacing: 6
-                Text { text: screen.nowPlaying.length > 0 ? "NOW PLAYING" : "TODAY · HOUSEHOLD BRIEFING"; font.family: Theme.sans; font.pixelSize: 13; font.letterSpacing: 2.2; color: screen.nowPlaying.length > 0 ? Theme.champagne : Theme.violet }
-                Text { Layout.fillWidth: true; elide: Text.ElideRight; font.family: Theme.display; font.pixelSize: 24; font.weight: Font.DemiBold; color: Theme.text; text: screen.nowPlaying.length > 0 ? screen.nowPlaying : "Central Primary · Regular Schedule" }
-                Text { Layout.fillWidth: true; wrapMode: Text.WordWrap; font.family: Theme.sans; font.pixelSize: 15; color: Theme.titanium; text: screen.nowPlaying.length > 0 ? "Tap to open Entertainment playback controls." : "Tap for full Agenda, school notices, and upcoming events." }
+                active: visible && screen.layoutMode === "intelligence"
+                Layout.fillWidth: true
+                sourceComponent: agendaCardComp
             }
 
             Item { Layout.fillHeight: true }
-
-            RowLayout {
-                visible: Theme.homeShowFavorites
-                Layout.fillWidth: true; spacing: 24
-                Repeater {
-                    model: screen.favoriteList
-                    delegate: Text {
-                        id: iFav
-                        required property var modelData
-                        text: modelData.label
-                        font.family: Theme.display; font.pixelSize: 18; font.weight: Font.DemiBold; color: Theme.titanium
-                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: screen.navigate(iFav.modelData.route) }
-                    }
-                }
-            }
         }
     }
 
     // =========================================================================
-    // LAYOUT 3: SURVEILLANCE VIEW (Multi-Camera Monitoring + Compact ASTRA Strip)
-    // Optimized for ATLAS & SOVEREIGN: 1 primary live stream + low-power snapshots
+    // LAYOUT 3: SURVEILLANCE VIEW (Multi-Camera Monitoring + RELAY Intercom + Tappable Time)
     // =========================================================================
     ColumnLayout {
         visible: screen.layoutMode === "surveillance"
@@ -573,7 +704,6 @@ Item {
         anchors.leftMargin: 24; anchors.rightMargin: 24; anchors.topMargin: 14; anchors.bottomMargin: 14
         spacing: 14
 
-        // Compact integrated ASTRA & Time header bar
         RowLayout {
             Layout.fillWidth: true
             spacing: 16
@@ -588,16 +718,24 @@ Item {
             }
             Text {
                 text: screen.cameras.length + " camera" + (screen.cameras.length === 1 ? "" : "s") + " · Tap any feed for fullscreen live audio"
-                font.family: Theme.sans; font.pixelSize: 15; color: Theme.titanium
+                font.family: Theme.sans; font.pixelSize: 14; color: Theme.titanium
                 Layout.fillWidth: true
+                elide: Text.ElideRight
+            }
+            TerminalButton {
+                text: "RELAY Intercom"
+                glyphName: "signal"
+                primary: true
+                onClicked: screen.openRelay()
             }
             Text {
                 text: Qt.formatTime(screen.now, ClockPreferences.clock24h ? "HH:mm" : "h:mm AP")
                 font.family: Theme.display; font.pixelSize: 24; font.weight: Font.DemiBold; color: Theme.text
+                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: screen.navigate("clock") }
+                Accessible.role: Accessible.Button; Accessible.name: "Open Clock Studio"
             }
         }
 
-        // Responsive 2x2 multi-camera grid (only index 0 runs live HLS to protect Fire HD 10 decoder!)
         GridLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
@@ -621,7 +759,6 @@ Item {
                     border.color: isArmed ? Theme.glacier : "#22B5C5D2"
                     clip: true
 
-                    // Primary camera uses LiveCameraView when live mode is active; others use lightweight CameraSnapshot
                     Loader {
                         anchors.fill: parent
                         active: screen.layoutMode === "surveillance" && camCell.isPrimary && screen.liveStreamAllowed
@@ -644,7 +781,6 @@ Item {
                         }
                     }
 
-                    // Clean floating top-left camera identity & mode badge (on snapshot cells only; LiveCameraView renders its own header)
                     Rectangle {
                         visible: !camCell.isPrimary || Theme.homeCameraMode !== "live"
                         anchors.left: parent.left; anchors.top: parent.top; anchors.margins: 12
@@ -661,7 +797,6 @@ Item {
                         }
                     }
 
-                    // Tap any secondary feed to open fullscreen live audio/video
                     MouseArea {
                         visible: !camCell.isPrimary || Theme.homeCameraMode !== "live"
                         anchors.fill: parent

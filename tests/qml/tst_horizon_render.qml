@@ -139,6 +139,12 @@ TestCase {
         VoiceController.media.seekable = true
         VoiceController.media.queue = [VoiceController.media.current, { id: "trk-2", title: "Wait", source_name: "M83" }]
 
+        VoiceController.relay.state = {
+            peers: [
+                { terminal_id: "sovereign-firehd10-bedroom", name: "SOVEREIGN", online: true }
+            ],
+            sessions: []
+        }
         Theme.preset = "obsidian"
         Theme.homeCameraMode = "live"
         Theme.homeShowRooms = true
@@ -282,14 +288,20 @@ TestCase {
         seedRealisticState()
 
         // 1. Primary screens at both tablet resolutions (1280x800 & 1920x1200)
+        const homeInit = function(item) {
+            item.homeAgendaEvents = [
+                { title: "Central Primary · Regular Schedule (3:15 PM)", start_iso: "Today", source: "school" },
+                { title: "Soccer Practice — Field 4", start_iso: "5:30 PM", location: "North Park", source: "calendar" }
+            ]
+        }
         for (const sz of [[1280, 800], [1920, 1200]]) {
             const w = sz[0], h = sz[1]
             Theme.homeLayout = "guardian"
-            capture("full_01_home_guardian", w, h, { activeSection: "command", bodyComp: homeComp })
+            capture("full_01_home_guardian", w, h, { activeSection: "command", bodyComp: homeComp, bodyInit: homeInit })
             Theme.homeLayout = "intelligence"
-            capture("full_02_home_intelligence", w, h, { activeSection: "command", bodyComp: homeComp })
+            capture("full_02_home_intelligence", w, h, { activeSection: "command", bodyComp: homeComp, bodyInit: homeInit })
             Theme.homeLayout = "surveillance"
-            capture("full_03_home_surveillance", w, h, { activeSection: "command", bodyComp: homeComp })
+            capture("full_03_home_surveillance", w, h, { activeSection: "command", bodyComp: homeComp, bodyInit: homeInit })
             capture("full_04_environment_lighting", w, h, { activeSection: "lighting", bodyComp: lightingComp })
             capture("full_05_cameras_sentinel", w, h, { activeSection: "cameras", bodyComp: camerasComp })
             capture("full_06_astra_intelligence", w, h, { activeSection: "voice", bodyComp: astraComp })
