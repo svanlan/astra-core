@@ -174,10 +174,10 @@ TestCase {
             capture("08_alarms", w, h, { activeSection: "clock", bodyComp: clockComp, clockTab: 2 })
             capture("09_stopwatch", w, h, { activeSection: "clock", bodyComp: clockComp, clockTab: 3 })
 
-            // Instant-receive incoming intercom session (receiving mic hard-OFF)
+            // Instant-receive incoming intercom session (receiving mic hard-OFF, TALK ready to hold)
             VoiceController.relay.state = {
                 peers: [{ id: "sov-1", name: "SOVEREIGN", room: "Downstairs", online: true, sentinel: false, activity: "Home" }],
-                sessions: [{ id: "inst-1", kind: "intercom", status: "active", instant: true, source_name: "SOVEREIGN", target_name: "ATLAS", incoming: true, muted: [], talker: "sov-1" }]
+                sessions: [{ id: "inst-1", kind: "intercom", status: "active", instant: true, source_name: "SOVEREIGN", target_name: "ATLAS", incoming: true, muted: [], talker: "" }]
             }
             capture("10_intercom_incoming", w, h, { activeSection: "command", bodyComp: homeComp, showRelay: true })
             VoiceController.relay.state = { peers: [], sessions: [] }

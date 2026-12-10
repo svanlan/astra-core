@@ -3,7 +3,8 @@ import QtQuick
 import QtQuick.Layouts
 import Astra
 
-// Fixed, non-scrolling 5-destination HORIZON bottom navigation dock with ASTRA centered.
+// Refined 2051 HORIZON 5-destination bottom navigation:
+// Continuous luminous bar with floating centered ASTRA orb, zero rectangular button boxes.
 Rectangle {
     id: dock
     property string activeSection: "command"
@@ -14,17 +15,17 @@ Rectangle {
     signal navigate(string sectionKey)
     signal toggleApplications()
 
-    implicitHeight: 78
-    color: Theme.rail
-    opacity: dimmed ? 0.55 : 1.0
+    implicitHeight: 74
+    color: "#060A10"
+    opacity: dimmed ? 0.35 : 1.0
 
-    // Top specular hairline
+    // Subtle top horizon hairline
     Rectangle {
         anchors.top: parent.top
         anchors.left: parent.left
         anchors.right: parent.right
         height: 1
-        color: Theme.hairline
+        color: "#2280DEF4"
     }
 
     readonly property string activeDest: {
@@ -46,9 +47,9 @@ Rectangle {
 
     RowLayout {
         anchors.fill: parent
-        anchors.leftMargin: 24
-        anchors.rightMargin: 24
-        spacing: 8
+        anchors.leftMargin: 32
+        anchors.rightMargin: 32
+        spacing: 0
 
         Repeater {
             model: dock.items
@@ -60,64 +61,62 @@ Rectangle {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
 
+                // Subtle luminous glow behind active item (no rectangular border)
                 Rectangle {
+                    visible: navSlot.selected
                     anchors.centerIn: parent
-                    width: Math.min(parent.width - 8, navSlot.isCenter ? 168 : 156)
-                    height: 60
-                    radius: navSlot.isCenter ? 30 : 16
-                    color: navSlot.selected ? Theme.elevated : "transparent"
-                    border.width: navSlot.selected ? 1.5 : 0
-                    border.color: navSlot.isCenter ? Theme.violet : Theme.glacier
+                    width: navSlot.isCenter ? 132 : 120
+                    height: 44
+                    radius: 22
+                    color: navSlot.isCenter ? "#26A899ED" : "#1A80DEF4"
+                }
 
-                    RowLayout {
-                        anchors.centerIn: parent
-                        spacing: 10
+                RowLayout {
+                    anchors.centerIn: parent
+                    spacing: 10
 
-                        AstraOrb {
-                            visible: navSlot.isCenter
-                            compact: true
-                            implicitWidth: 34
-                            implicitHeight: 34
-                            stateName: dock.astraState
-                        }
-
-                        Glyph {
-                            visible: !navSlot.isCenter
-                            name: navSlot.modelData.icon
-                            width: 22; height: 22
-                            ink: navSlot.selected ? Theme.glacier : Theme.titanium
-                        }
-
-                        Text {
-                            text: navSlot.modelData.label
-                            font.family: navSlot.isCenter ? Theme.display : Theme.sans
-                            font.pixelSize: navSlot.isCenter ? 19 : 17
-                            font.weight: navSlot.selected || navSlot.isCenter ? Font.DemiBold : Font.Medium
-                            color: navSlot.selected ? Theme.text : Theme.titanium
-                        }
+                    AstraOrb {
+                        visible: navSlot.isCenter
+                        compact: true
+                        implicitWidth: 38
+                        implicitHeight: 38
+                        stateName: dock.astraState
                     }
 
-                    // Active bottom accent bar
-                    Rectangle {
-                        visible: navSlot.selected && !navSlot.isCenter
-                        anchors.bottom: parent.bottom
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        width: 40
-                        height: 3
-                        radius: 2
-                        color: Theme.glacier
+                    Glyph {
+                        visible: !navSlot.isCenter
+                        name: navSlot.modelData.icon
+                        width: 21; height: 21
+                        ink: navSlot.selected ? Theme.glacier : "#6D8296"
                     }
 
-                    MouseArea {
-                        anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: {
-                            if (navSlot.modelData.id === "applications") {
-                                dock.toggleApplications()
-                            } else {
-                                dock.navigate(navSlot.modelData.route)
-                            }
-                        }
+                    Text {
+                        text: navSlot.modelData.label
+                        font.family: navSlot.isCenter ? Theme.display : Theme.sans
+                        font.pixelSize: navSlot.isCenter ? 20 : 17
+                        font.letterSpacing: navSlot.isCenter ? 1.4 : 0.4
+                        font.weight: navSlot.selected || navSlot.isCenter ? Font.DemiBold : Font.Normal
+                        color: navSlot.selected ? Theme.text : "#7F95AA"
+                    }
+                }
+
+                // Luminous indicator line at bottom edge
+                Rectangle {
+                    visible: navSlot.selected
+                    anchors.bottom: parent.bottom
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    width: navSlot.isCenter ? 48 : 32
+                    height: 2.5
+                    radius: 2
+                    color: navSlot.isCenter ? Theme.violet : Theme.glacier
+                }
+
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                        if (navSlot.modelData.id === "applications") dock.toggleApplications()
+                        else dock.navigate(navSlot.modelData.route)
                     }
                 }
 
