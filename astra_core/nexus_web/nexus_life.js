@@ -40,15 +40,43 @@
       const d = await N().api("/nexus-api/calendar/overview");
       const cfg = d.config || {};
       const ag = d.agenda || {};
+      const connected = !!(cfg.ical_configured || cfg.oauth_configured);
+      const emailIn = el("input", { type: "email", class: "apex-input", placeholder: "endoflineprod@gmail.com", value: cfg.account_email || "endoflineprod@gmail.com" });
+      const icalIn = el("input", { type: "password", class: "apex-input", placeholder: "Paste Secret address in iCal format (https://calendar.google.com/calendar/ical/.../basic.ics)" });
+      const icalForm = el("form", { class: "apex-form", style: "margin-bottom:14px;padding:12px;border:1px solid rgba(255,255,255,0.08);border-radius:12px" },
+        el("div", { class: "card-subtitle", style: "margin-bottom:8px" }, "Private iCal (.ics) Sync — Zero Google Cloud, never expires. Paste once and ASTRA stays synced automatically."),
+        el("div", { class: "view-grid-2" }, emailIn, icalIn),
+        el("div", { class: "dialog-actions", style: "margin-top:8px" },
+          el("button", { type: "submit", class: "btn-primary btn-xs" }, cfg.ical_configured ? "Update iCal URL & Sync" : "Save iCal URL & Sync")
+        )
+      );
+      icalForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const url = icalIn.value.trim();
+        if (!url) { N().toast("Paste your Google Calendar Secret iCal URL first.", true); return; }
+        try {
+          const r = await N().api("/nexus-api/calendar/ical", {
+            method: "PUT",
+            body: { account_email: emailIn.value.trim(), ical_url: url, calendar_name: emailIn.value.trim() || "Google Calendar", timezone: cfg.timezone || "America/Chicago" },
+          });
+          const s = r.sync || {};
+          N().toast(s.ok ? `Connected! Synced ${s.synced} calendar events.` : (s.error || "Saved URL, sync failed."), !s.ok);
+          icalIn.value = "";
+          refresh();
+        } catch (err) {
+          N().toast(err.message || "Failed to save iCal URL", true);
+        }
+      });
+
       body.appendChild(
         el("section", { class: "glass-card" },
           el("div", { class: "card-head" },
             el("div", {},
               el("h3", { class: "card-title" }, "Google Calendar & ASTRA AGENDA"),
-              el("span", { class: "card-subtitle" }, `Timezone: ${cfg.timezone || "America/Chicago"} · Write access: ${cfg.write_enabled ? "Enabled" : "Read-only"} · Last sync: ${cfg.last_sync_at || "Never"}`)
+              el("span", { class: "card-subtitle" }, `Account: ${cfg.account_email || "Not linked"} · Timezone: ${cfg.timezone || "America/Chicago"} · Last sync: ${cfg.last_sync_at || "Never"}`)
             ),
             el("div", { class: "cc-att-actions" },
-              N().statusPill(cfg.oauth_configured ? "OAuth Configured" : "Awaiting OAuth", cfg.oauth_configured ? "ok" : "warn"),
+              N().statusPill(cfg.ical_configured ? "iCal Connected" : cfg.oauth_configured ? "OAuth Configured" : "Not Connected", connected ? "ok" : "warn"),
               A().actionButton({
                 label: "Sync Now", className: "btn-primary btn-xs",
                 onClick: async () => {
@@ -59,6 +87,7 @@
               })
             )
           ),
+          icalForm,
           el("div", { class: "feed-list" },
             ...((ag.upcoming_events || []).length
               ? ag.upcoming_events.slice(0, 12).map((ev) =>
@@ -70,7 +99,7 @@
                     N().statusPill(ev.source.toUpperCase(), ev.source === "school" ? "warn" : "info")
                   )
                 )
-              : [el("div", { class: "empty-state" }, "No upcoming events cached yet. Connect Google OAuth or add a local/school event below.")])
+              : [el("div", { class: "empty-state" }, "No upcoming events cached yet. Paste your Private iCal URL above to sync Google Calendar.")])
           )
         )
       );

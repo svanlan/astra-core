@@ -56,6 +56,173 @@ class CalendarOAuthConfig(BaseModel):
     write_enabled: bool = False
 
 
+class CalendarIcalConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    ical_url: str = Field(min_length=12, max_length=1024)
+    account_email: str = Field(default="", max_length=160)
+    calendar_name: str = Field(default="Google Calendar", max_length=80)
+    timezone: str = Field(default="America/Chicago", max_length=64)
+
+
+def _ics_unescape(val: str) -> str:
+    return (
+        val.replace("\\n", "\n")
+        .replace("\\N", "\n")
+        .replace("\\,", ",")
+        .replace("\\;", ";")
+        .replace("\\\\", "\\")
+        .strip()
+    )
+
+
+def _parse_ics_dt(raw_val: str, params: str, default_tz: ZoneInfo) -> tuple[datetime | None, bool]:
+    val = raw_val.strip()
+    if not val:
+        return None, False
+    if "VALUE=DATE" in params.upper() or (len(val) == 8 and val.isdigit()):
+        try:
+            d = datetime.strptime(val[:8], "%Y%m%d").replace(tzinfo=default_tz)
+            return d, True
+        except ValueError:
+            return None, False
+    tz = default_tz
+    m = re.search(r"TZID=([^;:]+)", params, re.I)
+    if m:
+        try:
+            tz = ZoneInfo(m.group(1).strip().strip('"'))
+        except Exception:
+            tz = default_tz
+    try:
+        if val.endswith("Z"):
+            dt = datetime.strptime(val[:15], "%Y%m%dT%H%M%S").replace(tzinfo=timezone.utc).astimezone(default_tz)
+        else:
+            dt = datetime.strptime(val[:15], "%Y%m%dT%H%M%S").replace(tzinfo=tz).astimezone(default_tz)
+        return dt, False
+    except ValueError:
+        return None, False
+
+
+def parse_ics_events(raw_text: str, tz_name: str, window_start: datetime, window_end: datetime, calendar_name: str = "Google Calendar") -> list[dict[str, Any]]:
+    """Zero-dependency RFC 5545 VEVENT parser supporting UTC, TZID, all-day, and basic RRULEs."""
+    tz = ZoneInfo(tz_name or "America/Chicago")
+    # Unfold RFC 5545 continuation lines
+    unfolded = re.sub(r"\r?\n[ \t]", "", raw_text or "")
+    lines = unfolded.splitlines()
+    events: list[dict[str, Any]] = []
+    cur: dict[str, Any] | None = None
+    cal_name = calendar_name
+
+    for line in lines:
+        if line == "BEGIN:VEVENT":
+            cur = {"rrule": "", "status": "CONFIRMED", "exdates": set()}
+            continue
+        if line == "END:VEVENT" and cur is not None:
+            if cur.get("status", "").upper() != "CANCELLED" and cur.get("start") is not None:
+                st: datetime = cur["start"]
+                en: datetime | None = cur.get("end")
+                dur = (en - st) if (en and en > st) else timedelta(hours=1)
+                all_day = bool(cur.get("all_day"))
+                uid = cur.get("uid") or uuid4().hex[:12]
+                title = cur.get("summary") or "(No title)"
+                loc = cur.get("location") or ""
+                desc = (cur.get("description") or "")[:1000]
+                rrule = cur.get("rrule") or ""
+                exdates = cur.get("exdates") or set()
+
+                occurrences: list[datetime] = []
+                if not rrule:
+                    if st <= window_end and (st + dur) >= window_start:
+                        occurrences.append(st)
+                else:
+                    parts = dict(p.split("=", 1) for p in rrule.split(";") if "=" in p)
+                    freq = parts.get("FREQ", "").upper()
+                    interval = max(1, int(parts.get("INTERVAL", "1") or "1"))
+                    count_lim = int(parts["COUNT"]) if "COUNT" in parts and parts["COUNT"].isdigit() else 500
+                    until_dt = None
+                    if "UNTIL" in parts:
+                        until_dt, _ = _parse_ics_dt(parts["UNTIL"], "", tz)
+                    occ = st
+                    seen = 0
+                    while occ <= window_end and seen < count_lim:
+                        if until_dt and occ > until_dt:
+                            break
+                        if occ + dur >= window_start and occ.date().isoformat() not in exdates:
+                            occurrences.append(occ)
+                        seen += 1
+                        if freq == "DAILY":
+                            occ = occ + timedelta(days=interval)
+                        elif freq == "WEEKLY":
+                            occ = occ + timedelta(weeks=interval)
+                        elif freq == "MONTHLY":
+                            m_idx = occ.month - 1 + interval
+                            y_new = occ.year + m_idx // 12
+                            m_new = (m_idx % 12) + 1
+                            day_new = min(occ.day, 28)
+                            occ = occ.replace(year=y_new, month=m_new, day=day_new)
+                        elif freq == "YEARLY":
+                            occ = occ.replace(year=occ.year + interval)
+                        else:
+                            break
+                        if len(occurrences) >= 60:
+                            break
+
+                for idx, occ_st in enumerate(occurrences):
+                    occ_en = occ_st + dur
+                    eid = f"ical:{uid}" if not rrule else f"ical:{uid}:{occ_st.date().isoformat()}"
+                    events.append({
+                        "id": eid,
+                        "calendar_name": cal_name,
+                        "source": "google",
+                        "title": title,
+                        "start_iso": occ_st.date().isoformat() if all_day else occ_st.isoformat(timespec="seconds"),
+                        "end_iso": occ_en.date().isoformat() if all_day else occ_en.isoformat(timespec="seconds"),
+                        "all_day": all_day,
+                        "location": loc,
+                        "description": desc,
+                    })
+            cur = None
+            continue
+
+        if ":" not in line:
+            continue
+        left, val = line.split(":", 1)
+        prop_parts = left.split(";", 1)
+        prop = prop_parts[0].upper()
+        params = prop_parts[1] if len(prop_parts) > 1 else ""
+
+        if cur is None:
+            if prop == "X-WR-CALNAME" and val.strip():
+                cal_name = _ics_unescape(val)[:80]
+            continue
+
+        if prop == "UID":
+            cur["uid"] = val.strip()[:120]
+        elif prop == "SUMMARY":
+            cur["summary"] = _ics_unescape(val)[:160]
+        elif prop == "LOCATION":
+            cur["location"] = _ics_unescape(val)[:160]
+        elif prop == "DESCRIPTION":
+            cur["description"] = _ics_unescape(val)
+        elif prop == "STATUS":
+            cur["status"] = val.strip()
+        elif prop == "RRULE":
+            cur["rrule"] = val.strip()
+        elif prop == "DTSTART":
+            dt, is_all_day = _parse_ics_dt(val, params, tz)
+            cur["start"] = dt
+            cur["all_day"] = is_all_day
+        elif prop == "DTEND":
+            dt, _ = _parse_ics_dt(val, params, tz)
+            cur["end"] = dt
+        elif prop == "EXDATE":
+            for item in val.split(","):
+                dt, _ = _parse_ics_dt(item, params, tz)
+                if dt:
+                    cur["exdates"].add(dt.date().isoformat())
+
+    return events
+
+
 class LocalCalendarEventForm(BaseModel):
     model_config = ConfigDict(extra="forbid")
     id: str | None = Field(default=None, max_length=80)
@@ -95,9 +262,13 @@ class CalendarService:
                     sync_token TEXT NOT NULL DEFAULT '',
                     last_sync_at TEXT NOT NULL DEFAULT '',
                     last_error TEXT NOT NULL DEFAULT '',
-                    oauth_configured INTEGER NOT NULL DEFAULT 0
+                    oauth_configured INTEGER NOT NULL DEFAULT 0,
+                    ical_configured INTEGER NOT NULL DEFAULT 0
                 )
             """)
+            cols = {r["name"] for r in db.execute("PRAGMA table_info(calendar_config)").fetchall()}
+            if "ical_configured" not in cols:
+                db.execute("ALTER TABLE calendar_config ADD COLUMN ical_configured INTEGER NOT NULL DEFAULT 0")
             db.execute("""
                 CREATE TABLE IF NOT EXISTS calendar_events (
                     id TEXT PRIMARY KEY,
@@ -121,13 +292,83 @@ class CalendarService:
             if not row:
                 return {
                     "account_email": "", "calendar_id": "primary", "timezone": self.default_tz,
-                    "write_enabled": False, "last_sync_at": "", "last_error": "", "oauth_configured": False,
+                    "write_enabled": False, "last_sync_at": "", "last_error": "",
+                    "oauth_configured": False, "ical_configured": False,
                 }
             d = dict(row)
             d["write_enabled"] = bool(d["write_enabled"])
             d["oauth_configured"] = bool(d["oauth_configured"])
+            d["ical_configured"] = bool(d.get("ical_configured", 0))
             d.pop("sync_token", None)
             return d
+
+    def save_ical_config(self, form: CalendarIcalConfig) -> dict[str, Any]:
+        url = form.ical_url.strip()
+        if not (url.startswith("https://") or url.startswith("http://")):
+            raise ValueError("Private iCal URL must start with https://")
+        if self.vault is not None:
+            self.vault.save(
+                "google-calendar-ical",
+                Credential(
+                    description="Google Calendar Private iCal (.ics) URL",
+                    kind="token",
+                    token=SecretStr(json.dumps({
+                        "ical_url": url,
+                        "calendar_name": form.calendar_name or "Google Calendar",
+                    })),
+                ),
+            )
+        with self._connect() as db:
+            db.execute(
+                """INSERT OR REPLACE INTO calendar_config
+                   (id, account_email, calendar_id, timezone, write_enabled, sync_token, last_sync_at, last_error, oauth_configured, ical_configured)
+                   VALUES (1, ?, ?, ?, 0, '',
+                           COALESCE((SELECT last_sync_at FROM calendar_config WHERE id=1), ''), '',
+                           COALESCE((SELECT oauth_configured FROM calendar_config WHERE id=1), 0), 1)""",
+                (form.account_email.strip(), form.calendar_name or "Google Calendar", form.timezone or self.default_tz),
+            )
+        return self.get_config()
+
+    async def sync_ical(self) -> dict[str, Any]:
+        cfg = self.get_config()
+        if not cfg.get("ical_configured") or self.vault is None:
+            return {"ok": False, "synced": 0, "error": "Private iCal URL is not configured yet."}
+        resolved = self.vault.resolve("google-calendar-ical")
+        raw = (resolved or {}).get("token") if isinstance(resolved, dict) else None
+        if not raw:
+            return {"ok": False, "synced": 0, "error": "Private iCal secret missing from Credential Vault."}
+        data = json.loads(raw)
+        url = data.get("ical_url", "").strip()
+        cal_name = data.get("calendar_name") or cfg.get("calendar_id") or "Google Calendar"
+        tz_name = cfg.get("timezone") or self.default_tz
+        try:
+            async with httpx.AsyncClient(timeout=20.0, follow_redirects=True, trust_env=False) as c:
+                resp = await c.get(url)
+                resp.raise_for_status()
+                ics_text = resp.text
+            tz = ZoneInfo(tz_name)
+            now_local = datetime.now(tz)
+            w_start = (now_local - timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+            w_end = (now_local + timedelta(days=30)).replace(hour=23, minute=59, second=59, microsecond=0)
+            parsed = parse_ics_events(ics_text, tz_name, w_start, w_end, calendar_name=cal_name)
+            now_s = _now_iso()
+            with self._connect() as db:
+                db.execute("DELETE FROM calendar_events WHERE id LIKE 'ical:%'")
+                for ev in parsed:
+                    db.execute(
+                        """INSERT OR REPLACE INTO calendar_events
+                           (id, calendar_name, source, title, start_iso, end_iso, all_day, location, description, status, updated_at)
+                           VALUES (?, ?, 'google', ?, ?, ?, ?, ?, ?, 'confirmed', ?)""",
+                        (ev["id"], ev["calendar_name"], ev["title"], ev["start_iso"], ev["end_iso"],
+                         int(ev["all_day"]), ev["location"], ev["description"], now_s),
+                    )
+                db.execute("UPDATE calendar_config SET last_sync_at=?, last_error='' WHERE id=1", (now_s,))
+            return {"ok": True, "synced": len(parsed), "mode": "ical", "synced_at": now_s}
+        except Exception as exc:
+            err = str(exc)[:220]
+            with self._connect() as db:
+                db.execute("UPDATE calendar_config SET last_error=? WHERE id=1", (err,))
+            return {"ok": False, "synced": 0, "error": err}
 
     def save_oauth_config(self, form: CalendarOAuthConfig) -> dict[str, Any]:
         has_oauth = bool(form.client_id and form.refresh_token)
@@ -173,8 +414,10 @@ class CalendarService:
 
     async def sync_google(self) -> dict[str, Any]:
         cfg = self.get_config()
+        if cfg.get("ical_configured"):
+            return await self.sync_ical()
         if not cfg["oauth_configured"] or self.vault is None:
-            return {"ok": False, "synced": 0, "error": "Google Calendar OAuth is not configured yet. Add OAuth credentials in NEXUS Calendar Administration."}
+            return {"ok": False, "synced": 0, "error": "Google Calendar is not connected yet. Paste your Private iCal (.ics) URL in NEXUS Calendar Administration."}
         resolved = self.vault.resolve("google-calendar-oauth")
         raw = (resolved or {}).get("token") if isinstance(resolved, dict) else None
         if not raw:
@@ -306,7 +549,8 @@ class CalendarService:
             "timezone": cfg["timezone"],
             "today": today_str,
             "tomorrow": tom_str,
-            "oauth_configured": cfg["oauth_configured"],
+            "oauth_configured": cfg["oauth_configured"] or cfg.get("ical_configured", False),
+            "ical_configured": cfg.get("ical_configured", False),
             "last_sync_at": cfg["last_sync_at"],
             "school_today": school_today,
             "school_tomorrow": school_tomorrow,
@@ -370,6 +614,14 @@ def install_nexus_calendar(app, store, vault, headers, read_json, ApiError, chec
         form = await read_json(request, CalendarOAuthConfig, limit=8192)
         return response({"ok": True, "config": await asyncio.to_thread(cal.save_oauth_config, form)})
 
+    @app.put("/nexus-api/calendar/ical", include_in_schema=False)
+    async def calendar_save_ical(request: Request):
+        await require_admin(request)
+        form = await read_json(request, CalendarIcalConfig, limit=8192)
+        cfg = await asyncio.to_thread(cal.save_ical_config, form)
+        sync_res = await cal.sync_ical()
+        return response({"ok": sync_res.get("ok", True), "config": await asyncio.to_thread(cal.get_config), "sync": sync_res})
+
     @app.post("/nexus-api/calendar/sync", include_in_schema=False)
     async def calendar_sync(request: Request):
         check_origin(request)
@@ -391,5 +643,23 @@ def install_nexus_calendar(app, store, vault, headers, read_json, ApiError, chec
         # Authenticated terminal endpoint (reuses conversation identity if attached)
         school = getattr(app.state, "school_service", None)
         return JSONResponse(await asyncio.to_thread(cal.agenda_snapshot, school, 14), headers={"Cache-Control": "no-store"})
+
+    async def _periodic_ical_sync():
+        await asyncio.sleep(20)
+        while True:
+            try:
+                cfg = await asyncio.to_thread(cal.get_config)
+                if cfg.get("ical_configured"):
+                    await cal.sync_ical()
+            except Exception:
+                pass
+            await asyncio.sleep(600)
+
+    try:
+        asyncio.get_running_loop().create_task(_periodic_ical_sync())
+    except RuntimeError:
+        @app.on_event("startup")
+        async def _start_ical_sync():
+            asyncio.create_task(_periodic_ical_sync())
 
     return cal
