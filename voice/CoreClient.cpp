@@ -860,7 +860,8 @@ void CoreClient::updateCameraMonitoringHealth()
     const bool armed = cameraMonitoring();
     const auto sound = m_cameraSoundAt != -1 && SentinelHealth::fresh(now - m_cameraSoundAt, 30000)
         ? m_cameraSound : SentinelHealth::Source::Unknown;
-    const bool listener = m_cameraListenerReady && SentinelHealth::fresh(now - m_cameraListenerAt, 25000);
+    const bool listener = (m_cameraListenerReady && SentinelHealth::fresh(now - m_cameraListenerAt, 45000))
+        || (m_cameraListener != nullptr && m_cameraListenerDelay == 1000);
     const auto state = SentinelHealth::classify(armed, connected(), listener, sound, m_cameraVideoFailed);
     if (state != m_cameraHealthState) {
         m_cameraHealthState = state;
@@ -912,7 +913,7 @@ void CoreClient::listenForCameraSound()
     const auto arm = m_cameraArm;
     const auto path = "/v1/cameras/listen/" + entity + "?arm=" + arm
         + "&core_session=" + m_cameraCoreSession + "&ack=" + QString::number(m_cameraCursor);
-    m_cameraListener = send(path, {}, {}, 24000, 4096,
+    m_cameraListener = send(path, {}, {}, 35000, 4096,
         [this, entity, arm](const QByteArray &body, const QString &error) {
             m_cameraListener = nullptr;
             if (!connected() || !cameraMonitoring() || entity != monitoredCamera() || arm != m_cameraArm) return;

@@ -796,6 +796,8 @@ ApplicationWindow {
             onHomeScreen: window.sectionKey === "command"
             sentinelArmed: VoiceController.core.cameraMonitoring === true
             sentinelAlert: window.automaticCamera
+            sentinelWarning: VoiceController.core.cameraMonitoringWarning === true
+            sentinelStatus: VoiceController.core.cameraMonitoringStatus || ""
             relayActive: VoiceController.relay.active
             activeTimer: (VoiceController.core.timers || []).length > 0 ? VoiceController.core.timers[0] : null
             serverNow: Date.now() / 1000 + (VoiceController.core.clockState?.client_offset || 0)
@@ -939,29 +941,6 @@ ApplicationWindow {
         target: VoiceController.core
         property: "cameraWarningMuted"
         value: window.previewKind === "camera"
-    }
-    Rectangle {
-        anchors.top: parent.top
-        anchors.horizontalCenter: parent.horizontalCenter
-        anchors.topMargin: Theme.padding
-        width: Math.min(parent.width - 2 * Theme.padding, sentinelWarning.implicitWidth + 2 * Theme.padding)
-        height: sentinelWarning.implicitHeight + Theme.padding
-        z: 100
-        visible: VoiceController.core.cameraMonitoringWarning
-        color: Theme.panel
-        border.color: Theme.warning
-        radius: 6
-        Accessible.role: Accessible.StaticText
-        Accessible.name: sentinelWarning.text
-        TerminalText {
-            id: sentinelWarning
-            width: parent.width - 2 * Theme.padding
-            anchors.centerIn: parent
-            horizontalAlignment: Text.AlignHCenter
-            wrapMode: Text.WordWrap
-            text: qsTr("SENTINEL · %1").arg(VoiceController.core.cameraMonitoringStatus)
-            color: Theme.warning
-        }
     }
 
     GlobalSearch {

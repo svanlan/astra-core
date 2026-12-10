@@ -14,6 +14,8 @@ Rectangle {
     property string profileLabel: VoiceController.core.adultBrowserEnabled ? "Adult" : "Family"
     property bool sentinelArmed: false
     property bool sentinelAlert: false
+    property bool sentinelWarning: false
+    property string sentinelStatus: ""
     property bool relayActive: false
     property var activeTimer: null
     property real serverNow: Date.now() / 1000
@@ -243,14 +245,27 @@ Rectangle {
                 }
 
                 Rectangle {
-                    visible: strip.sentinelArmed || strip.sentinelAlert
+                    visible: strip.sentinelArmed || strip.sentinelAlert || strip.sentinelWarning
                     implicitHeight: 28; implicitWidth: senRow.implicitWidth + 18; radius: 14
-                    color: strip.sentinelAlert ? Qt.rgba(Theme.critical.r, Theme.critical.g, Theme.critical.b, 0.24) : Qt.rgba(Theme.cyan.r, Theme.cyan.g, Theme.cyan.b, 0.12)
-                    border.color: strip.sentinelAlert ? Theme.critical : Theme.cyan
+                    color: strip.sentinelAlert ? Qt.rgba(Theme.critical.r, Theme.critical.g, Theme.critical.b, 0.24)
+                         : strip.sentinelWarning ? Qt.rgba(Theme.warning.r, Theme.warning.g, Theme.warning.b, 0.20)
+                         : Qt.rgba(Theme.cyan.r, Theme.cyan.g, Theme.cyan.b, 0.12)
+                    border.color: strip.sentinelAlert ? Theme.critical
+                                : strip.sentinelWarning ? Theme.warning
+                                : Theme.cyan
                     RowLayout {
                         id: senRow; anchors.centerIn: parent; spacing: 6
-                        Rectangle { width: 7; height: 7; radius: 4; color: strip.sentinelAlert ? Theme.critical : Theme.cyan }
-                        Text { text: strip.sentinelAlert ? "SENTINEL Alert" : "SENTINEL Armed"; font.pixelSize: 12; font.weight: Font.DemiBold; color: Theme.text }
+                        Rectangle {
+                            width: 7; height: 7; radius: 4
+                            color: strip.sentinelAlert ? Theme.critical : strip.sentinelWarning ? Theme.warning : Theme.cyan
+                        }
+                        Text {
+                            text: strip.sentinelAlert ? "SENTINEL Alert"
+                                : strip.sentinelWarning ? ("SENTINEL · " + (strip.sentinelStatus || "Reconnecting"))
+                                : "SENTINEL Armed"
+                            font.pixelSize: 12; font.weight: Font.DemiBold
+                            color: strip.sentinelWarning && !strip.sentinelAlert ? Theme.warning : Theme.text
+                        }
                     }
                     MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: strip.openSentinel() }
                 }
