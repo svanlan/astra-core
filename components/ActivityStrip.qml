@@ -3,14 +3,16 @@ import QtQuick
 import QtQuick.Layouts
 import Astra
 
-// Persistent top active-activity strip: terminal/room identity, 1-touch clock,
-// live timer countdown pill, Now Playing pill, SENTINEL badge, audio output, search, RELAY.
+// De-cluttered persistent top activity strip: prioritizes active household state
+// (active timers, active intercom, active media, active CORTEX plan, SENTINEL status)
+// over permanent utility buttons.
 Rectangle {
     id: strip
     property string terminalName: VoiceController.core.terminalName || "ASTRA"
     property string profileLabel: VoiceController.core.adultBrowserEnabled ? "Adult" : "Family"
     property bool sentinelArmed: false
     property bool sentinelAlert: false
+    property bool relayActive: false
     property var activeTimer: null
     property real serverNow: Date.now() / 1000
     property string nowPlayingTitle: ""
@@ -23,9 +25,8 @@ Rectangle {
     signal openRelay()
     signal openCortex()
     signal openSearch()
-    signal openAudioOutput()
 
-    implicitHeight: 50
+    implicitHeight: 48
     color: Theme.rail
 
     Rectangle {
@@ -50,7 +51,7 @@ Rectangle {
         anchors.rightMargin: 18
         spacing: 12
 
-        // Left: Terminal identity + 1-touch Clock
+        // Left: Terminal identity + 1-touch live Clock
         RowLayout {
             spacing: 10
             Rectangle {
@@ -65,23 +66,23 @@ Rectangle {
                 color: Theme.text
             }
             Rectangle {
-                height: 24
-                radius: 12
-                implicitWidth: profTxt.implicitWidth + 16
+                height: 22
+                radius: 11
+                implicitWidth: profTxt.implicitWidth + 14
                 color: Theme.elevated
                 Text {
                     id: profTxt
                     anchors.centerIn: parent
                     text: strip.profileLabel
                     font.family: Theme.sans
-                    font.pixelSize: 13
+                    font.pixelSize: 12
                     color: Theme.titanium
                 }
             }
             Rectangle {
                 height: 34
                 radius: 10
-                implicitWidth: clockRow.implicitWidth + 18
+                implicitWidth: clockRow.implicitWidth + 16
                 color: "transparent"
                 RowLayout {
                     id: clockRow
@@ -113,16 +114,43 @@ Rectangle {
 
         Item { Layout.fillWidth: true }
 
-        // Right: Persistent Active Activity Pills
+        // Right: Active-only household status pills (zero idle button clutter)
         RowLayout {
             spacing: 8
 
-            // Active Timer pill (Champagne)
+            // Active RELAY Intercom pill (only shown when live)
+            Rectangle {
+                visible: strip.relayActive
+                height: 32
+                radius: 16
+                implicitWidth: relayLiveText.implicitWidth + 22
+                color: Theme.accentFill
+                border.width: 1
+                border.color: Theme.champagne
+                Text {
+                    id: relayLiveText
+                    anchors.centerIn: parent
+                    text: "Intercom Live"
+                    font.family: Theme.display
+                    font.pixelSize: 14
+                    font.weight: Font.DemiBold
+                    color: Theme.champagne
+                }
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: strip.openRelay()
+                }
+                Accessible.role: Accessible.Button
+                Accessible.name: "Return to active RELAY intercom"
+            }
+
+            // Active Timer pill (only shown when a timer is running/due)
             Rectangle {
                 visible: strip.activeTimer !== null
-                height: 34
-                radius: 17
-                implicitWidth: timerPillText.implicitWidth + 24
+                height: 32
+                radius: 16
+                implicitWidth: timerPillText.implicitWidth + 22
                 color: Theme.accentFill
                 border.width: 1
                 border.color: Theme.champagne
@@ -150,12 +178,12 @@ Rectangle {
                 Accessible.name: "Active timer: " + timerPillText.text
             }
 
-            // Active CORTEX Plan pill (Violet)
+            // Active CORTEX Plan pill (only shown when a plan is active)
             Rectangle {
                 visible: strip.cortexActive
-                height: 34
-                radius: 17
-                implicitWidth: cortexPillText.implicitWidth + 22
+                height: 32
+                radius: 16
+                implicitWidth: cortexPillText.implicitWidth + 20
                 color: Theme.elevated
                 border.width: 1
                 border.color: Theme.violet
@@ -177,19 +205,19 @@ Rectangle {
                 Accessible.name: "Open active CORTEX plan"
             }
 
-            // Now Playing pill
+            // Active Now Playing pill (only shown when media is playing)
             Rectangle {
                 visible: strip.nowPlayingTitle.length > 0
-                height: 34
-                radius: 17
-                implicitWidth: Math.min(200, mediaPillText.implicitWidth + 24)
+                height: 32
+                radius: 16
+                implicitWidth: Math.min(200, mediaPillText.implicitWidth + 22)
                 color: Theme.elevated
                 border.width: 1
                 border.color: Theme.border
                 Text {
                     id: mediaPillText
                     anchors.centerIn: parent
-                    width: parent.width - 20
+                    width: parent.width - 18
                     elide: Text.ElideRight
                     text: strip.nowPlayingTitle
                     font.family: Theme.sans
@@ -205,24 +233,25 @@ Rectangle {
                 Accessible.name: "Now playing: " + strip.nowPlayingTitle
             }
 
-            // SENTINEL indicator pill
+            // SENTINEL status indicator (always visible when armed or alerting)
             Rectangle {
-                height: 34
-                radius: 17
-                implicitWidth: sentinelRow.implicitWidth + 22
+                visible: strip.sentinelArmed || strip.sentinelAlert
+                height: 32
+                radius: 16
+                implicitWidth: sentinelRow.implicitWidth + 20
                 color: strip.sentinelAlert ? "#3B1219" : Theme.elevated
                 border.width: 1
-                border.color: strip.sentinelAlert ? Theme.critical : strip.sentinelArmed ? Theme.glacier : Theme.border
+                border.color: strip.sentinelAlert ? Theme.critical : Theme.glacier
                 RowLayout {
                     id: sentinelRow
                     anchors.centerIn: parent
                     spacing: 7
                     Rectangle {
                         width: 8; height: 8; radius: 4
-                        color: strip.sentinelAlert ? Theme.critical : strip.sentinelArmed ? Theme.glacier : Theme.titanium
+                        color: strip.sentinelAlert ? Theme.critical : Theme.glacier
                     }
                     Text {
-                        text: strip.sentinelAlert ? "SENTINEL Alert" : strip.sentinelArmed ? "SENTINEL Armed" : "SENTINEL"
+                        text: strip.sentinelAlert ? "SENTINEL Alert" : "SENTINEL Armed"
                         font.family: Theme.sans
                         font.pixelSize: 14
                         font.weight: Font.DemiBold
@@ -235,48 +264,7 @@ Rectangle {
                     onClicked: strip.openSentinel()
                 }
                 Accessible.role: Accessible.Button
-                Accessible.name: strip.sentinelArmed ? "SENTINEL Armed, open cameras" : "Open SENTINEL cameras"
-            }
-
-            // 1-touch RELAY Intercom pill
-            Rectangle {
-                height: 34
-                radius: 17
-                implicitWidth: relayLabel.implicitWidth + 24
-                color: Theme.elevated
-                border.width: 1
-                border.color: Theme.champagne
-                Text {
-                    id: relayLabel
-                    anchors.centerIn: parent
-                    text: "Intercom"
-                    font.family: Theme.sans
-                    font.pixelSize: 14
-                    font.weight: Font.DemiBold
-                    color: Theme.champagne
-                }
-                MouseArea {
-                    anchors.fill: parent
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: strip.openRelay()
-                }
-                Accessible.role: Accessible.Button
-                Accessible.name: "Open RELAY Intercom"
-            }
-
-            // 1-touch Search pill
-            Rectangle {
-                width: 36; height: 34; radius: 17
-                color: Theme.elevated
-                border.width: 1; border.color: Theme.border
-                Glyph { anchors.centerIn: parent; name: "search"; width: 16; height: 16; ink: Theme.titanium }
-                MouseArea {
-                    anchors.fill: parent
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: strip.openSearch()
-                }
-                Accessible.role: Accessible.Button
-                Accessible.name: "Global search"
+                Accessible.name: strip.sentinelAlert ? "SENTINEL Alert active" : "SENTINEL Armed"
             }
         }
     }

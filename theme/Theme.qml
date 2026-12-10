@@ -10,10 +10,21 @@ QtObject {
         category: "HorizonTheme"
         // "obsidian" (default) | "amber" | "midnight" | "contrast"
         property string preset: "obsidian"
+        // "atomic" | "heliopause" | "deepspace" | "chronograph" | "minimal"
+        property string ambientTheme: "atomic"
     }
 
     property string preset: themePrefs.preset
     onPresetChanged: if (themePrefs.preset !== preset) themePrefs.preset = preset
+    property string ambientTheme: themePrefs.ambientTheme
+    onAmbientThemeChanged: if (themePrefs.ambientTheme !== ambientTheme) themePrefs.ambientTheme = ambientTheme
+    readonly property var ambientThemes: [
+        { key: "atomic", label: "Atomic Age" },
+        { key: "heliopause", label: "Heliopause" },
+        { key: "deepspace", label: "Deep Space" },
+        { key: "chronograph", label: "Chronograph" },
+        { key: "minimal", label: "Minimal" }
+    ]
     readonly property var presets: [
         { key: "obsidian", label: "Horizon Obsidian" },
         { key: "amber", label: "Starship Amber" },

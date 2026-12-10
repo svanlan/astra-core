@@ -42,8 +42,16 @@ Popup {
         return kind + direction + " · " + status
     }
 
+    property var returnFocus: null
+    onOpened: {
+        if (!returnFocus && ApplicationWindow.window) returnFocus = ApplicationWindow.window.activeFocusItem
+    }
     onSentinelChanged: if (sentinel) close()
-    onClosed: panel.relay.talk(false)
+    onClosed: {
+        panel.relay.talk(false)
+        if (returnFocus && returnFocus.forceActiveFocus) returnFocus.forceActiveFocus()
+        returnFocus = null
+    }
 
     Connections {
         target: panel.relay

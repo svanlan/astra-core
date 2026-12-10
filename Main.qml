@@ -775,6 +775,7 @@ ApplicationWindow {
             Layout.fillWidth: true
             sentinelArmed: VoiceController.core.cameraMonitoring === true
             sentinelAlert: window.automaticCamera
+            relayActive: VoiceController.relay.active
             activeTimer: (VoiceController.core.timers || []).length > 0 ? VoiceController.core.timers[0] : null
             serverNow: Date.now() / 1000 + (VoiceController.core.clockState?.client_offset || 0)
             nowPlayingTitle: VoiceController.media.current?.title || ""
@@ -953,40 +954,23 @@ ApplicationWindow {
         routes: navigation
         onVisibleChanged: Qt.callLater(window.syncOverlayHome)
     }
-    Rectangle {
+    AmbientClock {
+        id: clockSurface
         anchors.fill: parent
         z: 90
         visible: window.clockMode
-        color: "black"
-        property int shift: 0
-        id: clockSurface
-        Timer { interval: 180000; repeat: true; running: clockSurface.visible && display.retention
-            onTriggered: clockSurface.shift = (clockSurface.shift + 1) % 8 }
-        Column {
-            anchors.centerIn: parent
-            anchors.horizontalCenterOffset: display.retention ? [0, 8, 11, 8, 0, -8, -11, -8][clockSurface.shift] : 0
-            anchors.verticalCenterOffset: display.retention ? [0, 6, 0, -6, -9, -6, 0, 6][clockSurface.shift] : 0
-            spacing: Theme.small
-            width: Math.max(1, clockSurface.width - 50)
-            property real tone: display.extraDim ? 0.44 : 0.78
-            Text { anchors.horizontalCenter: parent.horizontalCenter; text: "A S T R A"
-                font.family: Theme.display; font.pixelSize: 20; color: Theme.muted; opacity: parent.tone * 0.72 }
-            Text { width: parent.width; horizontalAlignment: Text.AlignHCenter; text: tabletStatus.timeText
-                font.family: Theme.display; font.pixelSize: Math.min(clockSurface.width * 0.20, clockSurface.height * 0.34)
-                fontSizeMode: Text.Fit; minimumPixelSize: 42; color: Theme.text; opacity: parent.tone }
-            Text { anchors.horizontalCenter: parent.horizontalCenter; visible: display.clockShowDate; text: tabletStatus.dateText
-                font.family: Theme.sans; font.pixelSize: 28; color: Theme.muted; opacity: parent.tone }
-            Text { anchors.horizontalCenter: parent.horizontalCenter; visible: display.showBattery && tabletStatus.batteryPercent >= 0
-                text: (tabletStatus.charging ? "⚡ " : "") + tabletStatus.batteryPercent + "%"
-                Accessible.name: qsTr("Battery %1 percent, %2").arg(tabletStatus.batteryPercent)
-                    .arg(tabletStatus.charging ? qsTr("charging") : qsTr("not charging"))
-                font.family: Theme.sans; font.pixelSize: 19; color: Theme.muted; opacity: parent.tone }
-        }
-        AbstractButton {
-            anchors.fill: parent
-            Accessible.name: "Exit Clock Mode"
-            onClicked: window.leaveClock()
-        }
+        themeKey: Theme.ambientTheme
+        clock24h: ClockPreferences.clock24h
+        showDate: display.clockShowDate
+        retention: display.retention
+        nightDim: window.inNightHours || display.extraDim
+        sentinelArmed: VoiceController.core.cameraMonitoring === true
+        activeTimer: (VoiceController.core.timers || []).length > 0 ? VoiceController.core.timers[0] : null
+        serverNow: Date.now() / 1000 + (VoiceController.core.clockState?.client_offset || 0)
+        batteryPercent: typeof tabletStatus !== "undefined" ? tabletStatus.batteryPercent : -1
+        charging: typeof tabletStatus !== "undefined" ? tabletStatus.charging : false
+        showBattery: display.showBattery
+        onExitRequested: window.leaveClock()
     }
     Shortcut { sequence: "Escape"; enabled: window.clockMode; onActivated: window.leaveClock() }
     CaptureOverlay { assistant: VoiceController }

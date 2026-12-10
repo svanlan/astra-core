@@ -31,6 +31,7 @@ class Permissions(BaseModel):
     content: bool = True
     playback: bool = True
     intercom: bool = True
+    instant_intercom: bool = True
     announcements: bool = True
     shared_timers: bool = True
     room: str = Field(default='', max_length=60)
@@ -45,6 +46,7 @@ class RelayRequest(BaseModel):
     kind: Literal['conversation', 'content', 'playback', 'intercom', 'announcement']
     target: str = Field(min_length=1, max_length=80)
     text: str = Field(default='', max_length=600)
+    instant: bool = False
 
 
 class RelayControl(BaseModel):
@@ -178,12 +180,21 @@ class Relay:
             raise ValueError('An announcement needs spoken text.')
         for index, target in enumerate(targets):
             key = sid if index == 0 else sid + ':' + str(index)
+            instant_call = request.kind == 'intercom' and request.instant and self.permission(target).instant_intercom
             session = {'id': key, 'source': source, 'target': target, 'kind': request.kind, 'request_target': request.target,
-                       'source_profile':self.profile(source),'text': request.text, 'recipient_count':len(targets),'skipped':skipped,'expires': time.monotonic()+90, 'updated':time.monotonic(), 'muted':[], 'talker':'', 'sequence':0}
+                       'source_profile':self.profile(source),'text': request.text, 'recipient_count':len(targets),'skipped':skipped,
+                       'expires': time.monotonic()+(1800 if instant_call else 90), 'updated':time.monotonic(),
+                       'muted':[], 'talker':'', 'sequence':0, 'instant': instant_call}
             self.sessions[key] = session
             if request.kind == 'conversation':
                 session['payload'] = await self.app.state.relay_export(source)
-            self.log(session, 'offered')
+            if instant_call:
+                # Authorized instant-receive intercom: immediate listen-only audio on recipient,
+                # receiving microphone stays hard-OFF until explicit talk_start.
+                self.audio[key] = deque(maxlen=12)
+                self.log(session, 'active')
+            else:
+                self.log(session, 'offered')
             if request.kind == 'announcement' and not self.peers[target].get('busy'):
                 self.command(target,'relay_apply',{'id':key,'kind':'announcement'})
                 self.log(session,'delivering')
@@ -253,7 +264,7 @@ class Relay:
         return s
 
     def public(self,s,tid):
-        return {k:s.get(k) for k in ('id','source','target','kind','status','muted','talker')} | {
+        return {k:s.get(k) for k in ('id','source','target','kind','status','muted','talker','instant')} | {
             'source_name':self.name(s['source']),'target_name':self.name(s['target']),
             'incoming':s['target']==tid,'recipient_count':s.get('recipient_count',1),'skipped':s.get('skipped',[]),'text':s['text'] if s['kind']=='announcement' and tid==s['target'] else ''}
 

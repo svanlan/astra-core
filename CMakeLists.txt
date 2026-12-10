@@ -49,6 +49,7 @@ qt_add_qml_module(appAstra
         components/HorizonDock.qml
         components/ActivityStrip.qml
         components/ApplicationsHub.qml
+        components/AmbientClock.qml
         screens/ClockScreen.qml
         widgets/ClockWidget.qml
         components/SourceStrip.qml

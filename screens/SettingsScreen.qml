@@ -202,9 +202,37 @@ Item {
         id: appearancePage
         Panel {
             ColumnLayout {
-                anchors.fill: parent; spacing: 12
+                anchors.fill: parent; spacing: 14
+                TerminalText { text: "HORIZON Theme"; font.pixelSize: 20 }
+                Flow {
+                    Layout.fillWidth: true; spacing: 8
+                    Repeater {
+                        model: Theme.presets
+                        delegate: TerminalButton {
+                            required property var modelData
+                            objectName: "themePreset_" + modelData.key
+                            text: modelData.label
+                            selected: Theme.preset === modelData.key
+                            onClicked: Theme.preset = modelData.key
+                        }
+                    }
+                }
+                TerminalText { text: "Ambient Art Clock Artwork"; font.pixelSize: 20 }
+                Flow {
+                    Layout.fillWidth: true; spacing: 8
+                    Repeater {
+                        model: Theme.ambientThemes
+                        delegate: TerminalButton {
+                            required property var modelData
+                            objectName: "ambientTheme_" + modelData.key
+                            text: modelData.label
+                            selected: Theme.ambientTheme === modelData.key
+                            onClicked: Theme.ambientTheme = modelData.key
+                        }
+                    }
+                }
+                TerminalButton { text: "Preview Ambient Art Clock"; onClicked: screen.clockRequested() }
                 ToggleRow { Layout.fillWidth: true; text: "Panel edge details"; checked: AppearanceSettings.decorations; onToggled: AppearanceSettings.decorations = checked }
-                TerminalText { Layout.fillWidth: true; text: "Black / graphite surfaces, amber controls, cyan signals."; wrapMode: Text.Wrap; color: Theme.muted }
             }
         }
     }
