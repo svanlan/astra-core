@@ -10,15 +10,22 @@ with sqlite3.connect('file:'+path+'?mode=rw',uri=True,timeout=5) as db:
     ids=[r[0] for r in db.execute('SELECT terminal_id FROM terminal_reported_state')]
     if not ids:raise SystemExit('Maintenance blocked: no terminal diagnostics available.')
     started=now();expiry=(started+datetime.timedelta(seconds=90)).isoformat()
+    commands={}
     for tid in ids:
-        db.execute("INSERT INTO terminal_commands(id,terminal_id,command,args_json,status,created_at,expires_at) VALUES (?,?,'get_diagnostics','{}','queued',?,?)",('tcmd_'+uuid.uuid4().hex[:12],tid,started.isoformat(),expiry))
+        commands[tid]='tcmd_'+uuid.uuid4().hex[:12]
+        db.execute("INSERT INTO terminal_commands(id,terminal_id,command,args_json,status,created_at,expires_at) VALUES (?,?,'get_diagnostics','{}','queued',?,?)",(commands[tid],tid,started.isoformat(),expiry))
     db.commit()
     deadline=time.monotonic()+25
     while True:
         ready=True
         for tid in ids:
             row=db.execute('SELECT state_json,reported_at FROM terminal_reported_state WHERE terminal_id=?',(tid,)).fetchone()
-            if row is None or datetime.datetime.fromisoformat(row[1])<started:
+            ack=db.execute('SELECT status,acked_at FROM terminal_commands WHERE id=?',(commands[tid],)).fetchone()
+            # Terminal reports and acknowledgments use whole-second timestamps.
+            # Require this request's acknowledgment, not a microsecond comparison.
+            if (row is None or ack is None or ack[0]!='succeeded' or not ack[1]
+                    or datetime.datetime.fromisoformat(row[1])<started.replace(microsecond=0)
+                    or datetime.datetime.fromisoformat(ack[1])<started.replace(microsecond=0)):
                 ready=False;continue
             state=json.loads(row[0]);sec=state.get('security') or {};echo=state.get('echo') or {};media=state.get('media') or {}
             if sec.get('sentinelArmed') is not False or sec.get('sentinelActive') is not False:
