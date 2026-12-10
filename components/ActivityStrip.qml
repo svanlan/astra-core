@@ -34,7 +34,7 @@ Rectangle {
     signal openSettings()
 
     implicitHeight: 50
-    color: "#060B12"
+    color: Theme.chromeBg
 
     Rectangle {
         anchors.bottom: parent.bottom

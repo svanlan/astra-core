@@ -63,11 +63,13 @@ Item {
         tab = 2
     }
 
-    // Continuous atmospheric Obsidian backdrop with subtle radial depth
+    // Continuous atmospheric backdrop reacting to Theme.preset
     Canvas {
         anchors.fill: parent
         property int currentTab: screen.tab
+        property string themePreset: Theme.preset
         onCurrentTabChanged: requestPaint()
+        onThemePresetChanged: requestPaint()
         onWidthChanged: requestPaint()
         onHeightChanged: requestPaint()
         onPaint: {
@@ -76,17 +78,17 @@ Item {
             const w = width, h = height
             if (w <= 0 || h <= 0) return
             const bg = ctx.createLinearGradient(0, 0, w, h)
-            bg.addColorStop(0.0, "#050910")
-            bg.addColorStop(1.0, "#0B1523")
+            bg.addColorStop(0.0, String(Theme.bgTop))
+            bg.addColorStop(1.0, String(Theme.bgBottom))
             ctx.fillStyle = bg
             ctx.fillRect(0, 0, w, h)
 
             const gx = currentTab === 0 ? w * 0.5 : w * 0.30
             const gy = h * 0.54
-            const gr = Math.min(w, h) * 0.55
+            const gr = Math.min(w, h) * 0.58
             const glow = ctx.createRadialGradient(gx, gy, 10, gx, gy, gr)
-            glow.addColorStop(0.0, currentTab === 1 ? "rgba(223,185,129,0.12)" : "rgba(128,222,244,0.12)")
-            glow.addColorStop(1.0, "rgba(5,9,16,0.0)")
+            glow.addColorStop(0.0, String(currentTab === 1 ? Theme.auraSecondary : Theme.auraPrimary))
+            glow.addColorStop(1.0, "rgba(0,0,0,0.0)")
             ctx.fillStyle = glow
             ctx.fillRect(0, 0, w, h)
         }

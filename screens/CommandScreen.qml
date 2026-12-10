@@ -251,11 +251,13 @@ Item {
         }
     }
 
-    // Continuous 2051 atmospheric aurora backdrop (painted once per resize/mode — Fire HD 10 GPU-safe)
+    // Continuous 2051 atmospheric aurora backdrop (reacts immediately to Theme.preset!)
     Canvas {
         anchors.fill: parent
         property string mode: screen.layoutMode
+        property string themePreset: Theme.preset
         onModeChanged: requestPaint()
+        onThemePresetChanged: requestPaint()
         onWidthChanged: requestPaint()
         onHeightChanged: requestPaint()
         onPaint: {
@@ -265,34 +267,26 @@ Item {
             if (w <= 0 || h <= 0) return
 
             const bg = ctx.createLinearGradient(0, 0, w, h)
-            bg.addColorStop(0.0, "#040810")
-            bg.addColorStop(0.5, "#070E1A")
-            bg.addColorStop(1.0, "#0B1424")
+            bg.addColorStop(0.0, String(Theme.bgTop))
+            bg.addColorStop(0.5, String(Theme.bgMid))
+            bg.addColorStop(1.0, String(Theme.bgBottom))
             ctx.fillStyle = bg
             ctx.fillRect(0, 0, w, h)
 
-            // Primary intelligence / media aura
             const ox = mode === "guardian" ? w * 0.78 : mode === "entertainment" ? w * 0.24 : w * 0.22
             const oy = mode === "guardian" ? h * 0.22 : h * 0.44
-            const r = Math.min(w, h) * 0.58
+            const r = Math.min(w, h) * 0.62
             const aura = ctx.createRadialGradient(ox, oy, 10, ox, oy, r)
-            if (mode === "entertainment") {
-                aura.addColorStop(0.0, "rgba(180,115,245,0.22)")
-                aura.addColorStop(0.5, "rgba(242,185,110,0.08)")
-                aura.addColorStop(1.0, "rgba(4,8,16,0.0)")
-            } else {
-                aura.addColorStop(0.0, "rgba(124,226,247,0.16)")
-                aura.addColorStop(0.45, "rgba(168,153,237,0.10)")
-                aura.addColorStop(1.0, "rgba(4,8,16,0.0)")
-            }
+            aura.addColorStop(0.0, String(Theme.auraPrimary))
+            aura.addColorStop(0.55, String(Theme.auraSecondary))
+            aura.addColorStop(1.0, "rgba(0,0,0,0.0)")
             ctx.fillStyle = aura
             ctx.fillRect(0, 0, w, h)
 
-            // Secondary warm horizon accent bottom-right
-            const r2 = Math.min(w, h) * 0.44
+            const r2 = Math.min(w, h) * 0.48
             const aura2 = ctx.createRadialGradient(w * 0.85, h * 0.88, 10, w * 0.85, h * 0.88, r2)
-            aura2.addColorStop(0.0, "rgba(242,185,110,0.09)")
-            aura2.addColorStop(1.0, "rgba(4,8,16,0.0)")
+            aura2.addColorStop(0.0, String(Theme.auraSecondary))
+            aura2.addColorStop(1.0, "rgba(0,0,0,0.0)")
             ctx.fillStyle = aura2
             ctx.fillRect(0, 0, w, h)
         }

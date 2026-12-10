@@ -86,8 +86,8 @@ Item {
     Rectangle {
         anchors.fill: parent
         gradient: Gradient {
-            GradientStop { position: 0.0; color: Theme.background }
-            GradientStop { position: 1.0; color: "#040810" }
+            GradientStop { position: 0.0; color: Theme.bgTop }
+            GradientStop { position: 1.0; color: Theme.bgBottom }
         }
     }
 
