@@ -293,13 +293,16 @@ TestCase {
                 { title: "Central Primary · Regular Schedule (3:15 PM)", start_iso: "Today", source: "school" },
                 { title: "Soccer Practice — Field 4", start_iso: "5:30 PM", location: "North Park", source: "calendar" }
             ]
+            item.fixtureCameraUrl = test.fx + "camera_nursery.svg"
         }
         for (const sz of [[1280, 800], [1920, 1200]]) {
             const w = sz[0], h = sz[1]
-            Theme.homeLayout = "guardian"
-            capture("full_01_home_guardian", w, h, { activeSection: "command", bodyComp: homeComp, bodyInit: homeInit })
             Theme.homeLayout = "intelligence"
-            capture("full_02_home_intelligence", w, h, { activeSection: "command", bodyComp: homeComp, bodyInit: homeInit })
+            capture("home_v2_01_intelligence", w, h, { activeSection: "command", bodyComp: homeComp, bodyInit: homeInit })
+            Theme.homeLayout = "guardian"
+            capture("home_v2_02_guardian", w, h, { activeSection: "command", bodyComp: homeComp, bodyInit: homeInit })
+            Theme.homeLayout = "entertainment"
+            capture("home_v2_03_entertainment", w, h, { activeSection: "command", bodyComp: homeComp, bodyInit: homeInit })
             Theme.homeLayout = "surveillance"
             capture("full_03_home_surveillance", w, h, { activeSection: "command", bodyComp: homeComp, bodyInit: homeInit })
             capture("full_04_environment_lighting", w, h, { activeSection: "lighting", bodyComp: lightingComp })

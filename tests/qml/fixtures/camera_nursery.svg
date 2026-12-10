@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="540" viewBox="0 0 960 540">
+  <defs>
+    <linearGradient id="wall" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0B131E"/>
+      <stop offset="55%" stop-color="#132233"/>
+      <stop offset="100%" stop-color="#091018"/>
+    </linearGradient>
+    <radialGradient id="nightlight" cx="78%" cy="48%" r="42%">
+      <stop offset="0%" stop-color="#F2B96E" stop-opacity="0.34"/>
+      <stop offset="55%" stop-color="#7CE2F7" stop-opacity="0.10"/>
+      <stop offset="100%" stop-color="#091018" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="960" height="540" fill="url(#wall)"/>
+  <rect width="960" height="540" fill="url(#nightlight)"/>
+  <!-- Room perspective lines -->
+  <line x1="0" y1="380" x2="960" y2="380" stroke="#7CE2F7" stroke-opacity="0.14" stroke-width="2"/>
+  <rect x="0" y="380" width="960" height="160" fill="#060B12" fill-opacity="0.72"/>
+  <!-- Window with soft moonlight -->
+  <rect x="650" y="90" width="180" height="190" rx="10" fill="#183047" fill-opacity="0.65" stroke="#7CE2F7" stroke-opacity="0.28" stroke-width="2"/>
+  <line x1="740" y1="90" x2="740" y2="280" stroke="#7CE2F7" stroke-opacity="0.22" stroke-width="2"/>
+  <line x1="650" y1="185" x2="830" y2="185" stroke="#7CE2F7" stroke-opacity="0.22" stroke-width="2"/>
+  <!-- Warm nightlight globe -->
+  <circle cx="755" cy="345" r="18" fill="#F2B96E" fill-opacity="0.85"/>
+  <circle cx="755" cy="345" r="46" fill="#F2B96E" fill-opacity="0.18"/>
+  <!-- Stylized bed / crib silhouette -->
+  <rect x="140" y="255" width="380" height="145" rx="14" fill="#0E1B2B" stroke="#7CE2F7" stroke-opacity="0.24" stroke-width="2"/>
+  <rect x="160" y="275" width="340" height="105" rx="8" fill="#13263B" fill-opacity="0.7"/>
+  <!-- Subtle IR camera scan telemetry -->
+  <text x="28" y="512" fill="#8FAAC2" font-family="monospace" font-size="16" letter-spacing="2">1080P · IR NIGHT VISION · FIXTURE PREVIEW</text>
+</svg>

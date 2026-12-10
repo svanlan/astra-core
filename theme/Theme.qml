@@ -41,8 +41,9 @@ QtObject {
     property string homeLayout: homePrefs.layout
     onHomeLayoutChanged: if (homePrefs.layout !== homeLayout) homePrefs.layout = homeLayout
     readonly property var homeLayouts: [
-        { key: "guardian", label: "Guardian View" },
         { key: "intelligence", label: "Intelligence View" },
+        { key: "guardian", label: "Guardian (Camera) View" },
+        { key: "entertainment", label: "Entertainment & Environment" },
         { key: "surveillance", label: "Surveillance View" }
     ]
     property string homeCameraMode: homePrefs.cameraMode
