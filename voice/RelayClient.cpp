@@ -71,6 +71,7 @@ void RelayClient::fetch(const QString&id){
  });
 }
 void RelayClient::talk(bool held){
+ if(held&&m_held&&(m_source||active()))return;
  const auto epoch=++m_talkEpoch;
  m_held=held;
  emit changed();
@@ -78,12 +79,13 @@ void RelayClient::talk(bool held){
  if(!active()||m_sentinel){m_held=false;emit changed();return;}
  QMicrophonePermission permission;
  const auto status=qApp->checkPermission(permission);
- if(status==Qt::PermissionStatus::Undetermined){qApp->requestPermission(permission,this,[this,epoch](const QPermission&p){if(p.status()==Qt::PermissionStatus::Granted&&m_held&&epoch==m_talkEpoch)talk(true);});return;}
+ if(status==Qt::PermissionStatus::Undetermined){qApp->requestPermission(permission,this,[this,epoch](const QPermission&p){if(p.status()==Qt::PermissionStatus::Granted&&m_held&&epoch==m_talkEpoch){m_held=false;talk(true);}else if(epoch==m_talkEpoch){m_held=false;emit changed();}});return;}
  if(status!=Qt::PermissionStatus::Granted){m_held=false;m_message=tr("Microphone permission is required for push to talk.");emit changed();return;}
  const auto id=m_call;
  send("/v1/relay/session/"+id+"/control",{{"action","talk_start"}},[this,id,epoch](QVariantMap result){
-  if(m_call==id&&epoch==m_talkEpoch&&m_held&&!m_sentinel&&result.value("talker").toString()==m_core->terminalId())capture();
-  else if(!result.isEmpty()&&!m_held&&m_call==id)control(id,"talk_stop");
+  if(m_call==id&&epoch==m_talkEpoch&&m_held&&!m_sentinel&&result.value("talker").toString()==m_core->terminalId()){capture();}
+  else if(!result.isEmpty()&&!m_held&&m_call==id){control(id,"talk_stop");}
+  else if(epoch==m_talkEpoch&&m_held){m_held=false;emit changed();}
  });
 }
 void RelayClient::capture(){

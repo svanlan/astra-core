@@ -39,7 +39,8 @@ Popup {
     signal acceptRequest(string id)
 
     onCallChanged: {
-        if (call !== null && pendingHoldTalk && canTalk) {
+        if (call !== null && pendingHoldTalk && talkButton.pressed && canTalk && !panel.relay.talking && !panel.relay.requestingTalk) {
+            pendingHoldTalk = false
             panel.relay.talk(true)
         }
         if (call === null) {
@@ -82,7 +83,8 @@ Popup {
     Connections {
         target: panel.relay
         function onChanged() {
-            if (panel.relay.active && panel.pendingHoldTalk && !panel.relay.talking) {
+            if (panel.relay.active && panel.pendingHoldTalk && talkButton.pressed && !panel.relay.talking && !panel.relay.requestingTalk) {
+                panel.pendingHoldTalk = false
                 panel.relay.talk(true)
             }
             for (const s of panel.sessions) {
@@ -139,31 +141,38 @@ Popup {
             Layout.alignment: Qt.AlignHCenter
             spacing: 10
 
-            // Destination terminal pills when initiating (multiple terminals supported)
-            RowLayout {
-                Layout.alignment: Qt.AlignHCenter
-                visible: panel.call === null && panel.peers.length > 0
-                spacing: 10
-                Repeater {
-                    model: panel.peers
-                    delegate: Rectangle {
-                        id: peerPill
-                        required property var modelData
-                        readonly property bool chosen: panel.activePeer && panel.activePeer.id === modelData.id
-                        height: 36; implicitWidth: peerLbl.implicitWidth + 28; radius: 18
-                        color: chosen ? Qt.rgba(Theme.cyan.r, Theme.cyan.g, Theme.cyan.b, 0.22) : Qt.rgba(1, 1, 1, 0.05)
-                        border.width: 1.5; border.color: chosen ? Theme.cyan : Qt.rgba(1, 1, 1, 0.14)
-                        opacity: modelData.online ? 1.0 : 0.45
-                        TerminalText {
-                            id: peerLbl; anchors.centerIn: parent
-                            text: peerPill.modelData.name + (peerPill.modelData.room ? " · " + peerPill.modelData.room : "") + (peerPill.modelData.online ? "" : " (Offline)")
-                            font.pixelSize: 14; font.weight: peerPill.chosen ? Font.DemiBold : Font.Normal
-                            color: peerPill.chosen ? Theme.cyan : Theme.titanium
-                        }
-                        MouseArea {
-                            anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                            enabled: peerPill.modelData.online
-                            onClicked: panel.selectedPeerId = peerPill.modelData.id
+            // Destination terminal pills (fixed height reserved so talkButton NEVER shifts under finger!)
+            Item {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 38
+                Layout.minimumHeight: 38
+                Layout.maximumHeight: 38
+                RowLayout {
+                    anchors.centerIn: parent
+                    opacity: panel.call === null && panel.peers.length > 0 ? 1.0 : 0.0
+                    enabled: panel.call === null && panel.peers.length > 0
+                    spacing: 10
+                    Repeater {
+                        model: panel.peers
+                        delegate: Rectangle {
+                            id: peerPill
+                            required property var modelData
+                            readonly property bool chosen: panel.activePeer && panel.activePeer.id === modelData.id
+                            height: 36; implicitWidth: peerLbl.implicitWidth + 28; radius: 18
+                            color: chosen ? Qt.rgba(Theme.cyan.r, Theme.cyan.g, Theme.cyan.b, 0.22) : Qt.rgba(1, 1, 1, 0.05)
+                            border.width: 1.5; border.color: chosen ? Theme.cyan : Qt.rgba(1, 1, 1, 0.14)
+                            opacity: modelData.online ? 1.0 : 0.45
+                            TerminalText {
+                                id: peerLbl; anchors.centerIn: parent
+                                text: peerPill.modelData.name + (peerPill.modelData.room ? " · " + peerPill.modelData.room : "") + (peerPill.modelData.online ? "" : " (Offline)")
+                                font.pixelSize: 14; font.weight: peerPill.chosen ? Font.DemiBold : Font.Normal
+                                color: peerPill.chosen ? Theme.cyan : Theme.titanium
+                            }
+                            MouseArea {
+                                anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                enabled: peerPill.modelData.online
+                                onClicked: panel.selectedPeerId = peerPill.modelData.id
+                            }
                         }
                     }
                 }
@@ -171,11 +180,13 @@ Popup {
 
             Text {
                 Layout.alignment: Qt.AlignHCenter
-                text: (panel.relay.talking || panel.pendingHoldTalk)
+                text: panel.relay.talking
                       ? "SPEAKING TO " + panel.targetLabel.toUpperCase()
-                      : panel.call !== null
-                        ? panel.targetLabel.toUpperCase()
-                        : ("INTERCOM · " + panel.targetLabel.toUpperCase())
+                      : (panel.relay.requestingTalk || panel.pendingHoldTalk)
+                        ? "CONNECTING TO " + panel.targetLabel.toUpperCase()
+                        : panel.call !== null
+                          ? panel.targetLabel.toUpperCase()
+                          : ("INTERCOM · " + panel.targetLabel.toUpperCase())
                 font.family: Theme.display
                 font.pixelSize: Math.min(56, Math.max(36, panel.width * 0.042))
                 font.letterSpacing: 3.0
@@ -189,9 +200,13 @@ Popup {
                 height: 38
                 radius: 19
                 implicitWidth: liveStateTxt.implicitWidth + 32
-                color: (panel.relay.talking || panel.pendingHoldTalk) ? "#F04A5A" : "#1A80DEF4"
+                color: panel.relay.talking ? "#F04A5A"
+                     : (panel.relay.requestingTalk || panel.pendingHoldTalk) ? Theme.champagne
+                     : "#1A80DEF4"
                 border.width: 1
-                border.color: (panel.relay.talking || panel.pendingHoldTalk) ? "#FF8A95" : Theme.glacier
+                border.color: panel.relay.talking ? "#FF8A95"
+                            : (panel.relay.requestingTalk || panel.pendingHoldTalk) ? Theme.champagne
+                            : Theme.glacier
 
                 Text {
                     id: liveStateTxt
@@ -200,12 +215,14 @@ Popup {
                     font.pixelSize: 17
                     font.letterSpacing: 1.0
                     font.weight: Font.DemiBold
-                    color: (panel.relay.talking || panel.pendingHoldTalk) ? "#050A12" : Theme.glacier
-                    text: (panel.relay.talking || panel.pendingHoldTalk)
+                    color: (panel.relay.talking || panel.relay.requestingTalk || panel.pendingHoldTalk) ? "#050A12" : Theme.glacier
+                    text: panel.relay.talking
                           ? "YOUR MIC IS ON — SPEAK NOW"
-                          : panel.call !== null
-                            ? "LISTENING · YOUR MIC IS OFF"
-                            : "READY · YOUR MIC IS OFF UNTIL HELD"
+                          : (panel.relay.requestingTalk || panel.pendingHoldTalk)
+                            ? "CONNECTING MICROPHONE…"
+                            : panel.call !== null
+                              ? "LISTENING · YOUR MIC IS OFF"
+                              : "READY · YOUR MIC IS OFF UNTIL HELD"
                 }
             }
 
@@ -293,9 +310,19 @@ Popup {
                 width: btnSize
                 height: btnSize
                 enabled: panel.canTalk
+                onCanceled: {
+                    panel.pendingHoldTalk = false
+                    panel.relay.talk(false)
+                }
+                onEnabledChanged: {
+                    if (!enabled && !panel.relay.talking) {
+                        panel.pendingHoldTalk = false
+                    }
+                }
                 onPressedChanged: {
                     if (pressed) {
-                        if (panel.call !== null) {
+                        if (panel.call !== null || panel.relay.active) {
+                            panel.pendingHoldTalk = false
                             panel.relay.talk(true)
                         } else if (panel.activePeer && panel.activePeer.online) {
                             panel.pendingHoldTalk = true
@@ -310,10 +337,12 @@ Popup {
 
                 background: Rectangle {
                     radius: width / 2
-                    color: (panel.relay.talking || panel.pendingHoldTalk) ? "#F04A5A"
+                    color: panel.relay.talking ? "#F04A5A"
+                         : (panel.relay.requestingTalk || panel.pendingHoldTalk) ? Theme.champagne
                          : talkButton.enabled ? "#1B1622" : "#121D2B"
-                    border.width: (panel.relay.talking || panel.pendingHoldTalk) ? 6 : 5
-                    border.color: (panel.relay.talking || panel.pendingHoldTalk) ? Theme.text
+                    border.width: (panel.relay.talking || panel.relay.requestingTalk || panel.pendingHoldTalk) ? 6 : 5
+                    border.color: panel.relay.talking ? Theme.text
+                                : (panel.relay.requestingTalk || panel.pendingHoldTalk) ? Theme.champagne
                                 : talkButton.enabled ? "#F04A5A" : "#4A6480"
                 }
 
@@ -325,26 +354,29 @@ Popup {
                         Layout.alignment: Qt.AlignHCenter
                         name: "voice"
                         width: 58; height: 58
-                        ink: (panel.relay.talking || panel.pendingHoldTalk) ? "#050A12" : "#FF6B7A"
+                        ink: (panel.relay.talking || panel.relay.requestingTalk || panel.pendingHoldTalk) ? "#050A12" : "#FF6B7A"
                     }
 
                     Text {
                         Layout.alignment: Qt.AlignHCenter
-                        text: (panel.relay.talking || panel.pendingHoldTalk) ? "SPEAKING" : "HOLD"
+                        text: panel.relay.talking ? "SPEAKING"
+                            : (panel.relay.requestingTalk || panel.pendingHoldTalk) ? "CONNECTING"
+                            : "HOLD"
                         font.family: Theme.display
-                        font.pixelSize: 38
+                        font.pixelSize: panel.relay.requestingTalk || panel.pendingHoldTalk ? 28 : 38
                         font.letterSpacing: 3.0
                         font.weight: Font.Bold
-                        color: (panel.relay.talking || panel.pendingHoldTalk) ? "#050A12" : Theme.text
+                        color: (panel.relay.talking || panel.relay.requestingTalk || panel.pendingHoldTalk) ? "#050A12" : Theme.text
                     }
 
                     Text {
                         Layout.alignment: Qt.AlignHCenter
-                        text: (panel.relay.talking || panel.pendingHoldTalk) ? "Release when done"
+                        text: panel.relay.talking ? "Release when done"
+                            : (panel.relay.requestingTalk || panel.pendingHoldTalk) ? "Keep holding…"
                             : talkButton.enabled ? "Press & hold to transmit" : "Wait for turn"
                         font.family: Theme.sans
                         font.pixelSize: 16
-                        color: (panel.relay.talking || panel.pendingHoldTalk) ? "#050A12" : Theme.titanium
+                        color: (panel.relay.talking || panel.relay.requestingTalk || panel.pendingHoldTalk) ? "#050A12" : Theme.titanium
                     }
                 }
 
