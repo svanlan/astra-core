@@ -45,6 +45,7 @@ QtObject {
         property bool showBriefing: true
         property bool showFavorites: true
         property string favorites: "clock,agenda,cinema,audio"
+        property string pinnedLightsJson: "[]"
     }
 
     property string homeLayout: homePrefs.layout
@@ -65,6 +66,8 @@ QtObject {
     onHomeShowFavoritesChanged: if (homePrefs.showFavorites !== homeShowFavorites) homePrefs.showFavorites = homeShowFavorites
     property string homeFavorites: homePrefs.favorites
     onHomeFavoritesChanged: if (homePrefs.favorites !== homeFavorites) homePrefs.favorites = homeFavorites
+    property string homePinnedLightsJson: homePrefs.pinnedLightsJson
+    onHomePinnedLightsJsonChanged: if (homePrefs.pinnedLightsJson !== homePinnedLightsJson) homePrefs.pinnedLightsJson = homePinnedLightsJson
     readonly property var presets: [
         { key: "obsidian", label: "Horizon Obsidian" },
         { key: "amber", label: "Starship Amber" },

@@ -11,9 +11,25 @@ ColumnLayout {
     required property string initialName
     signal closed
     property bool preview: false
+    property bool hideHeader: false
     property bool automaticMonitor: false
+    readonly property bool hasAudio: player.hasAudio
+    readonly property bool isMuted: cameraAudio.muted
     readonly property bool liveAudio: live && player.hasAudio && !cameraAudio.muted
     readonly property bool soundMonitorActive: view.core.cameraMonitoring && view.core.monitoredCamera === view.entity
+    function toggleMute() {
+        view.previewMuted = !cameraAudio.muted
+        cameraAudio.muted = view.previewMuted
+    }
+    function toggleMonitor() {
+        if (!view.entity) return
+        if (view.soundMonitorActive) {
+            view.core.cameraMonitoring = false
+        } else {
+            view.core.monitoredCamera = view.entity
+            view.core.cameraMonitoring = true
+        }
+    }
     property bool ready: false
     property int retryCount: 0
     property double pendingRequest: 0
@@ -115,6 +131,7 @@ ColumnLayout {
         }
     }
     RowLayout {
+        visible: !view.hideHeader
         Layout.fillWidth: true
         Layout.margins: view.preview ? 0 : Theme.padding
         TerminalText { text: view.cameraName; Layout.fillWidth: true; elide: Text.ElideRight }

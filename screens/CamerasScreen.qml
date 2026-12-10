@@ -5,32 +5,27 @@ import QtQuick.Layouts
 import QtCore as Core
 import Astra
 
+// PROJECT HORIZON — Live Multi-Camera Grid & SENTINEL Command
+// Every camera tile renders a live view in a responsive grid with zero overlapping controls.
 Item {
     id: screen
     readonly property var core: VoiceController.core
     readonly property var cameras: core.cameras?.cameras || []
     readonly property int onlineCount: cameras.filter(camera => camera.online).length
     property string focusedCamera: ""
-    readonly property var activeCamera: {
-        if (focusedCamera) {
-            const match = cameras.find(c => c.id === focusedCamera)
-            if (match) return match
-        }
-        if (core.homeCamera) {
-            const homeMatch = cameras.find(c => c.id === core.homeCamera)
-            if (homeMatch) return homeMatch
-        }
-        return cameras.length > 0 ? cameras[0] : null
-    }
-    readonly property int snapshotRefreshSeconds: securityPrefs.snapshotRefreshSeconds
-    readonly property int preferredGridColumns: securityPrefs.gridColumns
+    // Optional test-only fixture preview URL (never populated in live production)
+    property string fixtureCameraUrl: ""
 
     Core.Settings {
         id: securityPrefs
         category: "Security"
-        property int snapshotRefreshSeconds: 15
+        property int snapshotRefreshSeconds: 5
         property int gridColumns: 0
     }
+
+    readonly property int gridColumns: securityPrefs.gridColumns > 0
+                                     ? securityPrefs.gridColumns
+                                     : (cameras.length <= 1 ? 1 : cameras.length <= 4 ? 2 : 3)
 
     function focusCamera(entity) {
         focusedCamera = entity
@@ -54,16 +49,16 @@ Item {
 
     ColumnLayout {
         anchors.fill: parent
-        anchors.leftMargin: 28
-        anchors.rightMargin: 28
-        anchors.topMargin: 18
+        anchors.leftMargin: 24
+        anchors.rightMargin: 24
+        anchors.topMargin: 16
         anchors.bottomMargin: 14
         spacing: 14
 
         // Top minimalist header strip
         RowLayout {
             Layout.fillWidth: true
-            spacing: 14
+            spacing: 12
 
             TerminalText {
                 text: "CAMERAS & SENTINEL"
@@ -93,7 +88,7 @@ Item {
                     }
                     TerminalText {
                         text: !screen.core.connected ? "CORE OFFLINE"
-                            : screen.cameras.length ? (screen.onlineCount + " / " + screen.cameras.length + " ONLINE")
+                            : screen.cameras.length ? (screen.onlineCount + " / " + screen.cameras.length + " LIVE")
                             : screen.core.cameras?.cameras ? "NO CAMERAS" : "CONNECTING"
                         font.pixelSize: 12
                         font.letterSpacing: 1.0
@@ -107,15 +102,15 @@ Item {
                 implicitHeight: 28
                 implicitWidth: sentinelRow.implicitWidth + 20
                 radius: 14
-                color: Qt.rgba(Theme.cyan.r, Theme.cyan.g, Theme.cyan.b, 0.14)
-                border.color: Qt.rgba(Theme.cyan.r, Theme.cyan.g, Theme.cyan.b, 0.45)
+                color: Qt.rgba(Theme.cyan.r, Theme.cyan.g, Theme.cyan.b, 0.16)
+                border.color: Qt.rgba(Theme.cyan.r, Theme.cyan.g, Theme.cyan.b, 0.5)
                 RowLayout {
                     id: sentinelRow
                     anchors.centerIn: parent
                     spacing: 6
                     Rectangle { width: 7; height: 7; radius: 4; color: Theme.cyan }
                     TerminalText {
-                        text: "SENTINEL ARMED · " + (screen.core.monitoredCamera || "MONITORING")
+                        text: "SENTINEL ARMED"
                         font.pixelSize: 12
                         font.letterSpacing: 0.8
                         color: Theme.cyan
@@ -161,233 +156,209 @@ Item {
             }
         }
 
-        // Footage-first two-column theater
-        RowLayout {
+        // Live Multi-Camera Grid — every camera displays a current live view
+        GridLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
             visible: screen.cameras.length > 0
-            spacing: 22
+            columns: screen.gridColumns
+            rowSpacing: 14
+            columnSpacing: 14
 
-            // LEFT (65%): Prominent 16:9 featured camera stage
-            ColumnLayout {
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                Layout.minimumWidth: 0
-                spacing: 12
+            Repeater {
+                model: screen.cameras
+                delegate: Rectangle {
+                    id: tile
+                    required property var modelData
+                    required property int index
+                    readonly property bool isOnline: !!modelData.online
+                    readonly property bool hasStream: isOnline && !!modelData.stream
+                    readonly property bool isArmed: screen.core.cameraMonitoring && screen.core.monitoredCamera === modelData.id
+                    readonly property bool isFeatured: screen.core.homeCamera === modelData.id
 
-                Rectangle {
-                    id: stageFrame
                     Layout.fillWidth: true
                     Layout.fillHeight: true
+                    Layout.minimumHeight: 200
                     radius: 18
                     clip: true
                     color: "#05090F"
-                    border.width: 1
-                    border.color: screen.activeCamera?.online ? Qt.rgba(Theme.cyan.r, Theme.cyan.g, Theme.cyan.b, 0.35) : Qt.rgba(1, 1, 1, 0.10)
+                    border.width: isArmed ? 2 : 1
+                    border.color: isArmed ? Theme.cyan
+                                : isOnline ? Qt.rgba(Theme.cyan.r, Theme.cyan.g, Theme.cyan.b, 0.28)
+                                : Qt.rgba(1, 1, 1, 0.10)
 
-                    CameraSnapshot {
+                    // Live HLS video view for every online streaming camera
+                    Loader {
+                        id: tileLiveLoader
                         anchors.fill: parent
-                        entity: screen.activeCamera?.id || ""
-                        available: !!screen.activeCamera?.online
-                        refreshInterval: screen.snapshotRefreshSeconds * 1000
+                        active: screen.visible && tile.hasStream && screen.fixtureCameraUrl === ""
+                        sourceComponent: LiveCameraView {
+                            initialEntity: tile.modelData.id
+                            initialName: tile.modelData.name || "Camera"
+                            preview: true
+                            hideHeader: true
+                            previewMuted: true
+                        }
                     }
 
-                    // Bottom atmospheric gradient scrim for camera title & actions
+                    // Rapid snapshot fallback if camera has no HLS stream
+                    Loader {
+                        anchors.fill: parent
+                        active: screen.visible && tile.isOnline && !tile.hasStream && screen.fixtureCameraUrl === ""
+                        sourceComponent: CameraSnapshot {
+                            entity: tile.modelData.id
+                            available: true
+                            refreshInterval: securityPrefs.snapshotRefreshSeconds * 1000
+                        }
+                    }
+
+                    // Isolated test fixture preview only
+                    Image {
+                        anchors.fill: parent
+                        visible: screen.fixtureCameraUrl !== ""
+                        source: screen.fixtureCameraUrl
+                        fillMode: Image.PreserveAspectCrop
+                        asynchronous: true
+                    }
+
+                    // Offline placeholder
+                    ColumnLayout {
+                        anchors.centerIn: parent
+                        visible: !tile.isOnline && screen.fixtureCameraUrl === ""
+                        spacing: 6
+                        Glyph { Layout.alignment: Qt.AlignHCenter; width: 32; height: 32; name: "camera"; ink: Theme.muted }
+                        TerminalText { Layout.alignment: Qt.AlignHCenter; text: "Camera offline"; color: Theme.muted; font.pixelSize: 14 }
+                    }
+
+                    // Tap video surface to open Fullscreen live view
+                    MouseArea {
+                        anchors.fill: parent
+                        enabled: screen.core.connected && tile.hasStream
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: screen.core.cameraRequested(tile.modelData.id, tile.modelData.name)
+                    }
+
+                    // Bottom gradient scrim so controls stay crisp & legible over live footage
                     Rectangle {
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        anchors.bottom: parent.bottom
-                        height: 92
+                        anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
+                        height: 68
                         gradient: Gradient {
                             GradientStop { position: 0.0; color: "transparent" }
                             GradientStop { position: 1.0; color: Qt.rgba(0.02, 0.04, 0.08, 0.90) }
                         }
                     }
 
-                    // Top-left live status badge
-                    Rectangle {
-                        anchors.top: parent.top
-                        anchors.left: parent.left
-                        anchors.margins: 16
-                        height: 30
-                        width: stageBadgeRow.implicitWidth + 20
-                        radius: 15
-                        color: Qt.rgba(0.03, 0.06, 0.11, 0.80)
-                        border.color: Qt.rgba(1, 1, 1, 0.14)
-                        RowLayout {
-                            id: stageBadgeRow
-                            anchors.centerIn: parent
-                            spacing: 7
-                            Rectangle {
-                                width: 8; height: 8; radius: 4
-                                color: screen.activeCamera?.online ? Theme.success : Theme.warning
-                            }
-                            TerminalText {
-                                text: (screen.activeCamera?.name || "Camera").toUpperCase()
-                                font.pixelSize: 12
-                                font.weight: Font.DemiBold
-                                font.letterSpacing: 1.2
-                            }
-                        }
-                    }
-
-                    // Click entire stage to open live fullscreen
-                    AbstractButton {
-                        anchors.fill: parent
-                        enabled: !!(screen.core.connected && screen.activeCamera?.online && screen.activeCamera?.stream)
-                        Accessible.name: "Open live view for " + (screen.activeCamera?.name || "camera")
-                        onClicked: if (screen.activeCamera) screen.core.cameraRequested(screen.activeCamera.id, screen.activeCamera.name)
-                    }
-
-                    // Bottom action bar inside stage
+                    // Top bar: Camera name + LIVE dot (left), SENTINEL Arm/Disarm pill (right)
                     RowLayout {
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        anchors.bottom: parent.bottom
-                        anchors.margins: 16
-                        spacing: 10
+                        anchors.top: parent.top; anchors.left: parent.left; anchors.right: parent.right
+                        anchors.margins: 10; spacing: 8
 
-                        ColumnLayout {
+                        Rectangle {
                             Layout.fillWidth: true
-                            spacing: 2
-                            TerminalText {
-                                text: screen.activeCamera?.name || ""
-                                font.pixelSize: 22
-                                font.weight: Font.DemiBold
-                            }
-                            TerminalText {
-                                text: screen.activeCamera?.online
-                                    ? (screen.activeCamera?.stream ? "Tap footage for live HLS audio & video" : "Snapshot feed active")
-                                    : "Camera offline"
-                                font.pixelSize: 13
-                                color: Theme.muted
-                            }
-                        }
-
-                        TerminalButton {
-                            text: screen.core.homeCamera === screen.activeCamera?.id ? "Pinned to Home" : "Pin to Home"
-                            glyphName: "home"
-                            selected: screen.core.homeCamera === screen.activeCamera?.id
-                            enabled: !!screen.activeCamera
-                            onClicked: if (screen.activeCamera) screen.core.homeCamera = screen.activeCamera.id
-                        }
-
-                        TerminalButton {
-                            text: "Live Fullscreen"
-                            glyphName: "expand"
-                            primary: true
-                            enabled: !!(screen.core.connected && screen.activeCamera?.online && screen.activeCamera?.stream)
-                            onClicked: if (screen.activeCamera) screen.core.cameraRequested(screen.activeCamera.id, screen.activeCamera.name)
-                        }
-                    }
-                }
-            }
-
-            // Hairline divider
-            Rectangle {
-                Layout.fillHeight: true
-                Layout.preferredWidth: 1
-                color: Qt.rgba(1, 1, 1, 0.08)
-            }
-
-            // RIGHT (35%): Camera feed rail
-            ColumnLayout {
-                Layout.fillWidth: false
-                Layout.fillHeight: true
-                Layout.preferredWidth: Math.min(360, Math.max(290, screen.width * 0.30))
-                Layout.minimumWidth: 280
-                Layout.maximumWidth: 380
-                spacing: 10
-
-                TerminalText {
-                    text: "ALL FEEDS"
-                    font.pixelSize: 12
-                    font.letterSpacing: 1.8
-                    color: Theme.muted
-                }
-
-                ListView {
-                    id: cameraList
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    clip: true
-                    spacing: 10
-                    model: screen.cameras
-                    ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
-
-                    delegate: Rectangle {
-                        id: camRow
-                        required property var modelData
-                        readonly property bool isSelected: screen.activeCamera?.id === modelData.id
-                        readonly property bool isHome: screen.core.homeCamera === modelData.id
-                        readonly property bool isSentinel: screen.core.cameraMonitoring && screen.core.monitoredCamera === modelData.id
-
-                        width: cameraList.width
-                        height: 88
-                        radius: 14
-                        color: isSelected ? Qt.rgba(Theme.cyan.r, Theme.cyan.g, Theme.cyan.b, 0.12) : Qt.rgba(1, 1, 1, 0.03)
-                        border.width: isSelected ? 1.5 : 1
-                        border.color: isSelected ? Qt.rgba(Theme.cyan.r, Theme.cyan.g, Theme.cyan.b, 0.50) : Qt.rgba(1, 1, 1, 0.07)
-
-                        RowLayout {
-                            anchors.fill: parent
-                            anchors.margins: 10
-                            spacing: 12
-
-                            Rectangle {
-                                Layout.preferredWidth: 112
-                                Layout.fillHeight: true
-                                radius: 10
-                                clip: true
-                                color: "#04080E"
-                                CameraSnapshot {
-                                    anchors.fill: parent
-                                    entity: camRow.modelData.id
-                                    available: camRow.modelData.online
-                                    refreshInterval: screen.snapshotRefreshSeconds * 1000
-                                }
-                            }
-
-                            ColumnLayout {
-                                Layout.fillWidth: true
-                                Layout.minimumWidth: 0
-                                spacing: 4
-                                RowLayout {
-                                    Layout.fillWidth: true
-                                    spacing: 6
-                                    Rectangle {
-                                        width: 7; height: 7; radius: 4
-                                        color: !camRow.modelData.online ? Theme.muted : camRow.modelData.stream ? Theme.success : Theme.warning
-                                    }
-                                    TerminalText {
-                                        Layout.fillWidth: true
-                                        text: camRow.modelData.name
-                                        font.pixelSize: 16
-                                        font.weight: camRow.isSelected ? Font.DemiBold : Font.Medium
-                                        color: camRow.isSelected ? Theme.cyan : Theme.text
-                                        elide: Text.ElideRight
-                                    }
-                                }
+                            Layout.maximumWidth: tileNameRow.implicitWidth + 22
+                            Layout.minimumWidth: 96
+                            height: 28; radius: 14
+                            color: Qt.rgba(0.02, 0.05, 0.09, 0.84)
+                            border.width: 1; border.color: Qt.rgba(1, 1, 1, 0.14)
+                            RowLayout {
+                                id: tileNameRow
+                                anchors.fill: parent; anchors.leftMargin: 10; anchors.rightMargin: 10
+                                spacing: 6
+                                Rectangle { width: 7; height: 7; radius: 4; color: tile.isOnline ? Theme.success : Theme.warning }
                                 TerminalText {
                                     Layout.fillWidth: true
-                                    text: [
-                                        camRow.modelData.online ? "Online" : "Offline",
-                                        camRow.isHome ? "Home" : "",
-                                        camRow.isSentinel ? "SENTINEL" : ""
-                                    ].filter(Boolean).join(" · ")
-                                    font.pixelSize: 12
-                                    color: camRow.isSentinel ? Theme.cyan : camRow.isHome ? Theme.accent : Theme.muted
+                                    text: (tile.modelData.name || "Camera").toUpperCase()
+                                    font.pixelSize: 11; font.weight: Font.DemiBold; font.letterSpacing: 0.8
                                     elide: Text.ElideRight
                                 }
                             }
                         }
 
-                        MouseArea {
-                            anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: screen.focusedCamera = camRow.modelData.id
-                            onDoubleClicked: if (screen.core.connected && camRow.modelData.online && camRow.modelData.stream) {
-                                screen.core.cameraRequested(camRow.modelData.id, camRow.modelData.name)
+                        Item { Layout.fillWidth: true }
+
+                        // Independent SENTINEL Arm / Disarm toggle
+                        Rectangle {
+                            height: 28; implicitWidth: tileSentRow.implicitWidth + 18; radius: 14
+                            color: tile.isArmed ? Qt.rgba(Theme.cyan.r, Theme.cyan.g, Theme.cyan.b, 0.28) : Qt.rgba(0.02, 0.05, 0.09, 0.84)
+                            border.width: 1; border.color: tile.isArmed ? Theme.cyan : Qt.rgba(1, 1, 1, 0.18)
+                            RowLayout {
+                                id: tileSentRow; anchors.centerIn: parent; spacing: 5
+                                Rectangle { width: 6; height: 6; radius: 3; color: tile.isArmed ? Theme.cyan : Theme.muted }
+                                TerminalText {
+                                    text: tile.isArmed ? "SENTINEL ON" : "SENTINEL"
+                                    font.pixelSize: 11; font.weight: Font.DemiBold
+                                    color: tile.isArmed ? Theme.cyan : Theme.titanium
+                                }
+                            }
+                            MouseArea {
+                                anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    if (tile.isArmed) {
+                                        screen.core.cameraMonitoring = false
+                                    } else {
+                                        screen.core.monitoredCamera = tile.modelData.id
+                                        screen.core.cameraMonitoring = true
+                                    }
+                                }
+                            }
+                            Accessible.role: Accessible.Button
+                            Accessible.name: (tile.isArmed ? "Disarm SENTINEL on " : "Arm SENTINEL on ") + (tile.modelData.name || "camera")
+                        }
+                    }
+
+                    // Bottom bar: Audio Mute toggle, Home Pin toggle, Fullscreen button (zero collisions!)
+                    RowLayout {
+                        anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
+                        anchors.margins: 10; spacing: 8
+
+                        Rectangle {
+                            id: tileMutePill
+                            readonly property var cam: tileLiveLoader.item
+                            visible: !!cam && cam.live
+                            height: 30; implicitWidth: tileMuteLbl.implicitWidth + 18; radius: 15
+                            color: (cam && !cam.isMuted) ? Qt.rgba(Theme.cyan.r, Theme.cyan.g, Theme.cyan.b, 0.24) : Qt.rgba(0.02, 0.05, 0.09, 0.82)
+                            border.width: 1; border.color: (cam && !cam.isMuted) ? Theme.cyan : Qt.rgba(1, 1, 1, 0.18)
+                            TerminalText {
+                                id: tileMuteLbl; anchors.centerIn: parent
+                                text: !(tileMutePill.cam && tileMutePill.cam.hasAudio) ? "NO AUDIO"
+                                    : tileMutePill.cam.isMuted ? "MUTED" : "AUDIO ON"
+                                font.pixelSize: 11; font.weight: Font.DemiBold
+                                color: (tileMutePill.cam && !tileMutePill.cam.isMuted) ? Theme.cyan : Theme.titanium
+                            }
+                            MouseArea {
+                                anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                enabled: !!(tileMutePill.cam && tileMutePill.cam.hasAudio)
+                                onClicked: tileMutePill.cam.toggleMute()
+                            }
+                        }
+
+                        Item { Layout.fillWidth: true }
+
+                        Rectangle {
+                            height: 30; implicitWidth: pinLbl.implicitWidth + 18; radius: 15
+                            color: tile.isFeatured ? Qt.rgba(Theme.champagne.r, Theme.champagne.g, Theme.champagne.b, 0.24) : Qt.rgba(0.02, 0.05, 0.09, 0.82)
+                            border.width: 1; border.color: tile.isFeatured ? Theme.champagne : Qt.rgba(1, 1, 1, 0.18)
+                            TerminalText {
+                                id: pinLbl; anchors.centerIn: parent
+                                text: tile.isFeatured ? "HOME CAM" : "PIN HOME"
+                                font.pixelSize: 11; font.weight: Font.DemiBold
+                                color: tile.isFeatured ? Theme.champagne : Theme.titanium
+                            }
+                            MouseArea {
+                                anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                onClicked: screen.core.homeCamera = tile.modelData.id
+                            }
+                        }
+
+                        Rectangle {
+                            visible: tile.hasStream
+                            height: 30; implicitWidth: 84; radius: 15
+                            color: Qt.rgba(Theme.cyan.r, Theme.cyan.g, Theme.cyan.b, 0.22)
+                            border.width: 1; border.color: Theme.cyan
+                            TerminalText { anchors.centerIn: parent; text: "Fullscreen"; font.pixelSize: 11; font.weight: Font.DemiBold; color: Theme.cyan }
+                            MouseArea {
+                                anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                onClicked: screen.core.cameraRequested(tile.modelData.id, tile.modelData.name)
                             }
                         }
                     }

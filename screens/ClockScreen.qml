@@ -248,14 +248,14 @@ Item {
                         font.pixelSize: Math.min(138, Math.max(84, screen.width / 8.5))
                         font.weight: Font.DemiBold
                         color: Theme.text
-                        text: Qt.formatTime(screen.now, ClockPreferences.clock24h ? "HH:mm:ss" : "h:mm:ss")
+                        text: ClockPreferences.formatTime(screen.now, true, false)
                     }
 
                     RowLayout {
                         spacing: 14
                         Text {
                             visible: !ClockPreferences.clock24h
-                            text: Qt.formatTime(screen.now, "AP")
+                            text: screen.now.getHours() >= 12 ? "PM" : "AM"
                             font.family: Theme.display
                             font.pixelSize: 28
                             font.weight: Font.DemiBold

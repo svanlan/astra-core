@@ -480,25 +480,72 @@ Item {
                 ToggleRow { Layout.fillWidth: true; text: "Show household briefing / now playing"; checked: Theme.homeShowBriefing; onToggled: Theme.homeShowBriefing = checked }
                 ToggleRow { Layout.fillWidth: true; text: "Show pinned favorite shortcuts"; checked: Theme.homeShowFavorites; onToggled: Theme.homeShowFavorites = checked }
                 Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.border }
-                TerminalText { micro: true; text: "PINNED ROOMS (UP TO 4)" }
+                TerminalText { micro: true; text: "HOME SCREEN LIGHTS & ROOMS (UP TO 4)" }
+                TerminalText {
+                    Layout.fillWidth: true
+                    text: "Choose any combination of whole rooms or individual lights to control directly from Home."
+                    font.pixelSize: 12; color: Theme.muted; wrapMode: Text.Wrap
+                }
                 Repeater {
                     model: 4
                     delegate: TerminalSelect {
+                        id: homeSlotSelect
                         required property int index
                         Layout.fillWidth: true
                         readonly property var areas: VoiceController.core.home?.areas || []
-                        readonly property string currentSlot: [homeWidgetPrefs.slot0, homeWidgetPrefs.slot1, homeWidgetPrefs.slot2, homeWidgetPrefs.slot3][index]
-                        model: ["Switch " + (index + 1) + " · Auto"].concat(areas.map(area => "Switch " + (index + 1) + " · " + area.name))
-                        currentIndex: Math.max(0, areas.findIndex(area => (area.id || "__unassigned") === currentSlot) + 1)
-                        Accessible.name: "Home widget switch " + (index + 1)
+                        readonly property var choices: {
+                            const list = [{ label: "Slot " + (index + 1) + " · Auto", entry: null }]
+                            for (const area of areas) {
+                                list.push({ label: "Room · " + (area.name || "Unnamed Room"), entry: { type: "area", id: area.id || "__unassigned" } })
+                                for (const l of (area.lights || [])) {
+                                    if (l.entity_id) {
+                                        list.push({ label: "Light · " + (l.name || l.entity_id) + (area.name ? (" (" + area.name + ")") : ""), entry: { type: "light", entity_id: l.entity_id } })
+                                    }
+                                }
+                            }
+                            return list
+                        }
+                        readonly property var pinnedList: {
+                            try {
+                                const arr = JSON.parse(Theme.homePinnedLightsJson || "[]")
+                                return Array.isArray(arr) ? arr : []
+                            } catch (e) { return [] }
+                        }
+                        model: choices.map(c => c.label)
+                        currentIndex: {
+                            const cur = pinnedList[index]
+                            if (cur) {
+                                const found = choices.findIndex(c => c.entry && c.entry.type === cur.type && (cur.type === "light" ? c.entry.entity_id === cur.entity_id : c.entry.id === cur.id))
+                                if (found >= 0) return found
+                            }
+                            const legacySlot = [homeWidgetPrefs.slot0, homeWidgetPrefs.slot1, homeWidgetPrefs.slot2, homeWidgetPrefs.slot3][index]
+                            if (legacySlot) {
+                                const found = choices.findIndex(c => c.entry && c.entry.type === "area" && c.entry.id === legacySlot)
+                                if (found >= 0) return found
+                            }
+                            return 0
+                        }
+                        Accessible.name: "Home light or room slot " + (index + 1)
                         Component.onCompleted: if (!areas.length && VoiceController.core.connected) VoiceController.core.refreshHome()
                         onActivated: idx => {
-                            const val = idx > 0 ? (areas[idx - 1].id || "__unassigned") : ""
-                            if (index === 0) homeWidgetPrefs.slot0 = val
-                            else if (index === 1) homeWidgetPrefs.slot1 = val
-                            else if (index === 2) homeWidgetPrefs.slot2 = val
-                            else homeWidgetPrefs.slot3 = val
+                            const next = [pinnedList[0] || null, pinnedList[1] || null, pinnedList[2] || null, pinnedList[3] || null]
+                            const picked = choices[idx]?.entry || null
+                            next[index] = picked
+                            Theme.homePinnedLightsJson = JSON.stringify(next)
+                            const legacyVal = (picked && picked.type === "area") ? picked.id : ""
+                            if (index === 0) homeWidgetPrefs.slot0 = legacyVal
+                            else if (index === 1) homeWidgetPrefs.slot1 = legacyVal
+                            else if (index === 2) homeWidgetPrefs.slot2 = legacyVal
+                            else homeWidgetPrefs.slot3 = legacyVal
                         }
+                    }
+                }
+                TerminalButton {
+                    text: "Reset Home Lights to Auto"
+                    subtle: true
+                    onClicked: {
+                        Theme.homePinnedLightsJson = "[]"
+                        homeWidgetPrefs.slot0 = ""; homeWidgetPrefs.slot1 = ""; homeWidgetPrefs.slot2 = ""; homeWidgetPrefs.slot3 = ""
                     }
                 }
                 TerminalButton { text: "Customize Layout"; onClicked: screen.customizeCommand() }
