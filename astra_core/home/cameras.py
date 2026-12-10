@@ -368,7 +368,34 @@ def install_camera_routes(app, lighting, identity):
             if device_id not in grouped or rank < grouped[device_id][0]:
                 grouped[device_id] = (rank, row)
         rows = [item[1] for item in grouped.values()] + ungrouped
-        return sorted([*rows, *direct.values()], key=lambda row: row["name"].casefold())
+        combined = [*direct.values(), *rows]
+
+        def _norm_cam_name(name: str, entity_id: str) -> str:
+            raw = (name or entity_id or "").lower()
+            raw = re.sub(r"\b(live\s*view|hd\s*stream|sd\s*stream|main\s*stream|sub\s*stream|stream|camera)\b", "", raw)
+            raw = re.sub(r"[^a-z0-9]+", " ", raw).strip()
+            return raw or entity_id
+
+        def _cam_rank(row: dict) -> tuple:
+            h = row.get("health") or {}
+            is_rtsp = h.get("source") == "rtsp"
+            eid = row.get("id", "")
+            return (
+                0 if (row.get("online") and row.get("stream")) else 1,
+                0 if is_rtsp else 1,
+                0 if row.get("sound") else 1,
+                0 if eid.endswith("_live_view") else 1 if eid.endswith("_hd_stream") else 2,
+                eid,
+            )
+
+        deduped = {}
+        for row in combined:
+            key = _norm_cam_name(row.get("name", ""), row.get("id", ""))
+            if key not in deduped or _cam_rank(row) < _cam_rank(deduped[key]):
+                deduped[key] = row
+        working = [r for r in deduped.values() if r.get("online") and r.get("stream")]
+        final_rows = working if working else list(deduped.values())
+        return sorted(final_rows, key=lambda row: row["name"].casefold())
 
     async def find(entity):
         if ENTITY.fullmatch(entity):

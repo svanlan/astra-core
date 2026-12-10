@@ -42,7 +42,32 @@ Item {
 
     readonly property string layoutMode: Theme.homeLayout
     readonly property var areas: core.home?.areas || []
-    readonly property var cameras: core.cameras?.cameras || []
+    readonly property var rawCameras: core.cameras?.cameras || []
+    readonly property var cameras: {
+        // Deduplicate by normalized camera name & keep only working streaming feeds (1 working feed per physical camera)
+        const byName = {}
+        function norm(c) {
+            let s = String(c.name || c.id || "").toLowerCase()
+            s = s.replace(/\b(live\s*view|hd\s*stream|sd\s*stream|main\s*stream|sub\s*stream|stream|camera)\b/g, "")
+            s = s.replace(/[^a-z0-9]+/g, " ").trim()
+            return s || c.id || ""
+        }
+        function rank(c) {
+            const rtsp = (c.health?.source === "rtsp") ? 0 : 1
+            const snd = c.sound ? 0 : 1
+            const id = String(c.id || "")
+            const suffix = id.endsWith("_live_view") ? 0 : id.endsWith("_hd_stream") ? 1 : 2
+            return (c.online && c.stream ? 0 : 100) + rtsp * 10 + snd * 4 + suffix
+        }
+        for (const c of rawCameras) {
+            if (!c || !c.id) continue
+            const k = norm(c)
+            if (!byName[k] || rank(c) < rank(byName[k])) byName[k] = c
+        }
+        const all = Object.values(byName)
+        const working = all.filter(c => c.online && c.stream)
+        return working.length > 0 ? working : all
+    }
     readonly property var activeTimers: (core.timers || []).filter(t => t.state === "running" || t.state === "paused" || t.state === "due")
     readonly property var relayPeers: assistant.relay?.state?.peers || []
     readonly property string relaySummary: {
