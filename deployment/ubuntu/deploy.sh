@@ -92,6 +92,7 @@ was_active=false
 if systemctl is-active --quiet "$astra_unit"; then
     was_active=true
 fi
+bash "$(dirname -- "${BASH_SOURCE[0]}")/maintenance-gate.sh"
 # Stop writes before backup so rollback has a snapshot of the entire old service.
 systemctl stop "$astra_unit"
 if ! as_astra "$prior" -m astra_core.state backup "$astra_state/backups"; then
