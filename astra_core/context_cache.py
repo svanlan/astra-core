@@ -3,6 +3,14 @@
 Full history remains in SQLite. Cloud context is separately bounded by the caller.
 """
 from collections import OrderedDict
+
+def with_references(history, references):
+ """Keep stable history before changing reference data; caller appends the request.
+
+ Preserve roles and local-only markers. This does not cache reference data.
+ """
+ return [*history, *references]
+
 class LocalContext:
  def __init__(self,capacity=64,limit=6000):self.entries=OrderedDict();self.capacity=capacity;self.limit=limit
  @staticmethod
