@@ -307,6 +307,17 @@ ApplicationWindow {
             sentinelCamera: VoiceController.core.monitoredCamera,
             sentinelStatus: VoiceController.core.cameraMonitoringStatus
         }
+        diag.horizon_home = {
+            layout: Theme.homeLayout,
+            cameraMode: Theme.homeCameraMode,
+            featuredCamera: VoiceController.core.homeCamera,
+            showRooms: Theme.homeShowRooms,
+            showBriefing: Theme.homeShowBriefing,
+            showFavorites: Theme.homeShowFavorites,
+            favorites: Theme.homeFavorites,
+            themePreset: Theme.preset,
+            ambientTheme: Theme.ambientTheme
+        }
         diag.battery_percent = tabletStatus.batteryPercent
         diag.charging = tabletStatus.charging
         diag.thermal_status = tabletStatus.thermalStatus
@@ -326,6 +337,15 @@ ApplicationWindow {
         if (s.clockShowDate !== undefined) { display.clockShowDate = Boolean(s.clockShowDate); applied.clockShowDate = display.clockShowDate }
         if (s.showBattery !== undefined) { display.showBattery = Boolean(s.showBattery); applied.showBattery = display.showBattery }
         if (s.startupSection !== undefined) { generalPrefs.startupSection = String(s.startupSection); applied.startupSection = generalPrefs.startupSection }
+        if (s.homeLayout !== undefined && ["guardian", "intelligence", "surveillance"].includes(String(s.homeLayout))) { Theme.homeLayout = String(s.homeLayout); applied.homeLayout = Theme.homeLayout }
+        if (s.homeCameraMode !== undefined && ["live", "snapshot"].includes(String(s.homeCameraMode))) { Theme.homeCameraMode = String(s.homeCameraMode); applied.homeCameraMode = Theme.homeCameraMode }
+        if (s.homeCamera !== undefined) { VoiceController.core.homeCamera = String(s.homeCamera); applied.homeCamera = VoiceController.core.homeCamera }
+        if (s.homeShowRooms !== undefined) { Theme.homeShowRooms = Boolean(s.homeShowRooms); applied.homeShowRooms = Theme.homeShowRooms }
+        if (s.homeShowBriefing !== undefined) { Theme.homeShowBriefing = Boolean(s.homeShowBriefing); applied.homeShowBriefing = Theme.homeShowBriefing }
+        if (s.homeShowFavorites !== undefined) { Theme.homeShowFavorites = Boolean(s.homeShowFavorites); applied.homeShowFavorites = Theme.homeShowFavorites }
+        if (s.homeFavorites !== undefined) { Theme.homeFavorites = String(s.homeFavorites); applied.homeFavorites = Theme.homeFavorites }
+        if (s.themePreset !== undefined) { Theme.preset = String(s.themePreset); applied.themePreset = Theme.preset }
+        if (s.ambientTheme !== undefined) { Theme.ambientTheme = String(s.ambientTheme); applied.ambientTheme = Theme.ambientTheme }
         if (s.clock24h !== undefined) { ClockPreferences.clock24h = Boolean(s.clock24h); applied.clock24h = ClockPreferences.clock24h }
         if (s.clockAlertsEnabled !== undefined) { ClockPreferences.alertsEnabled = Boolean(s.clockAlertsEnabled); applied.clockAlertsEnabled = ClockPreferences.alertsEnabled }
         if (s.clockSnoozeMinutes !== undefined) { ClockPreferences.snoozeMinutes = Math.max(1, Math.min(30, Number(s.clockSnoozeMinutes))); applied.clockSnoozeMinutes = ClockPreferences.snoozeMinutes }
@@ -766,98 +786,136 @@ ApplicationWindow {
     }
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: 5
-        spacing: 8
+        anchors.margins: 0
+        spacing: 0
         enabled: window.previewKind === "" && !window.mediaExpanded
         visible: enabled && !window.clockMode
-        ConsoleHeader {
+
+        ActivityStrip {
             Layout.fillWidth: true
-            core: VoiceController.core
-            brandWidth: window.width < 720 ? 78 : Math.max(190,Math.min(275,window.width*0.2))
-            section: (navigation.group?.label || window.sections[window.sectionIndex].label).toUpperCase()
-            onSearchRequested: window.openSearch()
-            onSettingsRequested: { window.displaySettingsFocus=false; if (window.sectionKey !== "settings") window.route("settings") }
-            onDisplayRequested: {
-                if (window.sectionKey !== "settings") window.route("settings")
-                window.displaySettingsFocus = true
-                if (window.currentPage) window.currentPage.selection = 10
-            }
-            onAssistantRequested: compactAi.open()
-            onHomeRequested: window.route("command")
+            onHomeScreen: window.sectionKey === "command"
+            sentinelArmed: VoiceController.core.cameraMonitoring === true
+            sentinelAlert: window.automaticCamera
+            relayActive: VoiceController.relay.active
+            activeTimer: (VoiceController.core.timers || []).length > 0 ? VoiceController.core.timers[0] : null
+            serverNow: Date.now() / 1000 + (VoiceController.core.clockState?.client_offset || 0)
+            nowPlayingTitle: VoiceController.media.current?.title || ""
+            cortexActive: window.cortexId !== ""
+            onOpenClock: window.route("clock")
+            onOpenSentinel: window.route("cameras")
+            onOpenEntertainment: window.route(VoiceController.media.current?.engine === "music" ? "audio" : "cinema")
+            onOpenRelay: { window.leaveClock(); relayPanel.open() }
+            onOpenCortex: { window.leaveClock(); VoiceController.core.cortexRequest("state", window.cortexId); cortexPanel.open() }
+            onOpenSearch: window.openSearch()
+            onOpenAstra: window.route("voice")
         }
-        RowLayout {
+
+        ColumnLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            spacing: 10
-            NavigationRail {
-                Layout.fillHeight: true
-                Layout.preferredWidth: window.width < 720 ? 72 : Math.max(190,Math.min(275,window.width*0.2))
-                compact: window.width < 720
-                currentIndex: navigation.groupIndex
-                sections: navigation.groups
-                relayActive: VoiceController.relay.active
-                relayEnabled: !window.automaticCamera
-                onRelayRequested: { window.leaveClock(); relayPanel.open() }
-                onCortexRequested: { window.leaveClock(); VoiceController.core.cortexRequest("state", window.cortexId); cortexPanel.open() }
-                onNavigate: index => {
-                    const destination = navigation.groups[index]?.routes[0]
-                    if (destination) window.route(destination)
+            Layout.margins: 10
+            spacing: 8
+
+            // Clean 1-touch sub-switcher for multi-view destinations (Environment & Entertainment)
+            RowLayout {
+                visible: window.sectionKey === "lighting" || window.sectionKey === "cameras"
+                      || window.sectionKey === "cinema" || window.sectionKey === "audio"
+                spacing: 8
+
+                TerminalButton {
+                    visible: window.sectionKey === "lighting" || window.sectionKey === "cameras"
+                    text: "Rooms & Lights"
+                    glyphName: "light"
+                    selected: window.sectionKey === "lighting"
+                    onClicked: window.route("lighting")
                 }
+                TerminalButton {
+                    visible: window.sectionKey === "lighting" || window.sectionKey === "cameras"
+                    text: "Cameras & SENTINEL"
+                    glyphName: "camera"
+                    selected: window.sectionKey === "cameras"
+                    onClicked: window.route("cameras")
+                }
+                TerminalButton {
+                    visible: window.sectionKey === "cinema" || window.sectionKey === "audio"
+                    text: "Cinema & Video"
+                    glyphName: "media"
+                    selected: window.sectionKey === "cinema"
+                    onClicked: window.route("cinema")
+                }
+                TerminalButton {
+                    visible: window.sectionKey === "cinema" || window.sectionKey === "audio"
+                    text: "Music & Radio"
+                    glyphName: "audio"
+                    selected: window.sectionKey === "audio"
+                    onClicked: window.route("audio")
+                }
+                Item { Layout.fillWidth: true }
             }
-            ColumnLayout {
+
+            Loader {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                spacing: 6
-                RowLayout {
-                    visible: navigation.secondary.length > 1 && window.sectionKey !== "cinema"
-                    spacing: Theme.small
-                    Repeater {
-                        model: navigation.secondary
-                        delegate: TerminalButton {
-                            required property var modelData
-                            text: modelData.label
-                            glyphName: modelData.icon
-                            selected: window.sectionKey === modelData.key
-                            onClicked: if (!selected) window.route(modelData.key)
-                        }
+                id: pageLoader
+                visible: window.sectionKey !== "cinema"
+                active: visible
+                sourceComponent: window.pages[window.sectionIndex]
+                opacity: status === Loader.Ready ? 1 : 0
+                Behavior on opacity { NumberAnimation { duration: Theme.transition } }
+                onLoaded: if (item) item.forceActiveFocus()
+            }
+            Loader {
+                id: cinemaLoader
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                visible: window.sectionKey === "cinema"
+                active: false
+                sourceComponent: cinemaPage
+                onVisibleChanged: {
+                    if (visible) {
+                        active = true
+                        if (item) item.forceActiveFocus()
                     }
                 }
-                Loader {
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    id: pageLoader
-                    visible: window.sectionKey !== "cinema"
-                    active: visible
-                    sourceComponent: window.pages[window.sectionIndex]
-                    opacity: status === Loader.Ready ? 1 : 0
-                    Behavior on opacity { NumberAnimation { duration: Theme.transition } }
-                    onLoaded: if (item) item.forceActiveFocus()
-                }
-                Loader {
-                    id: cinemaLoader
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    visible: window.sectionKey === "cinema"
-                    active: false
-                    sourceComponent: cinemaPage
-                    onVisibleChanged: {
-                        if (visible) {
-                            active = true
-                            if (item) item.forceActiveFocus()
-                        }
-                    }
-                    Component.onCompleted: if (visible) active = true
-                    onLoaded: if (item) item.forceActiveFocus()
-                }
-                MediaDock {
-                    Layout.fillWidth: true
-                    media: VoiceController.media
-                    core: VoiceController.core
-                    visible: mediaPrefs.showDock && window.sectionKey !== "command" && Object.keys(VoiceController.media.current).length > 0 && !window.mediaExpanded && window.previewKind === ""
-                    onExpandRequested: window.mediaExpanded=true
-                }
+                Component.onCompleted: if (visible) active = true
+                onLoaded: if (item) item.forceActiveFocus()
+            }
+            MediaDock {
+                Layout.fillWidth: true
+                media: VoiceController.media
+                core: VoiceController.core
+                visible: mediaPrefs.showDock && window.sectionKey !== "command" && Object.keys(VoiceController.media.current).length > 0 && !window.mediaExpanded && window.previewKind === ""
+                onExpandRequested: window.mediaExpanded=true
             }
         }
+
+        HorizonDock {
+            Layout.fillWidth: true
+            activeSection: window.sectionKey
+            applicationsOpen: applicationsHub.opened
+            dimmed: relayPanel.opened
+            astraState: window.automaticCamera ? "alert"
+                      : VoiceController.recording ? "listening"
+                      : VoiceController.speaking ? "speaking"
+                      : VoiceController.busy ? "reasoning"
+                      : "idle"
+            onNavigate: key => {
+                applicationsHub.close()
+                window.route(key)
+            }
+            onToggleApplications: {
+                if (applicationsHub.opened) applicationsHub.close()
+                else applicationsHub.open()
+            }
+        }
+    }
+
+    ApplicationsHub {
+        id: applicationsHub
+        adultEnabled: navigation.adultEnabled
+        onOpenRoute: key => window.route(key)
+        onOpenRelay: { window.leaveClock(); relayPanel.open() }
+        onOpenCortex: { window.leaveClock(); VoiceController.core.cortexRequest("state", window.cortexId); cortexPanel.open() }
     }
 
     Loader {
@@ -918,44 +976,28 @@ ApplicationWindow {
         routes: navigation
         onVisibleChanged: Qt.callLater(window.syncOverlayHome)
     }
-    Rectangle {
+    AmbientClock {
+        id: clockSurface
         anchors.fill: parent
         z: 90
         visible: window.clockMode
-        color: "black"
-        property int shift: 0
-        id: clockSurface
-        Timer { interval: 180000; repeat: true; running: clockSurface.visible && display.retention
-            onTriggered: clockSurface.shift = (clockSurface.shift + 1) % 8 }
-        Column {
-            anchors.centerIn: parent
-            anchors.horizontalCenterOffset: display.retention ? [0, 8, 11, 8, 0, -8, -11, -8][clockSurface.shift] : 0
-            anchors.verticalCenterOffset: display.retention ? [0, 6, 0, -6, -9, -6, 0, 6][clockSurface.shift] : 0
-            spacing: Theme.small
-            width: Math.max(1, clockSurface.width - 50)
-            property real tone: display.extraDim ? 0.44 : 0.78
-            Text { anchors.horizontalCenter: parent.horizontalCenter; text: "A S T R A"
-                font.family: Theme.display; font.pixelSize: 20; color: Theme.muted; opacity: parent.tone * 0.72 }
-            Text { width: parent.width; horizontalAlignment: Text.AlignHCenter; text: tabletStatus.timeText
-                font.family: Theme.display; font.pixelSize: Math.min(clockSurface.width * 0.20, clockSurface.height * 0.34)
-                fontSizeMode: Text.Fit; minimumPixelSize: 42; color: Theme.text; opacity: parent.tone }
-            Text { anchors.horizontalCenter: parent.horizontalCenter; visible: display.clockShowDate; text: tabletStatus.dateText
-                font.family: Theme.sans; font.pixelSize: 28; color: Theme.muted; opacity: parent.tone }
-            Text { anchors.horizontalCenter: parent.horizontalCenter; visible: display.showBattery && tabletStatus.batteryPercent >= 0
-                text: (tabletStatus.charging ? "⚡ " : "") + tabletStatus.batteryPercent + "%"
-                Accessible.name: qsTr("Battery %1 percent, %2").arg(tabletStatus.batteryPercent)
-                    .arg(tabletStatus.charging ? qsTr("charging") : qsTr("not charging"))
-                font.family: Theme.sans; font.pixelSize: 19; color: Theme.muted; opacity: parent.tone }
-        }
-        AbstractButton {
-            anchors.fill: parent
-            Accessible.name: "Exit Clock Mode"
-            onClicked: window.leaveClock()
-        }
+        themeKey: Theme.ambientTheme
+        clock24h: ClockPreferences.clock24h
+        showDate: display.clockShowDate
+        retention: display.retention
+        nightDim: window.inNightHours || display.extraDim
+        sentinelArmed: VoiceController.core.cameraMonitoring === true
+        activeTimer: (VoiceController.core.timers || []).length > 0 ? VoiceController.core.timers[0] : null
+        serverNow: Date.now() / 1000 + (VoiceController.core.clockState?.client_offset || 0)
+        batteryPercent: typeof tabletStatus !== "undefined" ? tabletStatus.batteryPercent : -1
+        charging: typeof tabletStatus !== "undefined" ? tabletStatus.charging : false
+        showBattery: display.showBattery
+        onExitRequested: window.leaveClock()
     }
     Shortcut { sequence: "Escape"; enabled: window.clockMode; onActivated: window.leaveClock() }
     CaptureOverlay { assistant: VoiceController }
-    HandsFreeOverlay { onRecommendationsRequested: compactAi.open() }
+    // Legacy floating transparent HandsFreeOverlay removed from normal interaction;
+    // Home integrates ASTRA inline beneath RELAY and other screens use the Top Bar ASTRA strip.
     TerminalDialog {
         id: compactAi
         objectName: "compactAi"
@@ -977,6 +1019,14 @@ ApplicationWindow {
         function reconcile() { if((dueTimers.length || dueAlarms.length) && !window.automaticCamera && !VoiceController.relay.active && ClockPreferences.alertsEnabled) open(); else close() }
         onDueTimersChanged: reconcile()
         onDueAlarmsChanged: reconcile()
+        Timer {
+            id: dueAlertChime
+            interval: 2200
+            repeat: true
+            triggeredOnStart: true
+            running: timerAlert.opened && ClockPreferences.alertsEnabled && !window.automaticCamera && !VoiceController.relay.active
+            onTriggered: if (typeof tabletStatus !== "undefined" && tabletStatus.playTimerAlert) tabletStatus.playTimerAlert()
+        }
         standardButtons: Dialog.Ok
         ColumnLayout {
             TerminalText { Layout.maximumWidth: Math.min(window.width-100,450); text: timerAlert.dueTimers.concat(timerAlert.dueAlarms).map(item => item.label).join("\n"); wrapMode: Text.Wrap }
@@ -994,7 +1044,17 @@ ApplicationWindow {
         target: ClockPreferences
         function onAlertsEnabledChanged() { VoiceController.core.syncClockAlerts(window.automaticCamera || VoiceController.relay.active, ClockPreferences.alertsEnabled); timerAlert.reconcile() }
     }
-    Component { id: commandPage; CommandScreen { onEditRequested: commandEditor.open(); onNavigate: section => window.route(section); onExpandRequested: window.mediaExpanded = true } }
+    Component {
+        id: commandPage
+        CommandScreen {
+            suppressed: window.previewKind !== "" || window.clockMode || window.automaticCamera || window.mediaExpanded
+            onEditRequested: commandEditor.open()
+            onNavigate: section => window.route(section)
+            onOpenRelay: { window.leaveClock(); relayPanel.open() }
+            onExpandRequested: window.mediaExpanded = true
+            onOpenCameraFullscreen: (entity, name) => window.openLiveCamera(entity, name, false)
+        }
+    }
     Component {
         id: mediaPage
         Item {

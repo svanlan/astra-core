@@ -97,6 +97,24 @@ QtObject {
         property var cameras: ({cameras: []})
         property bool cameraMonitoring: false
         property string monitoredCamera: ""
+        property string homeCamera: ""
+        property var continueWatching: ({items: []})
+        property var adultSites: []
+        function fetchCameraSnapshot(entity) {}
+        function refreshCameras() {}
+        function fetchMusicStatus() {}
+        function fetchLovelineStatus() {}
+        function fetchDownloads() {}
+        function fetchDownloadOptions(service) {}
+        function fetchCinema(path) {}
+        function fetchCinemaArtwork(path) {}
+        function refreshContinueWatching() {}
+        function changeLights(target, action) {}
+        signal cameraRequested(string entity, string name)
+        signal cinemaPageReady(string path, var data)
+        signal cinemaArtworkReady(string path, string url)
+        signal musicStatusReady(var data)
+        signal downloadsReady(var data)
         property string cameraMonitoringStatus: "Disarmed"
         property bool cameraMonitoringWarning: false
         property bool cameraWarningMuted: false

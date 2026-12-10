@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.19)
 
-project(Astra VERSION 0.8.5 LANGUAGES CXX)
+project(Astra VERSION 0.9.1 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
@@ -45,6 +45,14 @@ qt_add_qml_module(appAstra
         components/VisualResponseOverlay.qml
         components/RelayPanel.qml
         components/CortexPanel.qml
+        components/AstraOrb.qml
+        components/HorizonCheck.qml
+        components/HorizonDock.qml
+        components/HorizonProgressBar.qml
+        components/HorizonStepper.qml
+        components/ActivityStrip.qml
+        components/ApplicationsHub.qml
+        components/AmbientClock.qml
         screens/ClockScreen.qml
         widgets/ClockWidget.qml
         components/SourceStrip.qml
@@ -141,7 +149,7 @@ target_link_libraries(appAstra
 )
 
 target_include_directories(appAstra PRIVATE voice media ui)
-set(ASTRA_BUILD_CODE 100)
+set(ASTRA_BUILD_CODE 102)
 target_compile_definitions(appAstra PRIVATE ASTRA_VERSION="${PROJECT_VERSION}" ASTRA_BUILD_CODE=${ASTRA_BUILD_CODE})
 
 if(ANDROID)

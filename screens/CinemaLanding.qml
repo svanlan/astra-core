@@ -70,15 +70,19 @@ Flickable {
 
     ColumnLayout {
         id: sections
-        width: landing.width - 10
-        spacing: 14
+        x: 24
+        y: 14
+        width: Math.max(0, landing.width - 48)
+        spacing: 20
         Rectangle {
             id: hero
             Layout.fillWidth: true
             visible: !!landing.featured
-            Layout.preferredHeight: Math.max(heroText.implicitHeight + 28, Math.min(350, width * 0.29))
-            radius: 12
-            color: Theme.panel
+            Layout.preferredHeight: Math.max(heroText.implicitHeight + 32, Math.min(360, width * 0.30))
+            radius: 18
+            color: "#060B12"
+            border.width: 1
+            border.color: Qt.rgba(1, 1, 1, 0.08)
             clip: true
 
             LandingArtwork {
@@ -93,31 +97,32 @@ Flickable {
                 anchors.fill: parent
                 gradient: Gradient {
                     orientation: Gradient.Horizontal
-                    GradientStop { position: 0; color: "#050A0D" }
-                    GradientStop { position: 0.38; color: "#F2060A0C" }
-                    GradientStop { position: 0.7; color: "#6010191D" }
-                    GradientStop { position: 1; color: "#0C10191D" }
+                    GradientStop { position: 0; color: "#050911" }
+                    GradientStop { position: 0.38; color: "#F2060B12" }
+                    GradientStop { position: 0.72; color: "#580B131E" }
+                    GradientStop { position: 1; color: "#080B131E" }
                 }
             }
             Rectangle {
                 anchors.fill: parent
                 gradient: Gradient {
-                    GradientStop { position: 0.65; color: "transparent" }
-                    GradientStop { position: 1; color: "#DB050809" }
+                    GradientStop { position: 0.62; color: "transparent" }
+                    GradientStop { position: 1; color: "#E605080F" }
                 }
             }
             ColumnLayout {
                 id: heroText
                 anchors.left: parent.left
                 anchors.bottom: parent.bottom
-                anchors.margins: Math.max(12, Math.min(24, hero.width * 0.025))
+                anchors.margins: Math.max(16, Math.min(28, hero.width * 0.028))
                 width: Math.min(hero.width - 46, Math.max(hero.width * 0.62, 320))
-                spacing: 6
+                spacing: 8
                 TerminalText {
                     visible: !!landing.featured?.position
                     text: "CONTINUE WATCHING"
-                    color: Theme.success
-                    font.pixelSize: 20
+                    color: Theme.cyan
+                    font.pixelSize: 13
+                    font.letterSpacing: 2.0
                 }
                 TerminalText {
                     Layout.fillWidth: true
@@ -140,16 +145,32 @@ Flickable {
                 }
                 RowLayout {
                     visible: !!landing.featured
+                    spacing: 10
                     TerminalButton {
                         primary: true
                         glyphName: landing.featured?.type === "show" ? "media" : "play"
-                        text: landing.featured?.position ? "Resume" : landing.featured?.type === "show" ? "Browse episodes" : "Play"
+                        text: landing.featured?.position ? "Resume" : landing.featured?.type === "show" ? "Browse Episodes" : "Play"
                         onClicked: landing.playOrOpen(landing.featured)
                     }
                     TerminalButton {
                         visible: !!landing.featured && landing.featured.type !== "show"
                         text: "Details"
                         onClicked: landing.detailsRequested(landing.featured)
+                    }
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    visible: !!landing.featured?.position && !!landing.featured?.duration
+                    spacing: 12
+                    HorizonProgressBar {
+                        Layout.preferredWidth: Math.min(340, heroText.width * 0.65)
+                        progress: (landing.featured?.position || 0) / Math.max(1, landing.featured?.duration || 1)
+                    }
+                    TerminalText {
+                        text: Math.round(((landing.featured?.position || 0) / Math.max(1, landing.featured?.duration || 1)) * 100) + "%"
+                        font.family: Theme.mono
+                        font.pixelSize: 13
+                        color: Theme.cyan
                     }
                 }
             }
@@ -169,11 +190,17 @@ Flickable {
         Layout.fillWidth: true
         visible: shelf.entries.length > 0
         spacing: 8
-        TerminalText {
+        RowLayout {
             Layout.fillWidth: true
-            text: shelf.title
-            font.weight: Font.DemiBold
-            font.pixelSize: 27
+            spacing: 10
+            Rectangle { width: 3; height: 22; radius: 2; color: Theme.cyan }
+            TerminalText {
+                Layout.fillWidth: true
+                text: shelf.title
+                font.family: Theme.display
+                font.weight: Font.DemiBold
+                font.pixelSize: 22
+            }
         }
         Loader {
             id: row
@@ -217,18 +244,11 @@ Flickable {
                             path: shelf.resumeShelf ? card.modelData.backdrop_url || card.modelData.artwork_url || ""
                                                     : card.modelData.artwork_url || ""
                         }
-                        Rectangle {
+                        HorizonProgressBar {
                             Layout.fillWidth: true
-                            Layout.preferredHeight: 4
+                            Layout.preferredHeight: 5
                             visible: shelf.resumeShelf
-                            radius: 2
-                            color: Theme.controlBorder
-                            Rectangle {
-                                width: parent.width * (card.modelData.position || 0) / (card.modelData.duration || 1)
-                                height: parent.height
-                                radius: 2
-                                color: Theme.success
-                            }
+                            progress: (card.modelData.position || 0) / Math.max(1, card.modelData.duration || 1)
                         }
                         TerminalText {
                             Layout.fillWidth: true
@@ -252,11 +272,19 @@ Flickable {
         function load() {
             thumbnail = ""
             requested = path
+            if (requested && (requested.startsWith("file://") || requested.startsWith("qrc:"))) {
+                thumbnail = requested
+                return
+            }
             if (ready && requested) landing.core.fetchCinemaArtwork(requested)
         }
         function tryFallback() {
             if (fallback && requested === path && fallback !== path) {
                 requested = fallback
+                if (requested.startsWith("file://") || requested.startsWith("qrc:")) {
+                    thumbnail = requested
+                    return
+                }
                 landing.core.fetchCinemaArtwork(requested)
             }
         }
@@ -271,7 +299,7 @@ Flickable {
                 else artwork.tryFallback()
             }
         }
-        Rectangle { anchors.fill: parent; color: "#111D23"; radius: 5 }
+        Rectangle { anchors.fill: parent; color: "#08101A"; radius: 12 }
         Image {
             anchors.fill: parent
             source: artwork.thumbnail

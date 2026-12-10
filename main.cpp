@@ -58,6 +58,20 @@ public:
         applyDisplay();
     }
 
+    Q_INVOKABLE void playTimerAlert()
+    {
+#ifdef Q_OS_ANDROID
+        QJniObject::callStaticMethod<void>("org/astra/terminal/TabletStatus", "playTimerAlert", "()V");
+#endif
+    }
+
+    Q_INVOKABLE void playRelayChime()
+    {
+#ifdef Q_OS_ANDROID
+        QJniObject::callStaticMethod<void>("org/astra/terminal/TabletStatus", "playRelayChime", "()V");
+#endif
+    }
+
 signals:
     void userActivity();
     void thermalChanged();

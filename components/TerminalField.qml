@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls.Basic
 import Astra
+
 TextField {
     id: field
     implicitHeight: Theme.touch
@@ -12,7 +13,13 @@ TextField {
     font.pixelSize: Theme.body
     padding: 14
     selectByMouse: true
-    background: InstrumentFrame { fill: field.activeFocus ? "#14232C" : "#101D26"; edge: field.activeFocus ? Theme.cyan : "#476170" }
 
-    opacity: enabled ? 1 : 0.55
+    background: Rectangle {
+        radius: 12
+        color: field.activeFocus ? Qt.rgba(Theme.cyan.r, Theme.cyan.g, Theme.cyan.b, 0.08) : Qt.rgba(1, 1, 1, 0.04)
+        border.width: field.activeFocus ? 1.5 : 1
+        border.color: field.activeFocus ? Theme.cyan : Qt.rgba(1, 1, 1, 0.12)
+    }
+
+    opacity: enabled ? 1 : 0.5
 }

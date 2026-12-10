@@ -300,12 +300,16 @@ class CalendarService:
         combined = sorted(events + school_events, key=lambda x: x["start_iso"])
         today_str = today.isoformat()
         tom_str = (today + timedelta(days=1)).isoformat()
+        school_today = school_service.determine_school_day(today) if school_service else None
+        school_tomorrow = school_service.determine_school_day(today + timedelta(days=1)) if school_service else None
         return {
             "timezone": cfg["timezone"],
             "today": today_str,
             "tomorrow": tom_str,
             "oauth_configured": cfg["oauth_configured"],
             "last_sync_at": cfg["last_sync_at"],
+            "school_today": school_today,
+            "school_tomorrow": school_tomorrow,
             "today_events": [e for e in combined if e["start_iso"].startswith(today_str)],
             "tomorrow_events": [e for e in combined if e["start_iso"].startswith(tom_str)],
             "upcoming_events": combined,

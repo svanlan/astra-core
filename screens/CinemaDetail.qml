@@ -46,9 +46,11 @@ ListView {
             id: hero
             Layout.fillWidth: true
             Layout.preferredHeight: Math.max(300, Math.min(width * 0.32, 422))
-            radius: 12
+            radius: 18
             clip: true
-            color: Theme.panel
+            color: "#060B12"
+            border.width: 1
+            border.color: Qt.rgba(1, 1, 1, 0.08)
             opacity: 0
             NumberAnimation on opacity { id: reveal; to: 1; duration: Theme.transition; running: true }
             Connections {
@@ -107,13 +109,13 @@ ListView {
                            item.episode_count != null ? item.episode_count + " episodes" : "",
                            item.watched_count != null ? item.watched_count + " watched" : ""].filter(Boolean).join("   ·   ")
                     visible: !!text
-                    color: Theme.success
+                    color: Theme.cyan
                     wrapMode: Text.Wrap
                 }
                 TerminalText {
                     Layout.fillWidth: true
                     visible: detail.playable
-                    color: Theme.success
+                    color: Theme.accent
                     text: detail.entry ? detail.watchStatus(detail.entry) : ""
                 }
                 Flow {
@@ -222,7 +224,7 @@ ListView {
                     textFormat: Text.PlainText
                 }
                 TerminalText {
-                    Layout.fillWidth: true; color: Theme.success
+                    Layout.fillWidth: true; color: Theme.cyan
                     text: [episode.modelData.aired || "", detail.runtime(episode.modelData.duration),
                            detail.watchStatus(episode.modelData)].filter(Boolean).join(" · ")
                 }
@@ -279,14 +281,21 @@ ListView {
         property string url: ""
         onPathChanged: {
             url = ""
+            if (path && (path.startsWith("file://") || path.startsWith("qrc:"))) {
+                url = path
+                return
+            }
             if (path) detail.core.fetchCinemaArtwork(path)
+        }
+        Component.onCompleted: {
+            if (path && (path.startsWith("file://") || path.startsWith("qrc:"))) url = path
         }
         Connections {
             target: detail.core
             ignoreUnknownSignals: true
             function onCinemaArtworkReady(path, url) { if (path === artwork.path) artwork.url = url }
         }
-        Rectangle { anchors.fill: parent; color: "#111D23"; radius: 5 }
+        Rectangle { anchors.fill: parent; color: "#08101A"; radius: 12 }
         Image {
             anchors.fill: parent
             source: artwork.url

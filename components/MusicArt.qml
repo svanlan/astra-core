@@ -10,13 +10,21 @@ Rectangle {
     property int glyphSize: Math.max(18, Math.round(Math.min(width, height) * 0.45))
     property string localUrl: ""
 
-    color: "#03090E"
-    radius: 8
-    border.color: "#3A5969"
+    color: "#060B13"
+    radius: 12
+    border.color: Qt.rgba(1, 1, 1, 0.10)
     clip: true
 
     function loadArt(): void {
-        if (!core || !artKey) {
+        if (!artKey) {
+            localUrl = ""
+            return
+        }
+        if (artKey.startsWith("file://") || artKey.startsWith("qrc:")) {
+            localUrl = artKey
+            return
+        }
+        if (!core) {
             localUrl = ""
             return
         }
