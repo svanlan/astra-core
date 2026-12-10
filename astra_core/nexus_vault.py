@@ -1,6 +1,7 @@
 """Service-scoped encrypted credentials and write-only NEXUS management."""
 import asyncio
 import json
+import re
 from datetime import datetime, timezone
 
 from cryptography.fernet import Fernet, InvalidToken
@@ -9,6 +10,8 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
 from .infrastructure import SERVICES, configured_endpoint
 from .vault import service_vault_key
+
+SERVICE_NAME = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
 
 
 class Credential(BaseModel):
@@ -40,7 +43,7 @@ class Vault:
                 "SELECT service, description, kind, created, modified FROM service_credentials ORDER BY service")]
 
     def resolve(self, service):
-        if service not in SERVICES:
+        if not SERVICE_NAME.fullmatch(service):
             return None
         with self.store.connection() as db:
             row = db.execute("SELECT ciphertext FROM service_credentials WHERE service=?", (service,)).fetchone()
@@ -55,12 +58,14 @@ class Vault:
         return value
 
     def save(self, service, form):
+        if not SERVICE_NAME.fullmatch(service):
+            raise ValueError("Use lowercase letters, numbers, dots, underscores, or hyphens for service names.")
         cipher = self.cipher()
         if cipher is None:
             raise ValueError("Vault encryption key is unavailable.")
         values = {key: value.get_secret_value() for key in ("token", "username", "password")
                   if (value := getattr(form, key)) is not None}
-        if (form.kind == "login" and service != "qbittorrent") or any(
+        if (form.kind == "login" and service in SERVICES and service != "qbittorrent") or any(
                 not value or len(value) > 4096 or any(ord(char) < 32 or ord(char) == 127 for char in value)
                 for value in values.values()) or ("token" in values and not values["token"].isascii()):
             raise ValueError("Invalid credentials for this service.")
@@ -93,17 +98,18 @@ class Vault:
     def delete(self, service):
         with self.store.connection() as db:
             db.execute("BEGIN IMMEDIATE")
-            row = db.execute("SELECT enabled FROM infrastructure_monitor WHERE id=?", (service,)).fetchone()
-            if row is None or row["enabled"]:
-                raise ValueError("Disable this service in Infrastructure Settings before deleting its credential.")
+            if service in SERVICES:
+                row = db.execute("SELECT enabled FROM infrastructure_monitor WHERE id=?", (service,)).fetchone()
+                if row is None or row["enabled"]:
+                    raise ValueError("Disable this service in Infrastructure Settings before deleting its credential.")
             if db.execute("DELETE FROM service_credentials WHERE service=?", (service,)).rowcount:
                 self.audit(db, "vault.delete", service)
 
 
 def install(app, vault, monitor, require, response, read_json, ApiError):
     def service_key(service):
-        if service not in SERVICES:
-            raise ApiError(404, "unknown_service", "Unknown credential service.")
+        if not SERVICE_NAME.fullmatch(service):
+            raise ApiError(422, "invalid_service", "Use lowercase letters, numbers, dots, underscores, or hyphens for service names.")
 
     async def change(action, *args):
         try:
@@ -126,7 +132,8 @@ def install(app, vault, monitor, require, response, read_json, ApiError):
         service_key(service)
         form = await read_json(request, Credential, limit=16000)
         await change(vault.save, service, form)
-        monitor.wake.set()
+        if service in SERVICES:
+            monitor.wake.set()
         return response({"saved": True})
 
     @app.delete("/nexus-admin/vault/{service}")
@@ -134,13 +141,15 @@ def install(app, vault, monitor, require, response, read_json, ApiError):
         await require(request)
         service_key(service)
         await change(vault.delete, service)
-        monitor.wake.set()
+        if service in SERVICES:
+            monitor.wake.set()
         return response({"deleted": True})
 
     @app.post("/nexus-admin/vault/{service}/test")
     async def test(request: Request, service: str):
         await require(request)
-        service_key(service)
+        if service not in SERVICES:
+            raise ApiError(422, "untested_service", "Connection testing is only available for built-in monitored services.")
         records = await change(monitor.stored)
         result = await monitor.test(service, records.get(service, {}))
         with vault.store.connection() as db:

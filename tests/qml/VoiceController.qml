@@ -2,6 +2,24 @@ pragma Singleton
 import QtQml
 QtObject {
     enum State { Idle, Listening, Thinking, Speaking, Error }
+    property QtObject relay: QtObject {
+        property var state: ({peers:[],sessions:[]})
+        property string message: ""
+        property bool active: false
+        property bool talking: false
+        property bool requestingTalk: false
+        property int talkStarts: 0
+        signal changed()
+        signal delivery(var data)
+        function presence(sentinel,busy,activity) {}
+        function request(kind,target,text) {}
+        function control(id,action) {}
+        function fetch(id) {}
+        function prepared(id,payload) {}
+        function talk(held) { talking=held; if(held)++talkStarts }
+    }
+    function continueConversation() {}
+    function pauseForHandoff() { media.pause() }
     property bool handsFreeInteraction: false
     property string recognizedCommand: ""
     property QtObject handsFree: QtObject {
@@ -14,6 +32,9 @@ QtObject {
         property string status: "Hands-free off"
         property bool echoCancellation: false
     }
+    property bool monitoringPriority: false
+    property int conversationTimeout: 12
+    property bool bargeInEnabled: true
     property bool busy: false
     property bool recording: false
     property bool requesting: false
@@ -39,6 +60,8 @@ QtObject {
     property int cancelCount: 0
     property var confirmations: []
     function cancel(){recording=false;cancelCount++}
+    function cancelCortexAction(){}
+    function acceptCortexTurn(turn){return false}
     function pushToTalk(){recording=!recording}
     function sendText(text,cloud){}
     function confirmAction(id,accepted){confirmations=confirmations.concat([{id:id,accepted:accepted}])}
@@ -49,12 +72,42 @@ QtObject {
     function selectInput(index){}
     function selectOutput(index){}
     property QtObject core: QtObject {
+        property var clockState: ({alarms:[],events:[],timers:[],client_offset:0})
+        property bool clockBusy: false
+        property string clockStatus: ""
+        property var clockCalls: []
+        signal clockChanged()
+        function refreshClock(){}
+        function clockCommand(action,fields){clockCalls=clockCalls.concat([{action,fields}])}
+        function syncClockAlerts(priority,enabled){}
+        function clockBackgroundStatus(){return "Isolated Clock fixture"}
+        function requestClockPermission(){}
+        function monotonicMilliseconds(){return Date.now()}
+        property var cortexState: ({})
+        property bool cortexBusy: false
+        signal cortexChanged()
+        function cortexRequest(action,id,text){}
         property string terminalId: "isolated-test-terminal"
         property string terminalName: "Isolated UI validation"
         property string profile: "Command"
+        property string visualContext: ""
         property string address: ""
         property string connectionStatus: "Core offline / test harness"
         property bool connected: false
+        property var cameras: ({cameras: []})
+        property bool cameraMonitoring: false
+        property string monitoredCamera: ""
+        property string cameraMonitoringStatus: "Disarmed"
+        property bool cameraMonitoringWarning: false
+        property bool cameraWarningMuted: false
+        signal cameraSoundDetected(string entity)
+        signal conversationReady(var turn)
+        function prepareCamera(entity){return 0}
+        property int monitorVolumeCalls: 0
+        property int testSystemVolume: 40
+        function setMonitorVolume(active){monitorVolumeCalls++; testSystemVolume = active ? 100 : 40}
+        function deviceDiagnostics(){return ({})}
+        function reportTerminalState(state, revision){}
         property bool savedAuthentication: false
         property string authenticationStatus: "No authentication in test harness"
         property var home: ({status:"disabled",message:"Home Assistant not configured",areas:[]})

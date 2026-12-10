@@ -306,3 +306,36 @@ def test_library_picks_use_plex_ranking_and_skip_started_titles(configured):
     result = asyncio.run(browse_plex("picks", "1", 0, httpx.MockTransport(respond)))
     assert [item["name"] for item in result["items"]] == ["Zulu", "Alpha"]
     assert not result["more"]
+
+
+def test_plex_health_reports_streams_transcoding_hw_and_latency(configured):
+    from astra_core.plex import plex_health
+
+    def respond(request):
+        assert request.headers["X-Plex-Token"] == "test-token"
+        if request.url.path == "/library/sections":
+            return httpx.Response(200, json={"MediaContainer": {"Directory": []}})
+        if request.url.path == "/status/sessions":
+            return httpx.Response(200, json={"MediaContainer": {"Metadata": [
+                {"Player": {"local": True, "relayed": False, "state": "playing"}},
+                {"Player": {"local": False, "relayed": False, "state": "playing"},
+                 "TranscodeSession": {"videoDecision": "transcode", "audioDecision": "transcode", "transcodeHwFullPipeline": True}},
+            ]}})
+        if request.url.path == "/:/prefs":
+            return httpx.Response(200, json={"MediaContainer": {"Setting": [
+                {"id": "HardwareAcceleratedCodecs", "value": "1"},
+            ]}})
+        return httpx.Response(404)
+
+    result = asyncio.run(plex_health(httpx.MockTransport(respond)))
+    assert result["status"] == "operational"
+    tel = result["telemetry"]
+    assert tel["active_streams"] == 2
+    assert tel["direct_play"] == 1
+    assert tel["transcoding"] == 1
+    assert tel["hw_transcoding"] == 1
+    assert tel["local_streams"] == 1
+    assert tel["remote_streams"] == 1
+    assert tel["hw_acceleration_enabled"] is True
+    assert tel["latency_ms"] >= 0
+    assert "test-token" not in str(result)

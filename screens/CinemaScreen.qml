@@ -136,6 +136,54 @@ Item {
     property int resumePosition: 0
     property bool hasPlayed: false
     property bool pausedForVoice: false
+    property bool sentinelSuspended: false
+    readonly property bool isPlaying: movie.playbackState === MediaPlayer.PlayingState
+
+    function suspendForSentinel() {
+        if (!playbackOpen) return null
+        const snap = {
+            open: true,
+            id: playbackId,
+            wasPlaying: movie.playbackState === MediaPlayer.PlayingState,
+            position: movie.position > 0 ? movie.position : lastPlaybackPosition,
+            floating: playerPanel.floating,
+            entry: playingEntry,
+            shuffleQueue: shuffleQueue,
+            shuffleIndex: shuffleIndex
+        }
+        if (snap.position > 0) lastPlaybackPosition = snap.position
+        sentinelSuspended = true
+        if (snap.wasPlaying) movie.pause()
+        if (playerPanel.visible) playerPanel.close()
+        return snap
+    }
+
+    function restoreFromSentinel(snap) {
+        if (!snap || !snap.open) return
+        sentinelSuspended = false
+        if (!playingEntry || playbackId !== snap.id) {
+            if (snap.entry?.source === "youtube")
+                playYouTubeVideo(snap.entry, snap.floating)
+            else if (snap.entry) {
+                shuffleQueue = snap.shuffleQueue || []
+                shuffleIndex = typeof snap.shuffleIndex === "number" ? snap.shuffleIndex : -1
+                startPlayback(snap.entry, snap.position || 0, snap.floating, shuffleQueue.length > 0)
+            }
+            return
+        }
+        playerPanel.floating = !!snap.floating
+        if (!playerPanel.visible) playerPanel.open()
+        if (!snap.wasPlaying) return
+        if (movie.source.toString() !== "" && !playbackFailed) {
+            if (snap.position > 0 && movie.seekable && Math.abs(movie.position - snap.position) > 1500)
+                movie.position = snap.position
+            movie.play()
+        } else if (playingEntry?.source === "youtube") {
+            playYouTubeVideo(playingEntry, snap.floating)
+        } else if (playingEntry) {
+            startPlayback(playingEntry, snap.position || lastPlaybackPosition, snap.floating, shuffleQueue.length > 0)
+        }
+    }
 
     function setVoiceActive(active) {
         if (active && playbackOpen && movie.playing) {
@@ -214,6 +262,7 @@ Item {
     }
     function startPlayback(item, position, keepFloating, keepShuffle) {
         if (!item?.id) return
+        sentinelSuspended = false
         if (!keepShuffle) { shuffleQueue = []; shuffleIndex = -1 }
         pausedForVoice = false
         if (hasPlayed) sendProgress("stopped")
@@ -815,6 +864,7 @@ Item {
             ? screen.playYouTubeVideo(screen.playingEntry, floating)
             : screen.startPlayback(screen.playingEntry, screen.lastPlaybackPosition, floating, screen.shuffleQueue.length > 0)
         onClosed: {
+            if (screen.sentinelSuspended) return
             screen.finishDiscoveryAction("failed")
             screen.sendProgress("stopped")
             screen.hasPlayed = false

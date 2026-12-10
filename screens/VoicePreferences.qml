@@ -6,13 +6,6 @@ import Astra
 Panel {
     id: panel
     implicitHeight: controls.implicitHeight + topPadding + bottomPadding
-    Core.Settings {
-        id: voiceExtras
-        category: "VoiceExtras"
-        property bool chimes: true
-        property int followUpSeconds: 0
-        property bool audioDucking: true
-    }
 
     ColumnLayout {
         id: controls
@@ -96,26 +89,9 @@ Panel {
         TerminalSlider { Layout.fillWidth: true; from: 0; to: 10; stepSize: 1; value: VoiceController.handsFree.priority; Accessible.name: "Wake response priority"; onMoved: VoiceController.handsFree.priority = value }
         Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.border }
         TerminalText { micro: true; text: "CONVERSATION & AUDIO BEHAVIOR" }
-        ToggleRow {
-            Layout.fillWidth: true
-            text: "Wake and stop confirmation chimes"
-            checked: voiceExtras.chimes
-            onToggled: voiceExtras.chimes = checked
-        }
-        ToggleRow {
-            Layout.fillWidth: true
-            text: "Duck media volume during voice responses"
-            checked: voiceExtras.audioDucking
-            onToggled: voiceExtras.audioDucking = checked
-        }
-        TerminalText { micro: true; text: "FOLLOW-UP LISTENING WINDOW" }
-        TerminalSelect {
-            Layout.fillWidth: true
-            readonly property var windows: [0, 5, 10]
-            model: ["Off (require wake word)", "5 seconds after reply", "10 seconds after reply"]
-            currentIndex: Math.max(0, windows.indexOf(voiceExtras.followUpSeconds))
-            Accessible.name: "Follow-up listening window"
-            onActivated: index => voiceExtras.followUpSeconds = windows[index]
-        }
+        TerminalText { micro: true; text: "FOLLOW-UP LISTENING WINDOW / " + VoiceController.conversationTimeout + "s" }
+        TerminalSlider { Layout.fillWidth: true; from: 0; to: 60; stepSize: 1; value: VoiceController.conversationTimeout; Accessible.name: "ECHO follow-up listening seconds"; onMoved: VoiceController.conversationTimeout = value }
+        ToggleRow { Layout.fillWidth: true; text: "Interrupt speech when device echo cancellation is active"; checked: VoiceController.bargeInEnabled; onToggled: VoiceController.bargeInEnabled = checked }
+        TerminalText { Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.muted; text: "Without active echo cancellation, capture pauses during speech. Existing privacy and NEXUS routing policies apply." }
     }
 }

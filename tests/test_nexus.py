@@ -250,3 +250,32 @@ def test_backup_routes_require_admin_and_validate_archive(tmp_path, monkeypatch)
         assert not calls
         assert client.post("/nexus-admin/backup/start", headers=owner).json() == {"queued": True}
         assert calls == [{"action": "start"}]
+
+
+def test_nexus_3_assets_telemetry_and_audit(tmp_path, monkeypatch):
+    from astra_core import nexus_admin
+    from astra_core.api import create_app
+    from astra_core.config import Config
+    from astra_core.intelligence import AIConfig, Router
+    from test_intelligence import Model, terminal
+
+    async def unlocked(request):
+        return request.cookies.get("astra_terminal_session") == "authorized-test-session"
+
+    monkeypatch.setattr(nexus_admin, "terminal_unlocked", unlocked)
+    url = "http://127.0.0.1:8766"
+    owner = {"Origin": url, "Cookie": "astra_terminal_session=authorized-test-session"}
+    router = Router(AIConfig(db=tmp_path / "conversation.db"), Model("ollama"))
+    with TestClient(create_app(Config(api_key="only-for-testing"), router=router), base_url=url, client=("127.0.0.1", 1234)) as client:
+        identity, reg = terminal(client)
+        assert reg.status_code == 200
+        assert client.get("/nexus/nexus_admin_views.js").status_code == 200
+        status = client.get("/nexus-api/status").json()
+        assert isinstance(status["telemetry_history"], list) and len(status["telemetry_history"]) >= 1
+        assert status["terminals"][0]["id"] == identity["X-Astra-Terminal"]
+        assert client.get("/nexus-admin/audit").status_code == 401
+        assert client.put("/nexus-admin/documents/new", headers=owner, json={
+            "title": "Audit Fixture", "content": "Hello", "kind": "reference", "access": "family"
+        }).status_code == 200
+        audit = client.get("/nexus-admin/audit?limit=10", headers=owner).json()["items"]
+        assert any(row["action"] == "document.save" for row in audit)

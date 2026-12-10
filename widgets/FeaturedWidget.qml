@@ -44,6 +44,7 @@ DashboardWidget {
         Layout.fillWidth: true
         Layout.fillHeight: true
         active: tile.visible && tile.cameraMode && tile.streamable
+            && tile.Window.window?.previewKind !== "camera"
         sourceComponent: LiveCameraView {
             initialEntity: tile.camera?.id || ""
             initialName: tile.camera?.name || ""

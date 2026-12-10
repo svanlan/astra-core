@@ -1,0 +1,15 @@
+[Unit]
+Description=ASTRA NEXUS Scoped Root Execution Broker (Unix Socket)
+After=network-online.target docker.service
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /usr/local/sbin/astra-core-broker --serve-socket /run/astra-broker/broker.sock
+RuntimeDirectory=astra-broker
+RuntimeDirectoryMode=0750
+Group=astra
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

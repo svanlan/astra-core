@@ -5,7 +5,16 @@ from pathlib import Path
 PROCEDURES = Path(__file__).resolve().parent.parent / "procedures.json"
 LOCAL_NATIVE = {
     ("astra-2", "nexus-tunnel"): ("nexus", "core-link", "systemd tunnel"),
-    ("core", "qbittorrent"): ("qbittorrent", None, "FILES watchdog"),
+    ("core", "music-assistant"): ("music-assistant", None, "FILES watchdog"),
+    ("core", "prowlarr"): ("prowlarr", None, "FILES watchdog"),
+    ("core", "flaresolverr"): ("flaresolverr", None, "FILES watchdog"),
+    ("core", "qbittorrent"): ("qbittorrent", "gluetun", "FILES watchdog"),
+}
+DEPENDENCIES = {
+    "qbittorrent": ("gluetun",),
+    "prowlarr": ("flaresolverr", "adguard-dns"),
+    "sonarr": ("prowlarr", "qbittorrent", "adguard-dns"),
+    "radarr": ("prowlarr", "qbittorrent", "adguard-dns"),
 }
 MAPPING = {
     "core-service": "core", "core-readiness": "core", "core-database": "core",
@@ -15,14 +24,23 @@ MAPPING = {
 GRACE = 240
 
 
+def blocked_dependencies(host, service, states):
+    if host != "core":
+        return []
+    return [dep for dep in DEPENDENCIES.get(service, ()) if dep in states and states.get(dep) != "operational"]
+
+
 def decision(host, service, states, catalog, approvals, native_waiting):
     procedure, dependency, owner = LOCAL_NATIVE.get((host, service), (MAPPING.get(service, service), None, None))
     item = catalog.get(procedure)
     eligible = bool(item and item["auto"] and item["last_verified"])
     authorized = eligible and procedure in approvals
+    blocked = blocked_dependencies(host, service, states)
     if native_waiting:
         result = "native-grace-period"
-    elif dependency and states.get(dependency) != "operational":
+    elif dependency and (host != "core" or dependency in states) and states.get(dependency) != "operational":
+        result = "dependency-unavailable"
+    elif blocked:
         result = "dependency-unavailable"
     elif owner:
         result = "native-owner-attention"
@@ -34,8 +52,11 @@ def decision(host, service, states, catalog, approvals, native_waiting):
         # The registered corrective operations already have local owners.
         # Leave new or unknown actions disabled until their execution gate is deployed.
         result = "no-executor-authorized"
-    return {"procedure": procedure if item else None, "eligible": eligible, "authorized": authorized,
-            "owner": owner, "result": result, "intervention": result != "native-grace-period"}
+    output = {"procedure": procedure if item else None, "eligible": eligible, "authorized": authorized,
+              "owner": owner, "result": result, "intervention": result != "native-grace-period"}
+    if blocked:
+        output["blocked_by"] = blocked
+    return output
 
 
 def update(db, host, now, approvals=(), catalog=None):

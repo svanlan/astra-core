@@ -16,7 +16,7 @@ QtObject {
         {key: "favorites", label: "Favorites", file: "CommandShortcutsWidget"},
         {key: "quickLights", label: "Quick lighting", file: "CommandShortcutsWidget"},
         {key: "monitor", label: "Camera monitoring", file: "CommandShortcutsWidget"},
-        {key: "clock", label: "Clock and date", file: "CommandShortcutsWidget"}
+        {key: "clock", label: "Clock and timers", file: "ClockWidget"}
     ]
     property Connections preferences: Connections {
         target: AppearanceSettings

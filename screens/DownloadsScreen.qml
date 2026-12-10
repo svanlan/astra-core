@@ -13,11 +13,24 @@ ScreenPage {
     property string arrService: "radarr" // "radarr" | "sonarr"
     property string monitorMode: "all"
     property var statusData: ({})
+    property var cachedTorrents: []
+    property var cachedTransfer: ({})
+    property bool hasCachedQueue: false
+    property bool staleQueue: false
+    property string lastSuccessTime: ""
     property var optionsData: ({radarr: {}, sonarr: {}})
     property var lookupItems: []
     property string actionFeedback: ""
     property bool loadingQueue: false
     property bool loadingLookup: false
+
+    readonly property var displayedTorrents: statusData?.status === "ok"
+        ? (statusData?.torrents || [])
+        : (staleQueue ? cachedTorrents : [])
+    readonly property var displayedTransfer: statusData?.status === "ok"
+        ? (statusData?.transfer || ({}))
+        : (staleQueue ? cachedTransfer : ({}))
+    readonly property bool queueFailed: !!statusData?.status && statusData.status !== "ok"
 
     function formatBytes(bytes) {
         const b = Number(bytes)
@@ -69,7 +82,17 @@ ScreenPage {
         function onConnectionChanged() { if (screen.core.connected) screen.refreshAll() }
         function onDownloadsReady(data) {
             screen.loadingQueue = false
-            screen.statusData = data || ({})
+            const next = data || ({})
+            screen.statusData = next
+            if (next.status === "ok") {
+                screen.cachedTorrents = next.torrents || []
+                screen.cachedTransfer = next.transfer || ({})
+                screen.hasCachedQueue = true
+                screen.staleQueue = false
+                screen.lastSuccessTime = Qt.formatTime(new Date(), "hh:mm:ss")
+            } else if (screen.hasCachedQueue) {
+                screen.staleQueue = true
+            }
         }
         function onDownloadOptionsReady(service, opts) {
             const copy = Object.assign({}, screen.optionsData)
@@ -93,31 +116,33 @@ ScreenPage {
 
         StatusTag {
             readonly property string vpnState: screen.statusData?.vpn?.status || "unknown"
+            readonly property bool vpnVerified: screen.statusData?.vpn?.verified === true
             text: !screen.core.connected ? "CORE OFFLINE"
-                : vpnState === "unconfigured" || vpnState === "operational" ? "VPN PROTECTED"
+                : vpnVerified ? "VPN PROTECTED"
                 : vpnState === "degraded" || vpnState === "offline" ? "VPN " + vpnState.toUpperCase()
-                : "DOWNLOADS"
+                : "VPN UNVERIFIED"
             indicator: !screen.core.connected ? Theme.warning
-                : (vpnState === "unconfigured" || vpnState === "operational") ? Theme.success
-                : (vpnState === "degraded" || vpnState === "offline") ? Theme.danger : Theme.cyan
+                : vpnVerified ? Theme.success
+                : (vpnState === "degraded" || vpnState === "offline") ? Theme.danger : Theme.warning
         }
 
         TerminalText {
             Layout.fillWidth: true
             micro: true
             elide: Text.ElideRight
-            color: Theme.muted
+            color: screen.staleQueue ? Theme.warning : Theme.muted
             text: {
-                const tr = screen.statusData?.transfer || ({})
+                const tr = screen.displayedTransfer || ({})
                 const dl = tr.dl_speed !== undefined ? screen.formatBytes(tr.dl_speed) + "/s" : "—"
                 const ul = tr.up_speed !== undefined ? screen.formatBytes(tr.up_speed) + "/s" : "—"
                 const free = tr.free_space >= 0 ? screen.formatBytes(tr.free_space) + " free" : ""
-                return "↓ " + dl + "  ·  ↑ " + ul + (free ? "  ·  " + free : "")
+                const prefix = screen.staleQueue ? ("STALE (" + screen.lastSuccessTime + ") · ") : ""
+                return prefix + "↓ " + dl + "  ·  ↑ " + ul + (free ? "  ·  " + free : "")
             }
         }
 
         TerminalButton {
-            text: "Queue (" + ((screen.statusData?.torrents || []).length) + ")"
+            text: "Queue (" + screen.displayedTorrents.length + ")"
             selected: screen.viewMode === "queue"
             onClicked: screen.viewMode = "queue"
         }
@@ -138,8 +163,8 @@ ScreenPage {
 
     TerminalText {
         Layout.fillWidth: true
-        visible: !!screen.actionFeedback || (screen.statusData?.status === "unavailable" && !!screen.statusData?.message)
-        text: screen.actionFeedback || screen.statusData?.message || ""
+        visible: !!screen.actionFeedback || (screen.queueFailed && !!screen.statusData?.message)
+        text: screen.actionFeedback || (screen.statusData?.message + (screen.staleQueue ? " Showing cached queue from " + screen.lastSuccessTime + "." : "")) || ""
         color: Theme.warning
         wrapMode: Text.Wrap
         micro: true
@@ -152,18 +177,22 @@ ScreenPage {
 
         TerminalText {
             Layout.fillWidth: true
-            visible: (screen.statusData?.torrents || []).length === 0
-            text: screen.loadingQueue ? "Loading qBittorrent transfers…" : "No active or queued transfers."
-            color: Theme.muted
+            visible: screen.displayedTorrents.length === 0
+            text: screen.loadingQueue ? "Loading qBittorrent transfers…"
+                : screen.queueFailed ? (screen.statusData?.message || "qBittorrent queue unavailable.")
+                : "Queue is empty (0 transfers in qBittorrent)."
+            color: screen.queueFailed ? Theme.warning : Theme.muted
         }
 
         Repeater {
-            model: screen.statusData?.torrents || []
+            model: screen.displayedTorrents
             delegate: Panel {
                 id: torrentCard
                 required property var modelData
-                readonly property string st: modelData.state || ""
-                readonly property bool isPaused: st.indexOf("paused") === 0 || st.indexOf("stopped") === 0
+                readonly property string st: modelData.state || "unknown"
+                readonly property string stLabel: (modelData.state_label || st).toUpperCase()
+                readonly property bool isStopped: st.indexOf("paused") === 0 || st.indexOf("stopped") === 0
+                readonly property bool isErrored: st === "error" || st === "missingFiles"
                 Layout.fillWidth: true
                 padding: 10
 
@@ -182,9 +211,9 @@ ScreenPage {
                             elide: Text.ElideRight
                         }
                         StatusTag {
-                            text: torrentCard.st.toUpperCase()
-                            indicator: torrentCard.st === "error" || torrentCard.st === "missingFiles" ? Theme.danger
-                                : torrentCard.isPaused ? Theme.muted
+                            text: torrentCard.stLabel
+                            indicator: torrentCard.isErrored ? Theme.danger
+                                : torrentCard.isStopped ? Theme.muted
                                 : torrentCard.modelData.progress >= 100 ? Theme.success : Theme.cyan
                         }
                     }
@@ -199,7 +228,8 @@ ScreenPage {
                             width: Math.max(0, Math.min(1, (torrentCard.modelData.progress || 0) / 100)) * parent.width
                             height: parent.height
                             radius: 3
-                            color: torrentCard.modelData.progress >= 100 ? Theme.success : Theme.accent
+                            color: torrentCard.isErrored ? Theme.danger
+                                : torrentCard.modelData.progress >= 100 ? Theme.success : Theme.accent
                         }
                     }
 
@@ -209,17 +239,23 @@ ScreenPage {
                         TerminalText {
                             Layout.fillWidth: true
                             micro: true
-                            color: Theme.muted
+                            color: torrentCard.isErrored ? Theme.warning : Theme.muted
                             elide: Text.ElideRight
                             text: (torrentCard.modelData.progress || 0) + "%  ·  "
-                                + screen.formatBytes(torrentCard.modelData.size)
+                                + screen.formatBytes(torrentCard.modelData.downloaded) + " / " + screen.formatBytes(torrentCard.modelData.size)
                                 + (torrentCard.modelData.dlspeed > 0 ? "  ·  ↓ " + screen.formatBytes(torrentCard.modelData.dlspeed) + "/s" : "")
-                                + (torrentCard.modelData.progress < 100 && !torrentCard.isPaused ? "  ·  ETA " + screen.formatEta(torrentCard.modelData.eta) : "")
-                                + (torrentCard.modelData.category ? "  ·  " + torrentCard.modelData.category : "")
+                                + (torrentCard.modelData.upspeed > 0 ? "  ·  ↑ " + screen.formatBytes(torrentCard.modelData.upspeed) + "/s" : "")
+                                + (torrentCard.modelData.progress < 100 && !torrentCard.isStopped ? "  ·  ETA " + screen.formatEta(torrentCard.modelData.eta) : "")
+                                + (torrentCard.modelData.error ? "  ·  " + torrentCard.modelData.error : "")
                         }
                         TerminalButton {
-                            text: torrentCard.isPaused ? "Resume" : "Pause"
-                            onClicked: screen.core.controlTorrent(torrentCard.modelData.hash, torrentCard.isPaused ? "resume" : "pause")
+                            text: torrentCard.isStopped ? "Start" : "Stop"
+                            onClicked: screen.core.controlTorrent(
+                                torrentCard.modelData.hash,
+                                torrentCard.isStopped
+                                    ? (torrentCard.st.indexOf("stopped") === 0 ? "start" : "resume")
+                                    : (torrentCard.st.indexOf("stopped") === 0 || torrentCard.st === "downloading" || torrentCard.st === "stalledDL" || torrentCard.st === "uploading" || torrentCard.st === "stalledUP" ? "stop" : "pause")
+                            )
                         }
                         TerminalButton {
                             text: "Recheck"

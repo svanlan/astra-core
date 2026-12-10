@@ -14,7 +14,7 @@ set_source_files_properties(../../assets/fonts/Rajdhani-Medium.ttf PROPERTIES QT
 set_source_files_properties(../../assets/fonts/Rajdhani-SemiBold.ttf PROPERTIES QT_RESOURCE_ALIAS assets/fonts/Rajdhani-SemiBold.ttf)
 set_source_files_properties(../../Main.qml PROPERTIES QT_RESOURCE_ALIAS Main.qml)
 set_source_files_properties(../../theme/Theme.qml ../../theme/MockState.qml
-    ../../theme/DashboardRegistry.qml VoiceController.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+    ../../theme/DashboardRegistry.qml ../../theme/ClockPreferences.qml VoiceController.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 qt_add_qml_module(observatory_ui_test URI Astra
     SOURCES ../../media/EmbeddedVideo.cpp ../../media/EmbeddedVideo.h
         ../../ui/AppearanceSettings.cpp ../../ui/AppearanceSettings.h

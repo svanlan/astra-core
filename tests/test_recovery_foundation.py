@@ -13,7 +13,7 @@ spec.loader.exec_module(runner)
 
 def test_registry_and_diagnostic(tmp_path, monkeypatch):
     procedures = runner.load()
-    assert len(procedures) == 16
+    assert procedures["flaresolverr"]["action"] == "files-watchdog"
     monkeypatch.setattr(runner, "probe", lambda *_: "fail")
     assert runner.execute(procedures["plex"], tmp_path, True)["result"] == "diagnostic-only"
     bad = tmp_path / "bad.json"

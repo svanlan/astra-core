@@ -10,11 +10,12 @@ from fastapi import Request
 from fastapi.responses import FileResponse, JSONResponse, Response
 
 from .aegis import HomeDiscovery
+from .infrastructure import classify_infrastructure
 
 WEB = Path(__file__).with_name("nexus_web")
 HEADERS = {
     "Cache-Control": "no-store",
-    "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; connect-src 'self'; img-src 'self'; media-src blob:; frame-src http://127.0.0.1:8767; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
+    "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; connect-src 'self'; img-src 'self'; media-src 'self' blob:; frame-src http://127.0.0.1:8767; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
     "Referrer-Policy": "no-referrer",
     "X-Content-Type-Options": "nosniff",
     "Cross-Origin-Resource-Policy": "same-origin",
@@ -59,12 +60,36 @@ def telemetry(previous):
     return output, previous
 
 
+def release_summary():
+    root = Path("/opt/astra")
+    releases_dir = root / "releases"
+    if not releases_dir.is_dir():
+        return None
+    active = None
+    current_link = root / "current"
+    try:
+        if current_link.is_symlink():
+            active = current_link.resolve().name
+    except OSError:
+        active = None
+    try:
+        entries = sorted(
+            [p.name for p in releases_dir.iterdir() if p.is_dir()],
+            reverse=True,
+        )[:12]
+    except OSError:
+        entries = []
+    return {"active": active, "retained": entries, "count": len(entries)}
+
+
 def install_nexus(app, terminals, router, config, version, synthesis_gate, ready_check, lighting=None, admin=None, infrastructure=None):
     discovery = HomeDiscovery(lighting)
     started = time.monotonic()
     last_sample = 0
+    last_history_sample = 0
     cpu = None
     sample = {}
+    telemetry_history = deque(maxlen=2016)
     state = None
     events = deque(maxlen=64)
     index = 0
@@ -72,11 +97,22 @@ def install_nexus(app, terminals, router, config, version, synthesis_gate, ready
     def opened(request):
         return allowed(request)
 
+    asset_version = str(int(time.time()))
+
     @app.get("/nexus", include_in_schema=False)
     @app.get("/nexus/{asset}", include_in_schema=False)
     async def static(request: Request, asset: str = "index.html"):
-        if not opened(request) or asset not in {"index.html", "nexus.js", "nexus.css", "Rajdhani.ttf"}:
+        if not opened(request) or asset not in {
+            "index.html", "nexus.js", "nexus_admin_views.js", "nexus_actions.js",
+            "nexus_home.js", "nexus_direct.js", "nexus_platform.js", "nexus_ops.js", "nexus_infra.js",
+            "nexus_knowledge.js", "nexus_exec.js", "nexus_life.js", "nexus_ioc.js", "nexus_reliability.js",
+            "nexus.css", "Rajdhani.ttf",
+        }:
             return Response(status_code=404)
+        if asset == "index.html":
+            html = (WEB / "index.html").read_text(encoding="utf-8")
+            html = html.replace(".css\"", f".css?v={asset_version}\"").replace(".js\"", f".js?v={asset_version}\"")
+            return Response(html, media_type="text/html; charset=utf-8", headers=HEADERS)
         return FileResponse(WEB / asset, headers=HEADERS)
 
     @app.get("/nexus-api/aegis", include_in_schema=False)
@@ -90,7 +126,7 @@ def install_nexus(app, terminals, router, config, version, synthesis_gate, ready
 
     @app.get("/nexus-api/status", include_in_schema=False)
     async def status(request: Request):
-        nonlocal cpu, sample, last_sample, state, index
+        nonlocal cpu, sample, last_sample, last_history_sample, state, index
         if not opened(request):
             return Response(status_code=404)
         current = (await asyncio.to_thread(admin.settings))[1] if admin else None
@@ -100,12 +136,22 @@ def install_nexus(app, terminals, router, config, version, synthesis_gate, ready
         if now - last_sample >= 2:
             sample, cpu = telemetry(cpu)
             last_sample = now
+            if now - last_history_sample >= 60 or not telemetry_history:
+                ram = sample.get("ram")
+                disk = sample.get("disk")
+                telemetry_history.append({
+                    "at": time.time(),
+                    "cpu": sample.get("cpu"),
+                    "ram_pct": round(100 * ram[0] / ram[1], 1) if ram and ram[1] else None,
+                    "disk_pct": round(100 * disk[0] / disk[1], 1) if disk and disk[1] else None,
+                })
+                last_history_sample = now
         ready = await ready_check()
         local = router.local.diagnostics() if hasattr(router.local, "diagnostics") else {}
         node = local.get("active_node")
-        rows = [{"name": terminal.name, "profile": terminal.profile, "seen": seen.isoformat(),
+        rows = [{"id": str(tid), "name": terminal.name, "profile": terminal.profile, "seen": seen.isoformat(),
                  "online": (datetime.now(timezone.utc) - seen).total_seconds() < 45}
-                for terminal, seen in terminals.values()]
+                for tid, (terminal, seen) in terminals.items()]
         rows.sort(key=lambda row: row["name"])
         health = "degraded" if not ready or local.get("primary_available") is False else "operational"
         signature = (health, node, tuple((row["name"], row["online"]) for row in rows))
@@ -126,9 +172,12 @@ def install_nexus(app, terminals, router, config, version, synthesis_gate, ready
                                    "severity": severity, "message": message})
             state = signature
         activity = "speech" if synthesis_gate.locked() else "inference" if router.local_gate.locked() else "idle"
+        cutoff = time.time() - 604800
+        infra_rows = infrastructure.snapshot() if infrastructure else []
         return JSONResponse({"time": stamp, "timezone": config.household_timezone, "ready": ready,
                              "version": version, "uptime": int(now - started), "health": health,
-                             "telemetry": sample, "activity": activity, "terminals": rows,
+                             "telemetry": sample, "telemetry_history": list(telemetry_history),
+                             "activity": activity, "terminals": rows,
                              "intelligence": {"node": node, "model": router.config.ollama_model,
                                               "fallback": bool(router.config.ollama_fallback_enabled),
                                               "primary_available": local.get("primary_available"),
@@ -137,8 +186,14 @@ def install_nexus(app, terminals, router, config, version, synthesis_gate, ready
                                               "recognition": "Whisper",
                                               "engine": config.tts_engine, "voice": active_voice,
                                               "speed": config.shared_speed if config.shared_voice else None},
-                             "infrastructure": list(infrastructure.rows.values()) if infrastructure else [],
+                             "infrastructure": infra_rows,
+                             "infrastructure_incidents": classify_infrastructure(infra_rows) if infra_rows else [],
+                             "incident_summary": (
+                                 app.state.incidents.list_incidents()["summary"]
+                                 if hasattr(app.state, "incidents") else None
+                             ),
+                             "releases": release_summary(),
                              "performance": [row for row in reversed(getattr(app.state, "performance", ()))
-                                             if row["at"] >= time.time() - 3600],
+                                             if row["at"] >= cutoff],
                              "music": app.state.music_diagnostics() if hasattr(app.state, "music_diagnostics") else {},
                              "events": list(events)}, headers=HEADERS)

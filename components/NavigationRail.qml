@@ -9,6 +9,10 @@ Pane {
     required property var sections
     property bool compact: false
     signal navigate(int index)
+    signal relayRequested()
+    signal cortexRequested()
+    property bool relayActive: false
+    property bool relayEnabled: true
     implicitWidth: compact ? 72 : 250
     padding: compact ? 6 : 12
     background: InstrumentFrame { fill: "#071014"; edge: "#344D5A" }
@@ -43,6 +47,33 @@ Pane {
                     ToolTip.visible: rail.compact && hovered
                     onClicked: rail.navigate(index)
                 }
+            }
+            TerminalButton {
+                objectName: "relayLauncher"
+                Layout.fillWidth: true
+                Layout.preferredHeight: rail.compact ? 54 : 59
+                text: rail.compact ? "" : rail.relayActive ? "INTERCOM" : "RELAY"
+                glyphName: "devices"
+                alignLeft: !rail.compact
+                primary: rail.relayActive
+                enabled: rail.relayEnabled
+                Accessible.name: rail.relayActive ? "Open active intercom" : "Open RELAY"
+                ToolTip.text: "RELAY: conversations, content and intercom"
+                ToolTip.visible: rail.compact && hovered
+                onClicked: rail.relayRequested()
+            }
+            TerminalButton {
+                objectName: "cortexLauncher"
+                Layout.fillWidth: true
+                Layout.preferredHeight: rail.compact ? 54 : 59
+                text: rail.compact ? "" : "CORTEX"
+                glyphName: "command"
+                alignLeft: !rail.compact
+                enabled: rail.relayEnabled
+                Accessible.name: "Open CORTEX tasks"
+                ToolTip.text: "CORTEX: task plans and saved routines"
+                ToolTip.visible: rail.compact && hovered
+                onClicked: rail.cortexRequested()
             }
         }
     }

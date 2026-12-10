@@ -351,17 +351,17 @@
     "failure": {
       "prowlarr": "fail"
     },
-    "action": null,
-    "permissions": "Local operator",
-    "prerequisites": "Run on ASTRA-2; see description for manual checks",
-    "timeout": 5,
-    "attempts": 0,
-    "cooldown": 120,
-    "verify": null,
-    "rollback": null,
-    "risk": "read-only",
-    "auto": false,
-    "version": 1,
+    "action": "files-watchdog",
+    "permissions": "Root-owned FILES approval marker",
+    "prerequisites": "Three fresh in-container readiness failures and verified local dependencies",
+    "timeout": 50,
+    "attempts": 2,
+    "cooldown": 300,
+    "verify": "prowlarr",
+    "rollback": "Remove this application's approval marker on FILES.",
+    "risk": "Restarts only the existing running container after a confirmed local failure.",
+    "auto": true,
+    "version": 2,
     "last_verified": null
   },
   {
@@ -405,16 +405,43 @@
     "failure": {
       "music-assistant": "fail"
     },
-    "action": null,
-    "permissions": "Local operator",
-    "prerequisites": "Run on ASTRA-2; see description for manual checks",
-    "timeout": 5,
-    "attempts": 0,
-    "cooldown": 120,
-    "verify": null,
-    "rollback": null,
-    "risk": "read-only",
-    "auto": false,
+    "action": "files-watchdog",
+    "permissions": "Root-owned FILES approval marker",
+    "prerequisites": "Three fresh in-container readiness failures and verified local dependencies",
+    "timeout": 50,
+    "attempts": 2,
+    "cooldown": 300,
+    "verify": "music-assistant",
+    "rollback": "Remove this application's approval marker on FILES.",
+    "risk": "Restarts only the existing running container after a confirmed local failure.",
+    "auto": true,
+    "version": 2,
+    "last_verified": null
+  },
+  {
+    "id": "flaresolverr",
+    "name": "FILES FlareSolverr local readiness recovery",
+    "description": "Delegate a locally confirmed readiness failure to the existing FILES watchdog. Never run an external challenge as a recovery probe.",
+    "host": "FILES",
+    "symptoms": [
+      "Running FlareSolverr container fails its internal HTTP readiness check"
+    ],
+    "checks": [
+      "flaresolverr"
+    ],
+    "failure": {
+      "flaresolverr": "fail"
+    },
+    "action": "files-watchdog",
+    "permissions": "Local root approval marker and existing FILES watchdog",
+    "prerequisites": "Three fresh local failures, container identity unchanged, no maintenance, and budget available",
+    "timeout": 45,
+    "attempts": 2,
+    "cooldown": 300,
+    "verify": "flaresolverr",
+    "rollback": "Remove the FlareSolverr approval marker. Docker native crash recovery stays in place.",
+    "risk": "Brief FlareSolverr interruption only on confirmed local readiness failure",
+    "auto": true,
     "version": 1,
     "last_verified": null
   }

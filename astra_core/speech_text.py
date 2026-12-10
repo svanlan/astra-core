@@ -69,3 +69,22 @@ def normalize_wake_prefix(text):
         if not command or _WAKE_COMMAND.match(command):
             return ("ASTRA, " + command) if command else "ASTRA"
     return text
+
+
+class SpokenStream:
+    """Emit complete, cleaned speech incrementally without exposing think blocks."""
+    def __init__(self, request):
+        self.request, self.raw, self.emitted = request, "", ""
+
+    def push(self, text, *, final=False):
+        self.raw += text
+        cleaned = spoken_reply(self.raw, self.request)
+        if not cleaned.startswith(self.emitted):
+            return ""
+        ends = list(re.finditer(r'[.!?](?=\s|$)', cleaned))
+        limit = len(cleaned) if final else (ends[-1].end() if ends else 0)
+        if limit <= len(self.emitted):
+            return ""
+        part = cleaned[len(self.emitted):limit]
+        self.emitted = cleaned[:limit]
+        return part

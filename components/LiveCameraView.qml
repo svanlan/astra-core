@@ -16,6 +16,7 @@ ColumnLayout {
     readonly property bool soundMonitorActive: view.core.cameraMonitoring && view.core.monitoredCamera === view.entity
     property bool ready: false
     property int retryCount: 0
+    property double pendingRequest: 0
     property bool previewMuted: true
     function interrupted(error) {
         message = error
@@ -43,6 +44,7 @@ ColumnLayout {
             || (monitorToggle.visible && monitorToggle.contains(monitorToggle.mapFromItem(item, position)))
     }
     function stop() {
+        pendingRequest = 0
         retryDelay.stop()
         stallWatchdog.stop()
         cameraAudio.muted = preview
@@ -64,7 +66,8 @@ ColumnLayout {
         cameraAudio.muted = preview && previewMuted
         if (!visible || !entity) return
         message = retrying === true ? "Reconnecting live stream…" : "Starting live stream…"
-        core.prepareCamera(entity)
+        pendingRequest = core.prepareCamera(entity)
+        if (!pendingRequest) interrupted("Camera stream unavailable. Reconnecting…")
     }
     Component.onCompleted: { ready = true; start() }
     onVisibleChanged: if (ready) { if (visible) start(); else stop() }
@@ -78,8 +81,9 @@ ColumnLayout {
                 view.message = "ASTRA Core offline. The camera will reconnect when Core returns."
             }
         }
-        function onCameraReady(entity, url) {
-            if (!view.visible || entity !== view.entity) return
+        function onCameraReady(requestId, entity, url) {
+            if (!view.visible || requestId !== view.pendingRequest || entity !== view.entity) return
+            view.pendingRequest = 0
             if (!url.toString()) { view.interrupted("Camera stream unavailable. Reconnecting…"); return }
             player.source = url
             player.play()

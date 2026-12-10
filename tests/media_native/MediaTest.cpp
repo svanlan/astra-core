@@ -15,6 +15,25 @@
 class MediaTest : public QObject {
     Q_OBJECT
 private slots:
+    void sentinelPreservesUserVolume() {
+        MediaController media;
+        for (const int initial : {0, 25, 50, 75}) {
+            media.setVolume(initial);
+            auto snapshot = media.captureSentinelState();
+            QVERIFY(!snapshot.contains("volume"));
+            media.suspendForSentinel();
+            QCOMPARE(media.volume(), initial);
+            media.setVolume(50);
+            // Old in-memory snapshots must not restore a pre-monitoring volume.
+            snapshot.insert("volume", initial);
+            media.restoreFromSentinel(snapshot);
+            QCOMPARE(media.volume(), 50);
+            const auto subsequent = media.captureSentinelState();
+            media.suspendForSentinel();
+            media.restoreFromSentinel(subsequent);
+            QCOMPARE(media.volume(), 50);
+        }
+    }
     void initTestCase() {
         QCoreApplication::setOrganizationName("ASTRA isolated media tests");
         QCoreApplication::setApplicationName("media-probe");

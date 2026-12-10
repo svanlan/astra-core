@@ -1,7 +1,55 @@
 # PROJECT ASTRA: Master Roadmap
 
-**Revision date:** December 1, 2026 (20:00 CST)  
+## Approved development sequence — December 8, 2026
+
+1. **PROJECT ECHO — in progress:** continuous follow-up voice interaction, cancellation/barge-in with hardware echo-cancellation gating, sentence speech streaming, contextual references and NEXUS settings/diagnostics. Preserve Bella, personality, privacy/routing, asynchronous memory, SENTINEL and user volume. OTA-only Android rollout; physical acoustic and install acceptance required. Deployment hardening is the current prerequisite: authenticated Core release distribution, NEXUS Deployment Center, staged wireless/Android installer updates, retained build 93 and post-install health verification. ATLAS and SOVEREIGN follow-up/context tests passed physically; adult history persistence repaired. Hands-free barge-in/AEC hardware acceptance remains separate from the approved push-to-talk RELAY intercom.
+2. **PROJECT RELAY — in progress:** consent-based conversation/display/playback handoff, two-way push-to-talk intercom (administrator selected), announcements, shared timers/availability and NEXUS permissions/quiet hours/diagnostics. Reuse wake arbitration; preserve SENTINEL and volume. Build 96 deployed OTA and verified by fresh heartbeat/build reports on both terminals. Two-way intercom audio passed on build 95; build 96 repairs refresh/release handling and improves guidance. Family-profile conversation handoff passed physically (COMET); structured agenda handoff passed physically in both directions. Playback, announcements, shared-timer display, wake arbitration and build-96 microphone-release hardware checks remain in progress.
+3. **PROJECT CORTEX — deployed; physical acceptance pending:** reviewed multi-action plans, verified-result conditions/dependencies, per-step confirmation, cancellation, profile-scoped routines and native/NEXUS administration. Existing APK 97 and frozen matching Core bundle deployed without rebuilding. ATLAS installed through paired wireless ADB; SOVEREIGN through authenticated Core OTA and normal Android approval. Both have verified build 97, fresh heartbeat/Core connectivity and retained settings; temporary sudo revoked. Outstanding CORTEX and RELAY physical tests remain in `docs/cortex-requirements.md`. PROJECT CORTEX is distinct from the ASTRA-2/CORTEX host alias.
+
+
+**Revision date:** December 2, 2026 (09:33 CST)
 **Audit scope:** Reconciled against `main` (`c52ea90`), Dec 1 Core deployment (`20261202T014501Z-WGJ6EL`), 67/67 passing regression tests (`1.31s`), and ADB-confirmed build 84 on both ATLAS and SOVEREIGN.
+
+---
+
+## P0 — Critical Bedroom Monitoring Reliability
+
+**December 7, 2026 — authoritative volume correction (build 93):** SENTINEL automatically activates live camera video and audio while preserving the terminal's current user-selected media volume. SENTINEL must never automatically override the user's volume preference. Earlier maximum-volume and volume-restoration requirements are permanently superseded. Camera-stream unmuting remains automatic; system mute and volume are untouched, including reconnects and subsequent events.
+
+
+Jensen's bedroom monitoring is ASTRA's single highest-priority production capability.
+
+Its availability and reliability take precedence over all other features, visual improvements, performance optimizations, and development milestones.
+
+Every future development task must preserve existing monitoring functionality.
+
+Monitoring must automatically recover from network interruptions, camera disconnections, expired streaming sessions, Core restarts, tablet restarts, and multimedia player failures.
+
+Armed monitoring must never silently fail. Persistent failures must generate prominent visual and audible alerts.
+
+A successful network connection or HTTP response alone does not constitute successful monitoring. Actual video frame freshness, audio availability, event detection, automatic fullscreen activation, and preservation of the user-selected volume must be verified.
+
+Prioritize architectural isolation so unrelated failures in AI, media, integrations, or NEXUS cannot interrupt bedroom monitoring.
+
+Any development that introduces a bedroom monitoring regression must stop until that regression is resolved.
+
+This requirement is permanent and supersedes all lower-priority roadmap work.
+
+---
+
+## Project Terminology (Logical Aliases)
+
+- **ASTRA**: The entire ecosystem.
+- **TERMINAL**: The Android touchscreen application.
+- **CORE**: `ASTRA-CORE` backend (`192.168.68.85:8765`).
+- **CORTEX**: `ASTRA-2` GPU inference server (`192.168.68.81`).
+- **NEXUS**: Administration web application (`127.0.0.1:8766/nexus`).
+- **FILES**: Synology NAS (`192.168.68.83`).
+- **ATLAS**: Upstairs terminal (`SM-X230`, Android 16, `R5GL94WRD1D`).
+- **SOVEREIGN**: Downstairs terminal (`KFTRWI`, Android 9, `G001KT0614320R44`).
+- **SENTINEL**: Critical bedroom camera monitoring subsystem.
+
+*(Logical aliases only; hostnames, systemd services, packages, directories, API routes, device IDs, credentials, and network configuration remain unchanged.)*
 
 ---
 
@@ -82,11 +130,11 @@
 | **Storage growth root-cause identification** | `VERIFIED` | `deployment/recovery/storage.md`: 41 GiB from accumulated deployment releases/venvs. |
 | **Release pruning & retention (`deploy.sh` / `prune-releases.sh`)** | `DEPLOYED` | `45 GB / 468 GB` (`11%`), `~3.8 GB` releases, `64 MB` journals; live `--preview` & multi-day trend pending. |
 | **Disk thresholds & watchdog sampling (`168h`)** | `VERIFIED` | Core watchdog and ASTRA-2 recovery snapshot services completed cleanly. |
-| **Display disk growth trends in NEXUS** | `PLANNED` | Part of **NEXUS 3.0** milestone. |
+| **Display disk growth trends in NEXUS** | `IMPLEMENTED` | Implemented in **NEXUS 3.0** Backup/Storage & Overview trend views; pending Core deploy. |
 | **Bounded media/artwork caches** | `DEPLOYED` | `art_cache` (256), `stream_cache` (128), `art_registry` (2048), `cinema-v1` (96 MB) bounded. |
 | **On-demand music streaming tickets (`POST /v1/music/ticket`)** | `DEPLOYED` | `tests/test_music.py` 4/4 passing; sustained live tablet verification pending. |
 | **Separate `active_streams` vs `tickets` + disconnect cleanup** | `DEPLOYED` | Verified in `pytest`; live tablet verification pending. |
-| **Expose active streams & ticket metrics in `/nexus-api/status`** | `DEPLOYED` | Exposed in `app.state.music_diagnostics()`; **NEXUS 3.0** UI card pending. |
+| **Expose active streams & ticket metrics in `/nexus-api/status`** | `IMPLEMENTED` | Exposed in `app.state.music_diagnostics()` and rendered in **NEXUS 3.0** Overview & Integrations; pending Core deploy. |
 | **Verify prolonged playback, ATLAS/SOVEREIGN independence** | `IN PROGRESS` | Build 84 confirmed on both tablets; live sustained test pending. |
 | **Infrastructure reliability (DHCP, recovery, backup/restore tests)** | `IN PROGRESS` | Watchdogs & systemd units exist in `deployment/`; live post-restart audit pending. |
 
@@ -132,7 +180,7 @@
 | **Integrated YouTube (`astra_core/youtube.py`, `CinemaScreen.qml`)** | `IMPLEMENTED` | Feeds, search, and native playback (build 84). |
 | **Music Assistant, YouTube Music & Loveline rewind** | `IN PROGRESS` | Implemented; awaiting live verification of ticket-exhaustion fix. |
 | **Whole-house audio (Nest Audio, speaker grouping, ducking)** | `PLANNED` | Remote speaker target selection exists; grouping and TTS ducking unstarted. |
-| **Media acquisition (qBittorrent, Radarr, Sonarr UI)** | `IMPLEMENTED` | `astra_core/downloads.py` + `DownloadsScreen.qml`; Prowlarr & NEXUS mgmt `PLANNED`. |
+| **Media acquisition (qBittorrent, Radarr, Sonarr UI)** | `IMPLEMENTED` | `astra_core/downloads.py` + `DownloadsScreen.qml` + mobile `DOWNLOADS`; `MediaAutonomy` (`astra_core/media_autonomy.py`) enforces continuous compliance & indexer reliability. |
 | **ASTRA CHANNELS (Reddit/NASA/Plex continuous TV)** | `PROPOSED` | Phases A–D unstarted. |
 
 ### 4.6 ASTRA Security & Cameras (Priority 2–3)
@@ -148,8 +196,8 @@
 
 | Item | Status | Notes |
 | --- | --- | --- |
-| **NEXUS 2.0 kiosk, Vault, Recovery, Backups, Remote Terminal** | `DEPLOYED` | Implemented in `nexus*.py`; live state on ASTRA-2 not probed in this audit. |
-| **NEXUS UI redesign & expanded GPU/stream/disk telemetry** | `PLANNED` | Backend exposes `music` & `performance`; NEXUS frontend widgets not yet updated. |
+| **NEXUS 2.0 kiosk, Vault, Recovery, Backups, Remote Terminal** | `DEPLOYED` | Superseded in repo by **NEXUS 3.0: APEX** (`astra_core/nexus_web/`); live Core still serves `20261202T014501Z-WGJ6EL`. |
+| **NEXUS 3.0: APEX UI redesign & expanded GPU/stream/disk telemetry** | `IMPLEMENTED` | Redesigned glassmorphic left-nav UI, interactive topology, 1h/24h/7d trends, Music & Media diagnostics, and `/nexus-admin/audit` implemented in repo; pending Core deploy & kiosk verification. |
 | **ASTRA Observatory (NASA EPIC/GOES/GIBS/Webb & Space Radio)** | `VERIFIED` | Operational; live telescope hardware & sky conditions `PROPOSED`. |
 | **ASTRA Satellites (Echo Show 5 / screenless nodes / multi-device)** | `PROPOSED` | Multi-terminal wake arbitration exists; hardware satellites unstarted. |
 | **Proactive Intelligence (briefings, weather, calendar, energy)** | `PROPOSED` | Long-term roadmap. |
@@ -170,7 +218,7 @@
 ## 6. Prioritized Next 10 Development Tasks
 
 1. **Complete Critical Build 84 On-Device Smoke Testing on ATLAS & SOVEREIGN** (verify HOME redesign, compact camera switch, fullscreen music/Loveline artwork, TV shuffle, native YouTube, Bluetooth selector, and sustained music playback).
-2. **NEXUS 3.0 Redesign (Next Major Milestone)** — Independent, modern, futuristic, functional, uncluttered administration UI preserving left-hand navigation (no need to match ASTRA's retro-futuristic terminal theme), surfacing `music` diagnostics, disk growth trends, and GPU/latency telemetry.
+2. **Deploy & Verify NEXUS 3.0: APEX (`./tools/build-and-push --deploy-only`)** — Implemented in `~/Astra` (`astra_core/nexus_web/`, `nexus.py`, `nexus_admin.py`, `api.py`); run `pytest` and deploy to `ASTRA-CORE`, then verify fullscreen Chromium kiosk on `ASTRA-2`.
 3. **Verify Multi-Day Core Storage Stability & Run `prune-releases.sh --preview`** on `ASTRA-CORE`.
 4. **Perform Controlled DR Restore Test** using `astra-20261202T014338Z.tar.gz.age` in an isolated environment.
 5. **Unblock & Deploy Eufy C220 Integration on `FILES`** (obtain NAS SSH user + Eufy guest Admin account, deploy `eufy-security-ws:1.9.9` + `fuatakgun/eufy_security`, verify lock/battery state).
@@ -194,3 +242,25 @@
 ## 8. Handoff Summary for ChatGPT & Codex
 
 `~/Astra` is now a clean, initialized Git repository (`main` branch, secrets/APKs/builds excluded via `.gitignore`, personal paths scrubbed). The repo is at **v0.8.5 (Android build 84)** and includes implemented fixes for music streaming ticket exhaustion, fullscreen music/Loveline artwork, TV show episode shuffle, native YouTube integration, HOME screen redesign, top-bar Bluetooth output selection, and compact baby-monitor controls. **Immediate priority** is running `./tools/build-and-push`, installing build 84 on ATLAS and SOVEREIGN, running `pytest` on `tests/test_music.py`, verifying Core disk pruning, and providing NAS SSH + Eufy guest credentials to finish the C220 lock integration.
+
+### ASTRA MOBILE SENTINEL
+
+Phase 1 gates mobile SENTINEL on physical iPhone acceptance of fitted, stable camera video with live audio. Phase 2 will reuse buffered CORE sound events with independent device cursors, explicit audio activation, foreground expanded takeover, and clear loss-of-monitoring states. Push fallback requires explicit per-device subscription authorization and privacy-safe payloads.
+
+Future operating profiles:
+
+- **NURSERY** — Dedicated baby monitoring with a selected camera and explicit armed state.
+- **SURVEILLANCE** — Multiple selected cameras, configurable sound and motion detection, and independent per-camera health.
+- **GUARDIAN** — Verified whole-house security events with separately authorized, controlled household responses. Whole-house automation is outside the current milestone.
+
+### ASTRA MOBILE Upcoming Milestones (Documented Only — Not Yet Implemented)
+
+- **DOWNLOADS (`DEPLOYED / IMPLEMENTED`):** Mobile `DOWNLOADS` screen implemented in `deployment/mobile/web/` and scoped encrypted `mobile_terminal` / `terminal_api` endpoints reusing `astra_core/downloads.py` (qBittorrent queue/VPN/progress/pause/resume/stop/recheck, Radarr & Sonarr options/lookup/library status/add with explicit confirmation).
+- **VOICE (`PLANNED`):** Foreground Safari microphone capture, STT transcription, and TTS spoken reply playback.
+- **MUSIC (`PLANNED`):** Music Assistant, YouTube Music, Loveline playback, artwork, and audio output selection.
+- **GLOBAL SENTINEL (`PLANNED`):** Multi-camera monitoring profiles (`NURSERY`, `SURVEILLANCE`, `GUARDIAN`), motion/person detection modes, and cross-room alert orchestration.
+- **PROJECT STARK / ASTRA LINK (`PLANNED`):** Future companion link, remote orchestration, and cross-device continuity integration.
+
+### Clock and Settings expansion — build 98
+
+Native Clock/timers/alarms/stopwatch, optional COMMAND widget, categorized persistent Settings and NEXUS Clock administration implemented. Targeted automated verification passed; build 98 and matching Core deployed, both terminal heartbeats verified. ATLAS native timer/alarm/stopwatch checks passed. Physical background/sleep alert acceptance remains pending; see `docs/clock-requirements.md`. ECHO → RELAY → CORTEX order and existing physical acceptance backlog are unchanged.

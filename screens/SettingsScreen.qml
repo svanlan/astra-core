@@ -10,20 +10,30 @@ Item {
     required property var displayPrefs
     property bool displayFocus: false
     signal clockRequested()
+    signal clockDestinationRequested()
+    signal relayRequested()
+    signal cortexRequested()
     onDisplayFocusChanged: if (displayFocus) selection = 10
     Component.onCompleted: if (displayFocus) selection = 10
-    function resetNavigation() { selection = 0 }
+    function resetNavigation() { selection = 2 }
     property bool voiceFocus: false
-    property int selection: voiceFocus ? 4 : 0
+    property int selection: voiceFocus ? 6 : 2
     signal fullscreenRequested
     signal openTerminals
     signal customizeCommand
     readonly property var labels: [
         "General", "Connections", "Appearance", "Home Screen",
-        "AI Core", "Media", "Audio", "Security",
-        "Accessibility", "About", "Display"
+        "AI Core", "Media", "Voice / ECHO", "SENTINEL",
+        "Accessibility", "About", "Display", "Audio outputs", "Clock", "RELAY", "CORTEX"
     ]
-    onVoiceFocusChanged: if (voiceFocus) selection = 4
+    readonly property var categories: [
+        {name:"Appearance",icon:"orbit",pages:[2,3,8,10]}, {name:"Voice / ECHO",icon:"voice",pages:[6,4]},
+        {name:"Audio",icon:"audio",pages:[11,5]}, {name:"Clock",icon:"clock",pages:[12]},
+        {name:"RELAY",icon:"devices",pages:[13]}, {name:"CORTEX",icon:"devices",pages:[14]},
+        {name:"SENTINEL",icon:"camera",pages:[7]}, {name:"System",icon:"settings",pages:[0,1,9]}
+    ]
+    readonly property var currentCategory: categories.find(group => group.pages.includes(selection)) || categories[0]
+    onVoiceFocusChanged: if (voiceFocus) selection = 6
 
     Core.Settings {
         id: generalPrefs
@@ -76,16 +86,16 @@ Item {
                 ColumnLayout {
                     width: parent.availableWidth; spacing: 4
                     Repeater {
-                        model: screen.labels
+                        model: screen.categories
                         delegate: TerminalButton {
-                            required property string modelData
+                            required property var modelData
                             required property int index
                             objectName: "settingsSection_" + index
                             Layout.fillWidth: true; Layout.minimumWidth: 0
-                            text: modelData
-                            glyphName: ["settings","signal","orbit","home","voice","media","audio","camera","settings","devices","settings"][index]
-                            alignLeft: true; subtle: true; selected: screen.selection === index
-                            onClicked: screen.selection = index
+                            text: modelData.name
+                            glyphName: modelData.icon
+                            alignLeft: true; subtle: true; selected: modelData.pages.includes(screen.selection)
+                            onClicked: screen.selection = modelData.pages[0]
                         }
                     }
                 }
@@ -101,6 +111,15 @@ Item {
                 id: settingsBody
                 width: scroll.availableWidth
                 spacing: 10
+                Flow {
+                    Layout.fillWidth: true; spacing: 6
+                    Repeater { model: screen.currentCategory.pages; delegate: TerminalButton {
+                        required property int modelData
+                        text: screen.labels[modelData];selected: screen.selection===modelData
+                        visible: screen.currentCategory.pages.length>1
+                        onClicked: screen.selection=modelData
+                    } }
+                }
                 TerminalText { text: screen.labels[screen.selection]; font.pixelSize: 24; Layout.bottomMargin: 6 }
                 Loader {
                     id: settingsPage
@@ -108,7 +127,7 @@ Item {
                     sourceComponent: [
                         generalPage, connectionsPage, appearancePage, dashboardPage,
                         aiPage, mediaPage, audioPage, securityPage,
-                        accessibilityPage, aboutPage, displayPage
+                        accessibilityPage, aboutPage, displayPage, outputsPage, clockSettingsPage, relaySettingsPage, cortexSettingsPage
                     ][screen.selection]
                 }
             }
@@ -143,15 +162,15 @@ Item {
                     TerminalText { text: "Startup screen" }
                     TerminalSelect {
                         Layout.fillWidth: true
-                        readonly property var keys: ["command", "voice", "cameras", "cinema", "downloads", "lighting", "audio"]
-                        model: ["Command", "Assistant", "Security / Cameras", "Cinema", "Downloads", "Lighting", "Audio"]
+                        readonly property var keys: ["command", "voice", "cameras", "cinema", "downloads", "lighting", "audio", "clock"]
+                        model: ["Command", "Assistant", "Security / Cameras", "Cinema", "Downloads", "Lighting", "Audio", "Clock"]
                         currentIndex: Math.max(0, keys.indexOf(generalPrefs.startupSection))
                         Accessible.name: "Startup screen"
                         onActivated: index => generalPrefs.startupSection = keys[index]
                     }
                 }
                 ToggleRow { Layout.fillWidth: true; text: "Fullscreen"; checked: screen.fullscreen; onToggled: screen.fullscreenRequested() }
-                ToggleRow { Layout.fillWidth: true; text: "24-hour clock format"; checked: generalPrefs.clock24h; onToggled: generalPrefs.clock24h = checked }
+                ToggleRow { Layout.fillWidth: true; text: "24-hour clock format"; checked: ClockPreferences.clock24h; onToggled: ClockPreferences.clock24h = checked }
                 ToggleRow { Layout.fillWidth: true; text: "Kiosk lock (protect terminal settings)"; checked: generalPrefs.kioskLock; onToggled: generalPrefs.kioskLock = checked }
                 RowLayout {
                     Layout.fillWidth: true
@@ -185,9 +204,6 @@ Item {
             ColumnLayout {
                 anchors.fill: parent; spacing: 12
                 ToggleRow { Layout.fillWidth: true; text: "Panel edge details"; checked: AppearanceSettings.decorations; onToggled: AppearanceSettings.decorations = checked }
-                ToggleRow { Layout.fillWidth: true; text: "Compact card density"; checked: appearanceExtras.compactDensity; onToggled: appearanceExtras.compactDensity = checked }
-                ToggleRow { Layout.fillWidth: true; text: "High-contrast panel borders"; checked: appearanceExtras.highContrastBorders; onToggled: appearanceExtras.highContrastBorders = checked }
-                ToggleRow { Layout.fillWidth: true; text: "Night-vision red shift (bedside mode)"; checked: appearanceExtras.nightRedShift; onToggled: appearanceExtras.nightRedShift = checked }
                 TerminalText { Layout.fillWidth: true; text: "Black / graphite surfaces, amber controls, cyan signals."; wrapMode: Text.Wrap; color: Theme.muted }
             }
         }
@@ -254,7 +270,7 @@ Item {
                         }
                     }
                 }
-                TerminalButton { text: "Customize COMMAND"; onClicked: screen.customizeCommand() }
+                TerminalButton { text: "Customize Layout"; onClicked: screen.customizeCommand() }
             }
         }
     }
@@ -303,7 +319,8 @@ Item {
                 }
                 ToggleRow { Layout.fillWidth: true; text: "Wake Clock Mode on sound alert"; checked: securityPrefs.wakeClockOnSound; onToggled: securityPrefs.wakeClockOnSound = checked }
                 ToggleRow { Layout.fillWidth: true; text: "Auto-open live view on sound alert"; checked: securityPrefs.autoOpenOnSound; onToggled: securityPrefs.autoOpenOnSound = checked }
-                TerminalText { text: VoiceController.core.cameraMonitoringStatus; micro: true; color: Theme.muted }
+                TerminalText { text: "Camera audio uses the current terminal volume. Volume and system mute stay under your control."; Layout.fillWidth: true; wrapMode: Text.WordWrap; micro: true; color: Theme.muted }
+                TerminalText { text: VoiceController.core.cameraMonitoringStatus; micro: true; color: VoiceController.core.cameraMonitoringWarning ? Theme.warning : Theme.muted }
             }
         }
     }
@@ -413,4 +430,74 @@ Item {
             }
         }
     }
+    Component {
+        id: outputsPage
+        Panel {
+            implicitHeight: outputs.implicitHeight + 24
+            ColumnLayout {
+                id: outputs; anchors.fill:parent;spacing:12
+                property int volume: VoiceController.core.currentAudioVolume()
+                Timer {interval:1000;repeat:true;running:true;onTriggered:if(!systemVolume.pressed)outputs.volume=VoiceController.core.currentAudioVolume()}
+                TerminalText {text:"Terminal media volume / "+outputs.volume+"%"}
+                TerminalSlider {id:systemVolume;Layout.fillWidth:true;from:0;to:100;stepSize:1;value:outputs.volume;Accessible.name:"User-selected terminal media volume";onMoved:outputs.volume=VoiceController.core.setAudioVolume(value)}
+                TerminalText {Layout.fillWidth:true;wrapMode:Text.Wrap;color:Theme.muted;text:"Only this user-operated control changes media volume. Clock alerts use Android's alarm notification channel and retain the selected media volume."}
+                TerminalText {text:"Speech playback level / "+VoiceController.speechVolume+"%"}
+                TerminalSlider {Layout.fillWidth:true;from:0;to:100;stepSize:1;value:VoiceController.speechVolume;Accessible.name:"Speech playback level";onMoved:VoiceController.speechVolume=value}
+                TerminalText {text:"Audio output device"}
+                TerminalSelect {Layout.fillWidth:true;model:VoiceController.outputOptions;currentIndex:VoiceController.outputIndex;Accessible.name:"Audio output device";onActivated:index=>VoiceController.selectOutput(index)}
+            }
+        }
+    }
+    Component {
+        id: clockSettingsPage
+        Panel {
+            implicitHeight: clockControls.implicitHeight+24
+            ColumnLayout {
+                id:clockControls;anchors.fill:parent;spacing:12
+                ToggleRow {Layout.fillWidth:true;text:"24-hour time";checked:ClockPreferences.clock24h;onToggled:ClockPreferences.clock24h=checked}
+                ToggleRow {Layout.fillWidth:true;text:"Clock completion alerts";checked:ClockPreferences.alertsEnabled;onToggled:ClockPreferences.alertsEnabled=checked}
+                TerminalText {text:"Alarm snooze / "+ClockPreferences.snoozeMinutes+" minutes"}
+                TerminalSlider {Layout.fillWidth:true;from:1;to:30;stepSize:1;value:ClockPreferences.snoozeMinutes;Accessible.name:"Alarm snooze minutes";onMoved:ClockPreferences.snoozeMinutes=value}
+                TerminalText {Layout.fillWidth:true;wrapMode:Text.Wrap;text:VoiceController.core.clockBackgroundStatus();color:Theme.muted}
+                TerminalButton {text:"Android alarm / notification permissions";onClicked:VoiceController.core.requestClockPermission()}
+                TerminalButton {text:"Open Clock";onClicked:screen.clockDestinationRequested()}
+                ToggleRow {
+                    Layout.fillWidth:true;text:"Clock widget on Home / COMMAND"
+                    checked:DashboardRegistry.ordered(VoiceController.core.terminalId||"local").some(module=>module.key==="clock")
+                    onToggled:{let id=VoiceController.core.terminalId||"local";let widgets=DashboardRegistry.ordered(id).map(module=>module.key).filter(key=>key!=="clock");if(checked)widgets.push("clock");DashboardRegistry.update(id,"widgets",widgets)}
+                }
+            }
+        }
+    }
+    Component {
+        id: relaySettingsPage
+        Panel {
+            implicitHeight: relayControls.implicitHeight+24
+            ColumnLayout {
+                id:relayControls;anchors.fill:parent;spacing:12
+                TerminalText {Layout.fillWidth:true;wrapMode:Text.Wrap;text:"Permissions, room assignment and quiet hours are managed in NEXUS → ASTRA Workspace → RELAY.";color:Theme.muted}
+                TerminalText {text:"RELAY: "+(VoiceController.relay.state.settings?.enabled?"Enabled":"Disabled")}
+                TerminalText {text:"Room: "+(VoiceController.relay.state.settings?.room||"Unassigned")}
+                TerminalText {text:"Quiet hours: "+(VoiceController.relay.state.settings?.quiet_enabled?"Enabled":"Disabled")}
+                Repeater {model:[{key:"conversation",label:"Conversation handoff"},{key:"content",label:"Displayed content"},{key:"playback",label:"Playback handoff"},{key:"intercom",label:"Push-to-talk intercom"},{key:"announcements",label:"Announcements"},{key:"shared_timers",label:"Shared timers"}];delegate:TerminalText {required property var modelData;text:modelData.label+": "+(VoiceController.relay.state.settings?.[modelData.key]?"Allowed":"Blocked")}}
+                Repeater {model:VoiceController.relay.state.peers||[];delegate:TerminalText {required property var modelData;text:modelData.name+" · "+(modelData.online?"Online":"Offline")+(modelData.sentinel?" · SENTINEL active":"")}}
+                TerminalButton {text:"Open RELAY";onClicked:screen.relayRequested()}
+            }
+        }
+    }
+    Component {
+        id: cortexSettingsPage
+        Panel {
+            implicitHeight: cortexControls.implicitHeight+24
+            Component.onCompleted:VoiceController.core.cortexRequest("state")
+            ColumnLayout {
+                id:cortexControls;anchors.fill:parent;spacing:12
+                TerminalText {Layout.fillWidth:true;wrapMode:Text.Wrap;text:"Plan permissions and operational authorization are managed in NEXUS → ASTRA Workspace → CORTEX. Task execution never bypasses SENTINEL or changes media volume.";color:Theme.muted}
+                TerminalText {Layout.fillWidth:true;wrapMode:Text.Wrap;text:"CORTEX: "+(VoiceController.core.cortexState.permissions?.enabled?"Enabled":"Disabled")}
+                TerminalText {Layout.fillWidth:true;wrapMode:Text.Wrap;text:VoiceController.core.cortexState.error||("Saved routines: "+(VoiceController.core.cortexState.permissions?.routines?"Allowed":"Blocked")+" · Operational steps: "+(VoiceController.core.cortexState.permissions?.operations?"NEXUS authorization required":"Blocked"))}
+                TerminalButton {text:"Open CORTEX tasks";onClicked:screen.cortexRequested()}
+            }
+        }
+    }
+
 }

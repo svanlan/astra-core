@@ -38,6 +38,8 @@ Canvas {
         }
 
         switch (name) {
+        case "clock":
+            circle(12,12,9); path([12,6,12,12,16,14]); break
         case "search":
             circle(10,10,5.5); path([14,14,21,21]); break
         case "favorite":

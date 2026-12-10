@@ -1,118 +1,196 @@
 <!doctype html>
 <html lang="en">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ASTRA NEXUS</title><link rel="stylesheet" href="/nexus/nexus.css"><script type="module" src="/nexus/nexus.js"></script></head>
-<body>
-<header class="masthead">
-  <div class="brand"><span class="mark" aria-hidden="true">Λ</span><div><h1>ASTRA <b>NEXUS</b></h1><p>NETWORK EXECUTIVE &amp; UNIFIED SYSTEMS</p></div></div>
-  <div class="global-status"><span class="state" id="connection" role="status">Connecting</span><span id="alert">Alerts unknown</span></div>
-  <div class="clock"><time id="clock">—</time><span id="date">AMERICA/CHICAGO</span></div>
-</header>
-<nav class="toolbar" aria-label="Workspace controls">
-  <div class="tools"><button id="dock-toggle" aria-controls="dock" aria-expanded="true">Modules</button><label for="workspaces" class="sr-only">Workspace</label><select id="workspaces"></select></div>
-  <div class="tools"><button id="palette-open">Command palette <kbd>Ctrl K</kbd></button><button id="fullscreen">Fullscreen</button><button id="terminal-open">Terminal</button><span id="session-state" role="status">NEXUS locked</span><button id="session-toggle">Unlock NEXUS</button><button id="personality-open">Personality Lab</button><button id="knowledge-open">Knowledge Library</button><button id="adult-browser-open">Adult Content</button><button id="vault-open">Credential Vault</button><button id="infrastructure-settings-open">Infrastructure Settings</button><button id="backup-open">Backup and Restore</button><button id="settings-open">Settings</button></div>
-</nav>
-<div class="shell">
-  <aside id="dock" aria-label="Module launcher"><p class="eyebrow">MODULES</p><div id="launcher"></div><div class="dock-foot"><span>LOCAL TRANSPORT</span><strong>SSH forward</strong></div></aside>
-  <main id="stage" aria-label="Workspace"><div id="workspace"></div></main>
-</div>
-<footer><span id="refresh">Awaiting Core status</span><span id="toast" role="status"></span></footer>
-<dialog id="palette"><form method="dialog" class="dialog-head"><h2>Command palette</h2><button aria-label="Close command palette">Close</button></form><label for="query" class="sr-only">Search commands</label><input id="query" type="search" placeholder="Search commands"><div id="commands"></div></dialog>
-<dialog id="settings"><form method="dialog" class="dialog-head"><h2>Workspace settings</h2><button aria-label="Close workspace settings">Close</button></form>
-  <label class="check"><input id="snap" type="checkbox"> Snap to grid</label><label class="check"><input id="motion" type="checkbox"> Reduce motion</label>
-  <div id="workspace-actions" class="tools"><button data-workspace="create">Create</button><button data-workspace="duplicate">Duplicate</button><button data-workspace="rename">Rename</button><button data-workspace="delete">Delete custom workspace</button><button data-workspace="reset">Restore layout</button></div>
-  <form id="edit-workspace" hidden><label for="workspace-name">Workspace name</label><input id="workspace-name" maxlength="40" required><button>Save</button></form>
-</dialog>
-<dialog id="arrange"><form method="dialog" class="dialog-head"><h2 id="arrange-title">Arrange window</h2><button aria-label="Close window arrangement">Close</button></form>
-  <form id="geometry"><div class="geometry"><label>Left<input name="x" type="number" required></label><label>Top<input name="y" type="number" required></label><label>Width<input name="w" type="number" required></label><label>Height<input name="h" type="number" required></label></div><button>Apply</button></form>
-</dialog>
-<dialog id="admin-dialog" class="admin-dialog" aria-labelledby="admin-heading">
-  <div class="dialog-head"><h2 id="admin-heading"></h2><button id="admin-close">Close</button></div>
-  <p id="admin-status" role="status"></p>
-  <div class="tools"><button id="admin-unlock">Unlock NEXUS</button><button id="admin-reload">Reload</button></div>
-  <section id="personality-panel" hidden>
-    <section aria-labelledby="personality-devices-heading">
-      <h3 id="personality-devices-heading">Device profiles</h3>
-      <label class="check"><input id="adult-access" type="checkbox"> Enable adult profiles</label>
-      <p id="adult-policy-status"></p>
-      <div id="personality-devices"></div>
-      <details id="effective-prompt" hidden><summary id="prompt-heading">Effective spoken prompt</summary><pre id="prompt-text"></pre></details>
-    </section>
-    <form id="personality-editor">
-      <div class="admin-fields">
-        <label>Response detail<select name="verbosity"><option>Concise</option><option>Balanced</option><option>Detailed</option></select></label>
-        <label>Conversation locale<select name="locale"><option value="en-US">American English</option><option value="en-GB">British English</option></select></label>
-        <label>Shared Kokoro voice<select name="voice"></select></label>
-        <label>Speaking speed<input name="speed" type="number" required min=".65" max="1.5" step=".01"></label>
-      </div>
-      <label>Family-safe style instructions<textarea name="family_instructions" rows="6" maxlength="16000" aria-describedby="family-count"></textarea><span id="family-count"></span></label>
-      <button type="button" class="expand-instructions" data-expands="family_instructions" aria-expanded="false">Expand family-safe editor</button>
-      <label>Adult style instructions<textarea name="adult_instructions" rows="6" maxlength="16000" aria-describedby="adult-count"></textarea><span id="adult-count"></span></label>
-      <button type="button" class="expand-instructions" data-expands="adult_instructions" aria-expanded="false">Expand adult editor</button>
-      <label class="check"><input name="humor" type="checkbox"> Use occasional humor and sarcasm</label>
-      <label class="check"><input name="profanity" type="checkbox"> Allow contextual profanity in the adult profile</label>
-      <label class="check"><input name="followups" type="checkbox"> Ask a clarifying question when needed</label>
-      <details>
-        <summary>Adult joke matcher</summary>
-        <p>Only devices with an active Adult profile can retrieve adult jokes. Enabled adult joke collections take priority.</p>
-        <label>Words before “joke” (comma-separated)<textarea name="adult_joke_words" maxlength="600" rows="2"></textarea></label>
-        <label>Exact request phrases and misheard variants (one per line)<textarea name="adult_joke_phrases" maxlength="1600" rows="4"></textarea></label>
-        <label class="check"><input name="adult_joke_fallback" type="checkbox"> Use built-in adult jokes when no saved entry is available</label>
-      </details>
-      <div class="tools"><button>Save</button><button type="button" id="personality-cancel">Cancel edits</button><button type="button" id="personality-rollback">Roll back one revision</button></div>
-    </form>
-    <form id="personality-preview">
-      <label>Preview saved settings<input name="text" maxlength="350" required value="Introduce yourself in one sentence."></label>
-      <div class="tools"><button>Test reply</button><button type="button" id="voice-preview">Play voice preview</button></div>
-      <output id="preview-answer" aria-live="polite"></output><audio id="preview-audio" hidden controls></audio>
-    </form>
-    <details><summary>Recent administration activity</summary><ol id="admin-audit"></ol></details>
-  </section>
-  <section id="knowledge-panel" hidden>
-    <form id="document-search"><label>Search documents<input name="q" type="search" maxlength="120"></label><div class="tools"><button>Search</button><button id="document-new" type="button">New document</button></div></form>
-    <div class="admin-document-layout">
-      <div id="document-matches" aria-label="Documents"></div>
-      <form id="document-editor" hidden>
-        <div class="admin-fields">
-          <label>Title<input name="title" maxlength="120" required></label>
-          <label>Category<input name="category" maxlength="80"></label>
-          <label>Tags<input name="tags" maxlength="200"></label>
-          <label>Access<select name="access"><option value="family">Family and adult</option><option value="adult">Adult only</option><option value="admin">Administrators only</option></select></label>
-          <label>Format<select name="format"><option value="text">Plain text</option><option value="markdown">Markdown</option></select></label>
-          <label>Collection<select name="kind"><option value="reference">Reference</option><option value="jokes">Jokes (blank lines between entries)</option></select></label>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>NEXUS 3.0 · APEX Command Console</title>
+  <link rel="stylesheet" href="/nexus/nexus.css">
+</head>
+<body data-motion="on">
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+
+  <div class="app-shell" id="app-shell">
+    <!-- Persistent Grouped Left Navigation -->
+    <aside class="sidebar" id="sidebar" aria-label="Primary Navigation">
+      <div class="sidebar-brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 32 32" width="26" height="26" fill="none">
+            <path d="M5 24V8l8.5 11.5L22 8v16" stroke="url(#nexusLogoGrad)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="26.5" cy="9.5" r="2.5" fill="#38bdf8"/>
+            <defs>
+              <linearGradient id="nexusLogoGrad" x1="5" y1="8" x2="24" y2="24" gradientUnits="userSpaceOnUse">
+                <stop stop-color="#38bdf8"/>
+                <stop offset="1" stop-color="#818cf8"/>
+              </linearGradient>
+            </defs>
+          </svg>
         </div>
-        <label>Content<textarea name="content" maxlength="16000" required rows="10"></textarea></label>
-        <label class="check"><input name="enabled" type="checkbox"> Enable conversation lookup</label>
-        <p id="document-stamp"></p>
-        <div class="tools"><button>Save document</button><button type="button" id="document-cancel">Cancel edits</button><button id="document-delete" type="button">Delete document</button></div>
-      </form>
+        <div class="brand-text">
+          <span class="brand-name">NEXUS</span>
+          <span class="brand-sub">ASTRA APEX 3.0</span>
+        </div>
+        <button type="button" class="icon-btn sidebar-close-mobile" id="sidebar-close-mobile" aria-label="Close navigation">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <nav class="sidebar-nav" id="sidebar-nav" aria-label="Console Sections"></nav>
+
+      <div class="sidebar-footer">
+        <div class="sidebar-version" id="sidebar-version">
+          <span class="version-dot" aria-hidden="true"></span>
+          <span class="version-label">Core v0.8.5</span>
+        </div>
+        <button type="button" class="icon-btn collapse-btn" id="sidebar-collapse" aria-label="Collapse sidebar" aria-expanded="true" title="Toggle compact sidebar">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg>
+        </button>
+      </div>
+    </aside>
+
+    <!-- Main Workspace Column -->
+    <div class="workspace-col">
+      <header class="topbar" role="banner">
+        <div class="topbar-left">
+          <button type="button" class="icon-btn mobile-menu-btn" id="mobile-menu-btn" aria-label="Open navigation" aria-expanded="false">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+          </button>
+          <div class="topbar-title-wrap">
+            <span class="topbar-eyebrow" id="topbar-group">COMMAND</span>
+            <h1 class="topbar-title" id="topbar-title">Overview</h1>
+          </div>
+        </div>
+
+        <div class="topbar-center">
+          <button type="button" class="command-search-btn" id="open-palette" aria-label="Open command palette (Ctrl+K)">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35"/></svg>
+            <span class="command-search-placeholder">Search NEXUS, nodes, or run a command…</span>
+            <kbd class="kbd-chip">⌘K</kbd>
+          </button>
+        </div>
+
+        <div class="topbar-right">
+          <div class="status-pill" id="core-status-pill" title="ASTRA Core status">
+            <span class="status-dot" aria-hidden="true"></span>
+            <span id="core-status-text">Connecting…</span>
+          </div>
+
+          <button type="button" class="topbar-btn" id="session-btn" aria-label="Admin session status">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg>
+            <span id="session-btn-label">Locked</span>
+          </button>
+
+          <button type="button" class="icon-btn badge-btn" id="alerts-btn" aria-label="Priority alerts" aria-expanded="false">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 01-3.46 0"/></svg>
+            <span class="nav-badge" id="alerts-badge" hidden>0</span>
+          </button>
+
+          <button type="button" class="icon-btn" id="quick-terminal-btn" aria-label="Toggle Quick Terminal drawer (Ctrl+`)" aria-expanded="false" title="Quick Terminal (Ctrl+`)">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
+          </button>
+
+          <div class="topbar-clock" aria-live="off">
+            <time id="clock-time">--:--</time>
+            <span id="clock-date">---</span>
+          </div>
+        </div>
+      </header>
+
+      <!-- Notifications Popover -->
+      <div class="alerts-popover glass-card" id="alerts-popover" role="region" aria-label="Priority Alerts" hidden>
+        <div class="popover-head">
+          <h2>Priority Alerts</h2>
+          <button type="button" class="text-btn" id="alerts-view-all">View Recovery Center</button>
+        </div>
+        <div class="popover-body" id="alerts-popover-body"></div>
+      </div>
+
+      <!-- Main Dynamic Screen Container -->
+      <main id="main-content" class="main-content" tabindex="-1"></main>
+
+      <!-- Footer Status Bar -->
+      <footer class="statusbar">
+        <span class="status-msg" id="toast" role="status" aria-live="polite">Ready</span>
+        <div class="status-meta">
+          <span id="last-refresh">Syncing…</span>
+          <span>Loopback 127.0.0.1:8766</span>
+        </div>
+      </footer>
     </div>
+  </div>
+
+  <!-- Persistent Quick Terminal Drawer (available on any screen without losing state) -->
+  <section class="terminal-drawer glass-card" id="terminal-drawer" aria-label="Quick Remote Terminal" hidden>
+    <div class="drawer-head">
+      <div class="drawer-title">
+        <span class="status-dot online" aria-hidden="true"></span>
+        <h2>Quick Remote Terminal</h2>
+        <span class="mono-muted">ASTRA-CORE · 127.0.0.1:8767</span>
+      </div>
+      <div class="drawer-actions">
+        <button type="button" class="btn-ghost btn-sm" id="drawer-open-full">Full Screen</button>
+        <button type="button" class="btn-ghost btn-sm" id="drawer-close" aria-label="Minimize Quick Terminal">Minimize</button>
+      </div>
+    </div>
+    <div class="drawer-body" id="drawer-terminal-slot"></div>
   </section>
-  <section id="media-management-panel" hidden><div class="tools" id="media-management-nav"></div><div id="media-management-content"></div></section>
-  <section id="recovery-panel" hidden><div id="recovery-content"></div></section>
-  <section id="vault-panel" hidden><div id="vault-entries"></div><h3>Credential audit</h3><ul id="vault-audit"></ul></section>
-  <section id="infrastructure-settings-panel" hidden><div id="infrastructure-settings-rows"></div></section>
-  <section id="backup-panel" hidden>
-    <p id="backup-status" role="status"></p>
-    <p id="backup-schedule"></p>
-    <div class="tools"><button id="backup-start">Back Up Now</button></div>
-    <h3>Encrypted archives</h3>
-    <ul id="backup-history"></ul>
-  </section>
-  <section id="adult-browser-panel" hidden>
-    <h3>Terminal access</h3>
-    <p>Devices need both browser access and an active Adult personality.</p>
-    <div id="adult-browser-devices"></div>
-    <form id="adult-browser-form">
-      <h3>Websites</h3>
-      <div id="adult-browser-sites"></div>
-      <div class="tools"><button type="button" id="adult-browser-add">Add website</button><button>Save websites</button></div>
+
+  <!-- Command Palette Dialog -->
+  <dialog id="palette-dialog" class="apex-dialog" aria-labelledby="palette-title">
+    <div class="dialog-head">
+      <h2 id="palette-title">Command Palette</h2>
+      <button type="button" class="icon-btn" id="palette-close" aria-label="Close command palette">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <input type="search" id="palette-input" class="apex-input" placeholder="Type a view, host, service, or action…" autocomplete="off" aria-label="Filter commands">
+    <div id="palette-results" class="palette-results" role="listbox" aria-label="Matching commands"></div>
+  </dialog>
+
+  <!-- Admin Session Unlock Dialog -->
+  <dialog id="unlock-dialog" class="apex-dialog" aria-labelledby="unlock-title">
+    <div class="dialog-head">
+      <h2 id="unlock-title">Unlock Administration</h2>
+      <button type="button" class="icon-btn" id="unlock-close" aria-label="Close unlock dialog">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <p class="dialog-desc">Enter the ASTRA master password to unlock administration controls for 30 minutes. Unsaved local edits are preserved.</p>
+    <form id="unlock-form" class="apex-form">
+      <label class="field-label">
+        <span>Master Password</span>
+        <input type="password" id="unlock-password" class="apex-input" autocomplete="current-password" autofocus required>
+      </label>
+      <p class="form-error" id="unlock-error" role="alert" hidden></p>
+      <div class="dialog-actions">
+        <button type="button" class="btn-ghost" id="unlock-cancel">Cancel</button>
+        <button type="submit" class="btn-primary" id="unlock-submit">Unlock Session</button>
+      </div>
     </form>
-  </section>
-</dialog>
-<dialog id="session-dialog" aria-labelledby="session-heading">
-  <div class="dialog-head"><h2 id="session-heading">Unlock NEXUS</h2><button id="session-cancel" type="button">Cancel</button></div>
-  <form id="session-form"><label>Master password<input name="password" type="password" maxlength="256" autocomplete="current-password" required></label><button>Unlock</button></form>
-  <p id="session-error" role="status"></p>
-</dialog>
-</body></html>
+  </dialog>
+
+  <!-- Generic Confirmation / Detail Modal -->
+  <dialog id="modal-dialog" class="apex-dialog apex-dialog-wide" aria-labelledby="modal-title">
+    <div class="dialog-head">
+      <h2 id="modal-title">Details</h2>
+      <button type="button" class="icon-btn" id="modal-close" aria-label="Close dialog">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <div id="modal-body"></div>
+  </dialog>
+
+  <script src="/nexus/nexus.js"></script>
+  <script src="/nexus/nexus_admin_views.js"></script>
+  <script src="/nexus/nexus_actions.js"></script>
+  <script src="/nexus/nexus_home.js"></script>
+  <script src="/nexus/nexus_direct.js"></script>
+  <script src="/nexus/nexus_platform.js"></script>
+  <script src="/nexus/nexus_ops.js"></script>
+  <script src="/nexus/nexus_infra.js"></script>
+  <script src="/nexus/nexus_knowledge.js"></script>
+  <script src="/nexus/nexus_exec.js"></script>
+  <script src="/nexus/nexus_life.js"></script>
+  <script src="/nexus/nexus_ioc.js"></script>
+  <script src="/nexus/nexus_reliability.js"></script>
+</body>
+</html>

@@ -67,6 +67,8 @@ class Memory:
             db.row_factory = sqlite3.Row
             db.execute("PRAGMA foreign_keys = ON")
             db.executescript(SCHEMA)
+            if 'remaining' not in {r[1] for r in db.execute('PRAGMA table_info(assistant_timer)')}:
+                db.execute('ALTER TABLE assistant_timer ADD COLUMN remaining REAL NOT NULL DEFAULT 0')
             return db
         except BaseException:
             db.close()

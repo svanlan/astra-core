@@ -41,7 +41,10 @@ mkdir "$release/astra_core"
     tar -cf - --null -T -) | tar -xf - -C "$release/astra_core" --no-same-owner --no-same-permissions
 if [[ -f $source_dir/astra_core/nexus_web/index.html ]]; then
     install -d "$release/astra_core/nexus_web"
-    for asset in index.html nexus.css nexus.js Rajdhani.ttf; do
+    for asset in index.html nexus.css nexus.js nexus_admin_views.js Rajdhani.ttf \
+        nexus_actions.js nexus_home.js nexus_direct.js nexus_platform.js nexus_ops.js \
+        nexus_infra.js nexus_knowledge.js nexus_exec.js nexus_life.js nexus_ioc.js \
+        nexus_reliability.js; do
         install -m 0644 "$source_dir/astra_core/nexus_web/$asset" "$release/astra_core/nexus_web/$asset"
     done
 fi

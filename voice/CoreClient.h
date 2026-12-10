@@ -1,5 +1,7 @@
 #pragma once
 
+#include "SentinelHealth.h"
+#include <QElapsedTimer>
 #include <QJsonObject>
 #include <QCache>
 #include <QSet>
@@ -19,6 +21,11 @@ class CoreClient : public QObject
 {
     Q_OBJECT
     QML_ANONYMOUS
+    Q_PROPERTY(QVariantMap cortexState READ cortexState NOTIFY cortexChanged)
+    Q_PROPERTY(bool cortexBusy READ cortexBusy NOTIFY cortexChanged)
+    Q_PROPERTY(QVariantMap clockState READ clockState NOTIFY clockChanged)
+    Q_PROPERTY(bool clockBusy READ clockBusy NOTIFY clockChanged)
+    Q_PROPERTY(QString clockStatus READ clockStatus NOTIFY clockChanged)
 
     Q_PROPERTY(bool adultBrowserEnabled READ adultBrowserEnabled NOTIFY adultBrowserChanged)
     Q_PROPERTY(QVariantList adultSites READ adultSites NOTIFY adultBrowserChanged)
@@ -28,6 +35,8 @@ class CoreClient : public QObject
     Q_PROPERTY(QVariantMap continueWatching READ continueWatching NOTIFY continueWatchingChanged)
     Q_PROPERTY(QString monitoredCamera READ monitoredCamera WRITE setMonitoredCamera NOTIFY cameraMonitoringChanged)
     Q_PROPERTY(QString cameraMonitoringStatus READ cameraMonitoringStatus NOTIFY cameraMonitoringStatusChanged)
+    Q_PROPERTY(bool cameraMonitoringWarning READ cameraMonitoringWarning NOTIFY cameraMonitoringStatusChanged)
+    Q_PROPERTY(bool cameraWarningMuted MEMBER m_cameraWarningMuted)
     Q_PROPERTY(bool cameraMonitoring READ cameraMonitoring WRITE setCameraMonitoring NOTIFY cameraMonitoringChanged)
     Q_PROPERTY(QString featuredMode READ featuredMode WRITE setFeaturedMode NOTIFY camerasChanged)
     Q_PROPERTY(QVariantMap cameras READ cameras NOTIFY camerasChanged)
@@ -53,6 +62,7 @@ class CoreClient : public QObject
     Q_PROPERTY(QString connectionStatus READ connectionStatus NOTIFY connectionChanged)
     Q_PROPERTY(bool connected READ connected NOTIFY connectionChanged)
     Q_PROPERTY(bool fastEnglish READ fastEnglish WRITE setFastEnglish NOTIFY voicesChanged)
+    Q_PROPERTY(QString visualContext MEMBER m_visualContext)
     Q_PROPERTY(QStringList voices READ voices NOTIFY voicesChanged)
     Q_PROPERTY(QString selectedVoice READ selectedVoice NOTIFY voicesChanged)
 
@@ -65,8 +75,8 @@ public:
     void setMonitoredCamera(const QString &entity);
     bool cameraMonitoring() const;
     QString cameraMonitoringStatus() const;
+    bool cameraMonitoringWarning() const;
     void setCameraMonitoring(bool enabled);
-    Q_INVOKABLE void setMonitorVolume(bool active);
     explicit CoreClient(QObject *parent = nullptr);
     bool fastEnglish() const { return QSettings().value("voice/fastEnglish",true).toBool(); }
     void setFastEnglish(bool value) { QSettings().setValue("voice/fastEnglish",value);emit voicesChanged(); }
@@ -86,7 +96,7 @@ public:
     void setHomeCamera(const QString &entity);
     Q_INVOKABLE void refreshCameras();
     Q_INVOKABLE void fetchCameraSnapshot(const QString &entity);
-    Q_INVOKABLE void prepareCamera(const QString &entity);
+    Q_INVOKABLE quint64 prepareCamera(const QString &entity);
     Q_INVOKABLE void fetchDownloads();
     Q_INVOKABLE void controlTorrent(const QString &hash, const QString &action);
     Q_INVOKABLE void fetchDownloadOptions(const QString &service);
@@ -94,6 +104,7 @@ public:
     Q_INVOKABLE void addDownloadMedia(const QString &service, const QVariantMap &payload);
     Q_INVOKABLE QString clearLocalCaches();
     Q_INVOKABLE void fetchMusicStatus();
+    Q_INVOKABLE void syncMusic();
     Q_INVOKABLE void searchMusic(const QString &query);
     Q_INVOKABLE void fetchMusicPlaylist(const QString &uri, const QString &mediaType = QStringLiteral("playlist"));
     Q_INVOKABLE void playMusic(const QString &uri, const QString &title, const QString &artist, const QString &playerId = QStringLiteral("tablet"), bool shuffle = false, int startIndex = 0);
@@ -127,6 +138,15 @@ public:
     Q_INVOKABLE void searchMemory(const QString &query = {});
     Q_INVOKABLE void manageMemory(const QString &action, const QString &id, const QString &name = {});
     Q_INVOKABLE void refreshTimers(const QString &acknowledge = {});
+    QVariantMap clockState() const { return m_clockState; }
+    bool clockBusy() const { return m_clockBusy; }
+    QString clockStatus() const { return m_clockStatus; }
+    Q_INVOKABLE void refreshClock();
+    Q_INVOKABLE void clockCommand(const QString &action, const QVariantMap &fields = {});
+    Q_INVOKABLE void syncClockAlerts(bool priority, bool enabled);
+    Q_INVOKABLE QString clockBackgroundStatus() const;
+    Q_INVOKABLE void requestClockPermission();
+    Q_INVOKABLE qint64 monotonicMilliseconds() const;
     void acknowledgeAction(const QString &id, const QString &outcome);
     QString aiStatus() const { return m_aiStatus; }
     bool aiBusy() const { return !m_aiRequest.isNull(); }
@@ -151,15 +171,31 @@ public:
     Q_INVOKABLE void changeLights(const QVariantMap &target, const QVariantMap &change);
     Q_INVOKABLE void saveAiPreferences(const QVariantMap &settings);
     Q_INVOKABLE void aiOperation(const QString &action);
-    void converse(const QString &id, const QString &text, const QString &language, bool allowCloud, const QString &confirmation = {}, bool confirmed = false);
+    void converse(const QString &id, const QString &text, const QString &language, bool allowCloud, const QString &confirmation = {}, bool confirmed = false, const QString &interruptedResponse = {});
     void claimWake(const QString &event, float levelDb, int priority);
     void releaseWake();
     void setWakeClaim(const QString &claim) { m_wakeClaim = claim; }
     void transcribe(const QByteArray &wav);
     void synthesize(const QString &text, qreal rate);
     void cancelSpeech();
+    Q_INVOKABLE void pollRemoteCommands();
+    QVariantMap cortexState() const { return m_cortexState; }
+    bool cortexBusy() const { return m_cortexBusy; }
+    Q_INVOKABLE void cortexRequest(const QString &action, const QString &id = {}, const QString &text = {});
+    Q_INVOKABLE void fetchRemoteSettings();
+    Q_INVOKABLE void ackRemoteCommand(const QString &commandId, const QString &status, const QString &message, const QVariantMap &appliedState = {});
+    Q_INVOKABLE void reportTerminalState(const QVariantMap &state, int appliedRevision = 0);
+    Q_INVOKABLE int currentAudioVolume() const;
+    Q_INVOKABLE int setAudioVolume(int percent);
+    Q_INVOKABLE bool setAudioMuted(bool muted);
+    Q_INVOKABLE QVariantMap deviceDiagnostics() const;
+    Q_INVOKABLE bool restartApplication();
 
 signals:
+    void clockChanged();
+    void cortexChanged();
+    void remoteCommandReceived(const QString &id, const QString &command, const QVariantMap &args);
+    void remoteSettingsReceived(const QVariantMap &settings, int revision);
     void mediaChanged();
     void mediaAudioReady(const QString &source, const QString &localUrl, const QString &error);
     void camerasChanged();
@@ -171,13 +207,14 @@ signals:
     void continueWatchingChanged();
     void cinemaResumeRequested(const QVariantMap &item);
     void cameraRequested(const QString &entity, const QString &name);
-    void cameraReady(const QString &entity, const QUrl &url);
+    void cameraReady(quint64 requestId, const QString &entity, const QUrl &url);
     void cameraSnapshotReady(const QString &entity, const QString &url);
     void downloadsReady(const QVariantMap &data);
     void downloadOptionsReady(const QString &service, const QVariantMap &options);
     void downloadLookupReady(const QString &service, const QVariantMap &data);
     void downloadActionReady(bool ok, const QString &message);
     void musicStatusReady(const QVariantMap &data);
+    void musicSyncReady(bool ok, const QString &message);
     void musicSearchReady(const QVariantMap &data);
     void musicPlaylistReady(const QVariantMap &data);
     void musicPlayReady(const QVariantMap &data);
@@ -210,18 +247,43 @@ signals:
     void speechFailed(const QString &message);
 
 private:
+    QVariantMap m_clockState;
+    bool m_clockBusy = false;
+    QList<QJsonObject> m_clockQueue;
+    QString m_clockStatus;
+    qreal m_clockOffset = 0;
+    void clockRequest(const QJsonObject &data);
+    QVariantMap m_cortexState;
+    bool m_cortexBusy = false;
+    quint64 m_cortexEpoch = 0;
+    QPointer<QNetworkReply> m_cortexRequest;
+    friend class RelayClient;
     void refreshAdultBrowser();
     void resetAdultBrowser();
     bool m_adultEnabled = false;
     QVariantList m_adultSites;
     QPointer<QNetworkReply> m_adultRefresh, m_adultLaunch;
+    quint64 m_cameraPlaybackRequest = 0;
+    void updateCameraMonitoringHealth();
+    void captureCameraHealth();
+    void resetCameraDelivery();
+    QElapsedTimer m_cameraHealthClock;
+    QTimer m_cameraHealthTimer;
+    SentinelHealth m_cameraHealth;
+    SentinelHealth::State m_cameraHealthState = SentinelHealth::State::Disarmed;
+    SentinelHealth::Source m_cameraSound = SentinelHealth::Source::Unknown;
+    qint64 m_cameraSoundAt = -1;
+    bool m_cameraVideoFailed = false;
+    qint64 m_cameraHealthRequestedAt = -1, m_cameraListenerAt = -1;
+    bool m_cameraWarningMuted = false;
     void restartCameraListener();
     void listenForCameraSound();
     QTimer m_cameraListenerRetry;
     QPointer<QNetworkReply> m_cameraListener;
     int m_cameraListenerDelay = 1000;
     bool m_cameraListenerReady = false;
-    int m_preMonitorVolume = -1;
+    QString m_cameraArm, m_cameraCoreSession;
+    qint64 m_cameraCursor = 0;
     using Completion = std::function<void(const QByteArray &, const QString &)>;
     QNetworkReply *send(const QString &path, const QByteArray &payload, const QByteArray &type,
                         int timeoutMs, qsizetype limit, Completion completion);
@@ -286,6 +348,7 @@ private:
     QString m_voice;
     QPointer<QNetworkReply> m_registration;
     QPointer<QNetworkReply> m_voiceRequest;
+    QString m_visualContext;
     QPointer<QNetworkReply> m_speech, m_turnStream, m_wakeRequest;
     QString m_wakeClaim;
     QPointer<QNetworkReply> m_aiRequest;
@@ -293,4 +356,12 @@ private:
     QVariantMap m_memory;
     QVariantList m_timers;
     QStringList m_timerAckQueue;
+    void startRemoteCommandPolling();
+    void stopRemoteCommandPolling();
+    QTimer m_remoteCommandPoll;
+    QPointer<QNetworkReply> m_remoteCommandRequest;
+    QPointer<QNetworkReply> m_remoteSettingsRequest;
+    QSet<QString> m_executedCommandIds;
+    QStringList m_executedCommandOrder;
+    int m_lastAppliedSettingsRev = 0;
 };

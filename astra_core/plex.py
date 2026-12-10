@@ -85,6 +85,7 @@ def plex_client(origin, token, transport=None):
         raise ValueError("Expected a Plex server origin")
     return httpx.AsyncClient(
         base_url=origin, timeout=4, follow_redirects=False, trust_env=False,
+        limits=httpx.Limits(max_connections=20, max_keepalive_connections=5),
         transport=transport, headers={
             "Accept": "application/json", "X-Plex-Token": token,
             "X-Plex-Client-Identifier": "astra-core", "X-Plex-Product": "ASTRA Core",
@@ -444,12 +445,72 @@ async def continue_watching(transport=None):
         return {"status": "unavailable"}
 
 
+def _plex_host_label(origin):
+    host = (urlsplit(origin).hostname or "").lower()
+    if host in ("127.0.0.1", "localhost", "::1", "192.168.68.85"):
+        return "ASTRA-CORE"
+    if host == "192.168.68.83":
+        return "FILES"
+    return host or "unknown"
+
+
+def _local_plex_resources():
+    """Read local Plex process RAM, AMD GPU busy %, and transcoder storage when Plex runs on this host."""
+    import shutil
+    from pathlib import Path
+
+    out = {"cpu_pct": None, "mem_mb": None, "gpu_video_util_pct": None, "transcoder_storage_used_pct": None, "transcoder_storage_free_gb": None}
+    try:
+        rss_kb = 0
+        found = False
+        for proc in Path("/proc").iterdir():
+            if not proc.name.isdigit():
+                continue
+            try:
+                comm = (proc / "comm").read_text().strip()
+                if not comm.startswith("Plex"):
+                    continue
+                found = True
+                for line in (proc / "status").read_text().splitlines():
+                    if line.startswith("VmRSS:"):
+                        rss_kb += int(line.split()[1])
+                        break
+            except OSError:
+                continue
+        if found:
+            out["mem_mb"] = round(rss_kb / 1024, 1)
+    except OSError:
+        pass
+    for path in (Path("/sys/class/drm/card0/device/gpu_busy_percent"), Path("/sys/class/drm/card1/device/gpu_busy_percent")):
+        try:
+            if path.exists():
+                out["gpu_video_util_pct"] = float(path.read_text().strip())
+                break
+        except (OSError, ValueError):
+            pass
+    for tdir in ("/var/lib/plexmediaserver/Library/Application Support/Plex Media Server/Cache/Transcode", "/var/lib/plexmediaserver", "/tmp"):
+        try:
+            if Path(tdir).exists():
+                usage = shutil.disk_usage(tdir)
+                if usage.total > 0:
+                    out["transcoder_storage_used_pct"] = round(usage.used * 100.0 / usage.total, 1)
+                    out["transcoder_storage_free_gb"] = round(usage.free / (1024 ** 3), 1)
+                    break
+        except OSError:
+            continue
+    return out
+
+
 async def plex_health(transport=None):
     """One authenticated application check using the existing Plex transport."""
+    import time as _time
     try:
         origin, token = plex_playback_config()
-        async with asyncio.timeout(6), plex_client(origin, token, transport) as client:
+        host_label = _plex_host_label(origin)
+        async with asyncio.timeout(8), plex_client(origin, token, transport) as client:
+            t0 = _time.perf_counter()
             reply = await client.get("/library/sections")
+            latency_ms = round((_time.perf_counter() - t0) * 1000, 1)
             if reply.status_code in (401, 403):
                 return {"status": "degraded", "auth": "rejected", "details": ["Plex rejected the Core credential."]}
             if reply.status_code == 503 and re.search(r"\b(migrat\w*|maintenance)\b", reply.text[:4096], re.I):
@@ -457,7 +518,99 @@ async def plex_health(transport=None):
             reply.raise_for_status()
             if not isinstance(reply.json()["MediaContainer"], dict):
                 raise ValueError()
-            return {"status": "operational", "auth": "accepted", "details": ["Plex library API responded."]}
+
+            telemetry = {
+                "host": host_label,
+                "latency_ms": latency_ms,
+                "active_streams": 0,
+                "direct_play": 0,
+                "direct_stream": 0,
+                "transcoding": 0,
+                "sw_transcoding": 0,
+                "hw_transcoding": 0,
+                "local_streams": 0,
+                "remote_streams": 0,
+                "relayed_streams": 0,
+                "playback_errors": 0,
+                "hw_acceleration_enabled": None,
+            }
+
+            try:
+                sess_reply = await client.get("/status/sessions")
+                if sess_reply.status_code == 200:
+                    mc = sess_reply.json().get("MediaContainer", {})
+                    entries = mc.get("Metadata", []) if isinstance(mc, dict) else []
+                    if isinstance(entries, list):
+                        telemetry["active_streams"] = len(entries)
+                        for item in entries:
+                            if not isinstance(item, dict):
+                                continue
+                            player = item.get("Player") if isinstance(item.get("Player"), dict) else {}
+                            if player.get("local") is True:
+                                telemetry["local_streams"] += 1
+                            elif player.get("local") is False:
+                                telemetry["remote_streams"] += 1
+                            if player.get("relayed") is True:
+                                telemetry["relayed_streams"] += 1
+                            if str(player.get("state", "")).lower() == "error":
+                                telemetry["playback_errors"] += 1
+                            tr = item.get("TranscodeSession") if isinstance(item.get("TranscodeSession"), dict) else None
+                            if tr:
+                                vdec = str(tr.get("videoDecision", "")).lower()
+                                adec = str(tr.get("audioDecision", "")).lower()
+                                sdec = str(tr.get("subtitleDecision", "")).lower()
+                                if tr.get("error"):
+                                    telemetry["playback_errors"] += 1
+                                is_transcode = vdec == "transcode" or adec == "transcode" or sdec == "burn"
+                                is_hw = any(tr.get(k) for k in ("transcodeHwFullPipeline", "transcodeHwDecoding", "transcodeHwEncoding", "transcodeHwRequested"))
+                                if is_transcode:
+                                    telemetry["transcoding"] += 1
+                                    if is_hw:
+                                        telemetry["hw_transcoding"] += 1
+                                    else:
+                                        telemetry["sw_transcoding"] += 1
+                                elif vdec == "copy" or adec == "copy":
+                                    telemetry["direct_stream"] += 1
+                                else:
+                                    telemetry["direct_play"] += 1
+                            else:
+                                telemetry["direct_play"] += 1
+            except (httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError):
+                pass
+
+            try:
+                prefs_reply = await client.get("/:/prefs")
+                if prefs_reply.status_code == 200:
+                    settings = prefs_reply.json().get("MediaContainer", {}).get("Setting", [])
+                    if isinstance(settings, list):
+                        hw_map = {s.get("id"): s.get("value") for s in settings if isinstance(s, dict) and s.get("id") in ("HardwareAcceleratedCodecs", "HardwareAcceleratedEncoders")}
+                        if hw_map:
+                            telemetry["hw_acceleration_enabled"] = any(str(v) in ("1", "true", "True") for v in hw_map.values())
+            except (httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError):
+                pass
+
+            if host_label == "ASTRA-CORE" and transport is None:
+                telemetry.update(_local_plex_resources())
+
+            details = [f"Host: {host_label} · API {latency_ms:.0f} ms."]
+            if telemetry["active_streams"] > 0:
+                details.append(
+                    f"{telemetry['active_streams']} active: "
+                    f"{telemetry['direct_play']} Direct Play, {telemetry['direct_stream']} Direct Stream, "
+                    f"{telemetry['hw_transcoding']} HW / {telemetry['sw_transcoding']} SW Transcode."
+                )
+            else:
+                details.append("0 active streams.")
+            if telemetry["hw_acceleration_enabled"] is not None:
+                details.append("HW acceleration: " + ("enabled." if telemetry["hw_acceleration_enabled"] else "disabled."))
+            status = "operational"
+            if latency_ms >= 2000:
+                status = "degraded"
+                details.append(f"Warning: Plex API latency elevated ({latency_ms:.0f} ms).")
+            if telemetry["playback_errors"] > 0:
+                status = "degraded"
+                details.append(f"Warning: {telemetry['playback_errors']} active playback error(s).")
+            return {"status": status, "auth": "accepted", "details": details, "telemetry": telemetry}
     except ValueError:
         return {"status": "unknown", "auth": "not confirmed", "details": ["Plex configuration or response is unavailable."]}
     except (httpx.HTTPError, TimeoutError):

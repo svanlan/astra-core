@@ -1,1398 +1,1793 @@
-const $ = id => document.getElementById(id);
-const stage = $('workspace');
-const storageKey = 'astra.nexus.workspace.v1';
-let recoverySnapshot, recoverySelection;
-const specs = {
-  mediaManagement: {label:"Media Management",category:"Operations",icon:"▤",size:[365,230],minimum:[280,180],draw:mediaManagement},
-  recoveryManagement: {label:"Recovery Management",category:"Diagnostics",icon:"↻",size:[410,250],minimum:[300,190],draw:recoveryManagement},
-  mediaInfrastructure: {label:"Infrastructure Status",category:"Diagnostics",icon:"⌘",size:[415,345],minimum:[300,240],draw:mediaInfrastructure},
-  infrastructure: {label:'AEGIS Infrastructure',category:'Diagnostics',icon:'⌘',size:[360,275],minimum:[265,205],draw:infrastructure},
-  home: {label:'Home Assistant',category:'Diagnostics',icon:'⌂',size:[370,310],minimum:[280,230],draw:home},
-  incidents: {label:'Incident Center',category:'Diagnostics',icon:'◇',size:[380,290],minimum:[280,210],draw:incidents},
-  neural: {label:'ASTRA Neural Core', category:'Intelligence', icon:'◉', size:[390,330], minimum:[275,235], draw:neural},
-  overview: {label:'System Overview', category:'Operations', icon:'▣', size:[320,260], minimum:[270,205], draw:overview},
-  quickTerminal: {label:'Quick Terminal', category:'Operations', icon:'›_', size:[760,500], minimum:[410,320], draw:quickTerminal},
-  terminals: {label:'Terminal Registry', category:'Operations', icon:'▤', size:[320,250], minimum:[270,195], draw:terminals},
-  engineering: {label:'Engineering Telemetry', category:'Engineering', icon:'▥', size:[370,255], minimum:[280,220], draw:engineering},
-  intelligence: {label:'Intelligence Status', category:'Intelligence', icon:'◇', size:[326,245], minimum:[280,210], draw:intelligence},
-  events: {label:'System Events', category:'Diagnostics', icon:'≡', size:[460,260], minimum:[295,210], draw:events},
-};
-const presets = {
-  COMMAND:['overview','neural','terminals','engineering','intelligence','events'],
-  ENGINEERING:['engineering','overview','intelligence','events'],
-  INTELLIGENCE:['neural','intelligence','overview','events'],
-  AEGIS:['infrastructure','mediaInfrastructure','recoveryManagement','home','incidents','events'],
-  DIAGNOSTICS:['events','overview','terminals','engineering'],
-};
-const windows = new Map();
-const eventState = {paused:false, cleared:0, filter:'all', rows:[]};
-let aegis = null, aegisFetched = 0;
-let snapshot = null, lastRefresh = 0, offline = false, fetchPending = false, editing, arranging;
-const makeWorkspace = (name, preset) => ({name, preset, panels:{}, seeded:false});
-const makeDefaults = () => ({selected:'COMMAND', snap:true, motion:true, dock:true, spaces:
-  Object.fromEntries(Object.keys(presets).map(name => [name,makeWorkspace(name,name)]))});
-function load() {
-  try {
-    const saved = JSON.parse(localStorage.getItem(storageKey));
-    if (!saved?.spaces || !Object.hasOwn(saved.spaces,saved.selected)) return makeDefaults();
-    for (const [id, space] of Object.entries(saved.spaces)) {
-      if (!space || typeof space.name !== 'string' || !space.panels) return makeDefaults();
-      for (const [key, win] of Object.entries(space.panels)) {
-        if (!Object.hasOwn(specs,key) || !win || !['x','y','w','h','z'].every(field => Number.isFinite(win[field])))
-          delete space.panels[key];
-      }
-      if (id in presets) space.preset = id;
-    }
-    for (const key of Object.keys(presets)) saved.spaces[key] ??= makeWorkspace(key,key);
-    return saved;
-  } catch { return makeDefaults(); }
-}
-let settings = load();
-const current = () => settings.spaces[settings.selected];
-function save() {
-  try { localStorage.setItem(storageKey,JSON.stringify(settings)); }
-  catch { notice('Local layout storage is unavailable.'); }
-}
-function el(tag, text, cls) {
-  const element = document.createElement(tag);
-  if (text !== undefined) element.textContent = text;
-  if (cls) element.className = cls;
-  return element;
-}
-function button(label, action, symbol, className) {
-  const b = el('button',symbol ?? label,className); b.type = 'button';
-  if (symbol !== undefined) { b.setAttribute('aria-label',label); b.title = label; }
-  b.addEventListener('click',action); return b;
-}
-let toastTimer;
-function notice(text) {
-  $('toast').textContent = text; clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => {$('toast').textContent = '';},4500);
-}
-const clamp = (v, min, max) => Math.max(min,Math.min(v,max));
-const canvasWidth = () => Math.max(1,stage.clientWidth);
-const mobile = matchMedia('(max-width: 720px)');
-function bottom() {
-  return Math.max(570,innerHeight-164,...Object.values(current().panels).filter(w => !w.closed && !w.min).map(w=>w.y+w.h+12));
-}
-function seed(space) {
-  if (space.seeded) return;
-  space.seeded = true;
-  const ids = presets[space.preset] ?? presets.COMMAND;
-  const width = canvasWidth(), cols = width >= 930 ? 3 : width >= 625 ? 2 : 1;
-  const gap = 12, tile = Math.floor((width-gap*(cols+1))/cols);
-  ids.forEach((key,i) => {
-    const h = i < cols ? 320 : 248;
-    space.panels[key] = {x:gap+(tile+gap)*(i%cols), y:gap+332*Math.floor(i/cols), w:tile,h,z:i+1};
-  });
-}
-function normalize(win, key) {
-  const width = canvasWidth();
-  const [minW,minH] = specs[key].minimum;
-  win.w = clamp(win.w,Math.min(minW,width),width);
-  win.h = clamp(win.h,minH,Math.max(minH,Math.min(innerHeight,820)));
-  win.x = clamp(win.x,0,Math.max(0,width-win.w));
-  win.y = clamp(win.y,0,1200);
-}
-function position(key) {
-  const win = current().panels[key], ref = windows.get(key);
-  if (!ref || !win) return;
-  ref.frame.hidden = !!(win.closed || win.min);
-  ref.frame.classList.toggle('is-max',!!win.max);
-  const view = $('stage');
-  const rect = win.max ? {x:8,y:Math.max(0,view.scrollTop)+8,w:Math.max(1,canvasWidth()-16),h:Math.max(205,view.clientHeight-16)} : win;
-  for (const key of ['x','y','w','h']) ref.frame.style.setProperty('--'+key,rect[key]+'px');
-  ref.frame.style.setProperty('--z',win.z);
-  ref.max.textContent = win.max ? '❐' : '□';
-  ref.max.setAttribute('aria-label',(win.max ? 'Restore size of ' : 'Maximise ')+specs[key].label);
-  ref.move.disabled = !!win.max;
-}
-function layout() {
-  for (const key of windows.keys()) position(key);
-  stage.style.minHeight = mobile.matches ? '' : bottom()+'px';
-  const above = Object.entries(current().panels).filter(([,w])=>!w.closed&&!w.min).sort((a,b)=>b[1].z-a[1].z)[0]?.[0];
-  windows.forEach((ref,key)=>ref.frame.classList.toggle('active',key===above));
-}
-function raise(key) {
-  const ordered = Object.entries(current().panels).sort((a,b)=>a[1].z-b[1].z);
-  ordered.filter(([id])=>id!==key).forEach(([,w],i)=>{w.z=i+1;});
-  current().panels[key].z = ordered.length;
-  layout(); save();
-}
-function moduleDialog(key) {
-  arranging = key;
-  const win = current().panels[key];
-  $('arrange-title').textContent = 'Arrange '+specs[key].label;
-  for (const key of ['x','y','w','h']) $('geometry').elements[key].value = Math.round(win[key]);
-  $('arrange').showModal();
-}
-$('geometry').addEventListener('submit',event=>{
-  event.preventDefault();
-  const win = current().panels[arranging];
-  if (!win) return;
-  for (const field of ['x','y','w','h']) win[field] = $('geometry').elements[field].valueAsNumber;
-  normalize(win,arranging); layout(); save(); $('arrange').close(); notice('Window arrangement saved.');
-});
-function drag(target,key,resize) {
-  target.addEventListener('pointerdown',event=>{
-    const win = current().panels[key];
-    if (event.button !== 0 || event.target.closest('button') || mobile.matches || win.max) return;
-    event.preventDefault(); raise(key); target.setPointerCapture(event.pointerId);
-    const startX = event.clientX, startY = event.clientY, initial = {...win};
-    const step = value => settings.snap && !event.altKey ? Math.round(value/12)*12 : value;
-    const move = e => {
-      if (e.pointerId !== event.pointerId) return;
-      const dx=e.clientX-startX,dy=e.clientY-startY;
-      if (resize) { win.w=step(initial.w+dx);win.h=step(initial.h+dy); }
-      else { win.x=step(initial.x+dx);win.y=step(initial.y+dy); }
-      normalize(win,key); position(key);
-    };
-    function end(e) {
-      if (e.pointerId !== event.pointerId) return;
-      target.removeEventListener('pointermove',move);
-      target.removeEventListener('lostpointercapture',end);
-      layout(); save();
-    }
-    target.addEventListener('pointermove',move);
-    target.addEventListener('lostpointercapture',end);
-  });
-}
-function launchButton(key) {
-  const item = $('launcher').querySelector('[data-module="'+key+'"]');
-  const win = current().panels[key];
-  item.setAttribute('aria-pressed',String(!!win && !win.min && !win.closed));
-  item.title = win?.min ? 'Restore '+specs[key].label : 'Open '+specs[key].label;
-}
-function hide(key, close) {
-  const win = current().panels[key];
-  win.min=!close;win.closed=close;
-  layout(); launchButton(key); save();
-  if ($('dock').hidden) $('dock-toggle').focus();
-  else $('launcher').querySelector('[data-module="'+key+'"]').focus();
-}
-function windowFor(key) {
-  if (windows.has(key)) return windows.get(key);
-  const spec=specs[key], label=spec.label;
-  const frame=el('section',undefined,'window');frame.setAttribute('aria-label',label);
-  const head=el('div',undefined,'window-head'), heading=el('h2',label), actions=el('div',undefined,'window-actions');
-  const move=button('Arrange '+label,()=>moduleDialog(key),'↔','arrangement');
-  const max=button('Maximise '+label,()=>{
-    const win=current().panels[key];win.max=!win.max;raise(key);
-  },'□');
-  actions.append(move,button('Minimise '+label,()=>hide(key,false),'–'),max,button('Close '+label,()=>hide(key,true),'×'));
-  head.append(heading,actions);
-  const body=el('div',undefined,'window-body'), handle=el('span',undefined,'resize');handle.setAttribute('aria-hidden','true');
-  frame.append(head,body,handle);stage.append(frame);
-  drag(head,key,false);drag(handle,key,true);
-  body.tabIndex = 0;
-  frame.addEventListener('pointerdown',()=>raise(key));
-  frame.addEventListener('focusin',()=>raise(key));
-  const ref={frame,body,max,move};windows.set(key,ref);
-  return ref;
-}
-function openModule(key) {
-  const space=current(), spec=specs[key], n=Object.values(space.panels).filter(w=>!w.closed).length;
-  const win=space.panels[key] ??= {x:12+24*(n%6),y:12+24*(n%6),w:spec.size[0],h:spec.size[1],z:0};
-  win.closed=false;win.min=false;
-  normalize(win,key);
-  const ref=windowFor(key);raise(key);launchButton(key);paint(key);
-  ref.body.focus();
-}
-function showWorkspace() {
-  for (const ref of windows.values()) ref.frame.remove();
-  windows.clear();seed(current());
-  for (const key of Object.keys(current().panels)) {
-    normalize(current().panels[key],key);windowFor(key);
-  }
-  renderSelector();layout();for (const key in specs) launchButton(key);
-  paintAll();save();
-}
-function renderSelector() {
-  $('workspaces').replaceChildren(...Object.entries(settings.spaces).map(([id,space])=>{
-    const option=el('option',space.name);option.value=id;return option;
-  }));
-  $('workspaces').value=settings.selected;
-}
-function switchTo(id) {
-  if (!Object.hasOwn(settings.spaces,id)) return;
-  settings.selected=id;showWorkspace();notice(current().name+' workspace opened.');
-}
-$('workspaces').addEventListener('change',event=>switchTo(event.target.value));
-for (const [key,spec] of Object.entries(specs)) {
-  const item=button(spec.label,()=>openModule(key),undefined,'launch');
-  item.replaceChildren(el('span',spec.icon),el('strong',spec.label));
-  item.firstElementChild.setAttribute('aria-hidden','true');item.dataset.module=key;$('launcher').append(item);
-}
-function toggleDock() {
-  $('dock').hidden=!settings.dock;
-  $('dock-toggle').setAttribute('aria-expanded',String(settings.dock));
-  save();
-}
-$('dock-toggle').addEventListener('click',()=>{settings.dock=!settings.dock;toggleDock();});
-function openSettings() {
-  $('snap').checked=settings.snap;$('motion').checked=!settings.motion;
-  $('edit-workspace').hidden=true;
-  $('settings').querySelector('[data-workspace="delete"]').disabled=!!presets[settings.selected];
-  if (!$('settings').open) $('settings').showModal();
-}
-$('settings-open').addEventListener('click',openSettings);
-$('snap').addEventListener('change',()=>{settings.snap=$('snap').checked;save();});
-$('motion').addEventListener('change',()=>{settings.motion=!$('motion').checked;applyMotion();save();});
-function applyMotion(){document.body.dataset.motion=settings.motion?'on':'off';}
-function workspaceAction(action) {
-  if (action==='reset') {
-    current().panels={};current().seeded=false;showWorkspace();notice('Default layout restored.');return;
-  }
-  if (action==='delete') {
-    if (Object.hasOwn(presets,settings.selected)) return;
-    delete settings.spaces[settings.selected];switchTo('COMMAND');notice('Custom workspace deleted.');openSettings();return;
-  }
-  editing=action;openSettings();$('edit-workspace').hidden=false;
-  $('workspace-name').value=action==='create'?'':current().name+(action==='duplicate'?' copy':'');
-  $('workspace-name').focus();$('workspace-name').select();
-}
-$('workspace-actions').addEventListener('click',e=>{const action=e.target.dataset.workspace;if(action)workspaceAction(action);});
-$('edit-workspace').addEventListener('submit',e=>{
-  e.preventDefault();
-  const name=$('workspace-name').value.trim();
-  if (!name || Object.entries(settings.spaces).some(([id,space])=>space.name.toLowerCase()===name.toLowerCase()&&(editing!=='rename'||id!==settings.selected))){
-    notice('Enter a unique workspace name.');return;
-  }
-  if (editing==='rename') {current().name=name;renderSelector();save();}
-  else {
-    if (Object.keys(settings.spaces).length>=20) {notice('Maximum of 20 workspaces reached.');return;}
-    const id='custom-'+crypto.randomUUID();
-    settings.spaces[id]=editing==='duplicate'?{...structuredClone(current()),name}:makeWorkspace(name,null);
-    switchTo(id);
-  }
-  $('edit-workspace').hidden=true;$('settings').close();
-});
-async function fullscreen(){
-  try { if (document.fullscreenElement) await document.exitFullscreen(); else await document.documentElement.requestFullscreen(); }
-  catch { notice('Fullscreen is unavailable in this browser.'); }
-}
-$('fullscreen').addEventListener('click',fullscreen);
-document.addEventListener('fullscreenchange',()=>{$('fullscreen').textContent=document.fullscreenElement?'Exit fullscreen':'Fullscreen';});
-function commands() {
-  return [...Object.entries(specs).map(([key,spec])=>['Open '+spec.label,()=>openModule(key)]),
-    ...Object.entries(settings.spaces).map(([id,space])=>['Switch to '+space.name,()=>switchTo(id)]),
-    ['Create workspace',()=>workspaceAction('create')],['Restore layout',()=>workspaceAction('reset')],
-    ['Toggle fullscreen',fullscreen],['Open settings',openSettings]];
-}
-function filterCommands() {
-  const query=$('query').value.trim().toLowerCase();
-  const results=commands().filter(([label])=>label.toLowerCase().includes(query));
-  $('commands').replaceChildren(...results.map(([label,act])=>button(label,()=>{$('palette').close();act();})));
-  if (!results.length) $('commands').append(el('p','No matching commands.'));
-}
-function openPalette(){
-  if ($('palette').open) return;
-  $('query').value='';filterCommands();$('palette').showModal();$('query').focus();
-}
-$('palette-open').addEventListener('click',openPalette);
-$('query').addEventListener('input',filterCommands);
-$('query').addEventListener('keydown',e=>{if(e.key==='Enter')$('commands').querySelector('button')?.click();});
-document.addEventListener('keydown',e=>{if ((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k') {e.preventDefault();openPalette();}});
-new ResizeObserver(()=>{
-  if (mobile.matches) return;
-  // Clamp to the viewport at display time without corrupting the saved desktop layout on narrow screens.
-  for (const [id,win] of Object.entries(current().panels)) normalize(win,id);
-  layout();
-}).observe($('stage'));
-const missing='Unavailable';
-const showTime = (time, seconds=false) => new Intl.DateTimeFormat('en-US',{
-  timeZone: snapshot?.timezone ?? 'America/Chicago',hour:'numeric',minute:'2-digit',...(seconds?{second:'2-digit'}:{})
-}).format(new Date(time));
-const age = seconds => seconds == null ? missing : [
-  Math.floor(seconds/86400) ? Math.floor(seconds/86400)+'d' : '',
-  Math.floor(seconds/3600)%24+'h',Math.floor(seconds/60)%60+'m',
-].filter(Boolean).join(' ');
-const binary = value => value == null ? missing : (value/(1024**3)).toFixed(1)+' GiB';
-function rows(container,entries) {
-  const list=el('dl',undefined,'rows');
-  for(const [label,value,style] of entries) {
-    const row=el('div',undefined,'row');
-    row.append(el('dt',label),el('dd',value??missing,style));list.append(row);
-  }
-  container.replaceChildren(list);
-}
-function infrastructure(container,data) {
-  const ha = aegis?.home;
-  rows(container,[['ASTRA-CORE',offline?'Stale':data?.health],['Home Assistant',offline?'Stale':ha?.status],
-    ['ASTRA-2','Last route: '+(data?.intelligence?.node??'unknown')],
-    ['Home integration depends on','Core → Home Assistant'],
-    ['Recovery policy',aegis?.recovery??'Unknown'],['Authorized recovery targets',aegis?.authorized_recovery_targets?.toString()]]);
-}
-function details(label, values, open=false) {
-  const element=el('details',undefined,'aegis-details');element.open=open;
-  const list=el('ul');
-  for(const value of values)list.append(el('li',value));
-  element.append(el('summary',label),list);return element;
-}
-function home(container) {
-  const h=aegis?.home;
-  const focused=container.contains(document.activeElement);
-  if(focused || (container.dataset.signature===JSON.stringify([h,offline])&&container.childNodes.length))return;
-  const states=Object.fromEntries([...container.querySelectorAll('details')].map(d=>[d.firstElementChild.textContent,d.open]));
-  container.dataset.signature=JSON.stringify([h,offline]);
-  rows(container,[['Inventory',offline?'Stale':h?.status],['Devices',h?.devices?.toString()],['Entities',h?.entities?.toString()],['State updates',h?.status==='connected'?(h.live?'Live events':'Polling'):null],
-    ['Areas',h?.area_count?.toString()],['Unavailable / unknown',h?.checked?h.unavailable_count+' / '+h.unknown_count:null],
-    ['Disabled entries',h?.disabled_count?.toString()],['Refreshed',h?.checked?showTime(h.checked,true):null]]);
-  const sections=[['Areas',h?.areas?.map(a=>a.name)],['Integrations',h?.integrations],
-    ['Entity domains',Object.entries(h?.domains??{}).map(([name,count])=>name+' · '+count)],
-    ['Unavailable entities (up to 24)',h?.unavailable]];
-  for(const [name,values] of sections)if(values?.length)container.append(details(name,values,states[name]));
-  const groups=new Map();
-  for (const entity of h?.entity_states || []) {
-    if (!groups.has(entity.domain)) groups.set(entity.domain,[]);
-    groups.get(entity.domain).push(entity);
-  }
-  for (const [domain, entities] of groups) {
-    const label=domain.replaceAll('_',' ')+' · '+entities.length;
-    const group=el('details');group.open=!!states[label];group.append(el('summary',label));
-    const list=el('ul');
-    for (const entity of entities) {
-      const attributes=Object.entries(entity.attributes).map(([name,value])=>name.replaceAll('_',' ')+' '+value).join(' · ');
-      const row=el('li',[entity.name,entity.room || 'No room',entity.state,attributes].filter(Boolean).join(' · '));
-      if (entity.power_control && h.status==='connected' && !offline) {
-        row.append(button(entity.state==='on'?'Turn off':'Turn on',async()=>{
-          const control=row.querySelector('button');control.disabled=true;
-          let feedback='';
-          try {
-            const id=crypto.randomUUID(), action=entity.state==='on'?'off':'on';
-            const result=await (await adminRequest('home/light','POST',{request_id:id,entities:[entity.id],change:{action}})).json();
-            feedback='Light command '+result.status+'.';
-          } catch(error) {
-            if(error.status===401) openSessionDialog();
-            feedback=error.message;
-          } finally {
-            control.disabled=false;
-            const message=el('span',feedback);message.setAttribute('role','status');
-            row.querySelector('[role=status]')?.remove();row.append(message);
-            control.blur();
-          }
-        }));
-      }
-      list.append(row);
-    }
-    group.append(list);container.append(group);
-  }
-}
-function incidents(container) {
-  const h=aegis?.home;
-  const status=offline?'Monitoring stale':!h||h.status==='unknown'?'Awaiting discovery':
-    h.status==='unavailable'||h.status==='stale'?'Home Assistant check '+h.status:
-    h.unavailable_count?h.unavailable_count+' entities reported unavailable':'No active availability observations';
-  rows(container,[['Current observation',status],['Probable cause','Unconfirmed'],
-    ['Recovery authorization',aegis?.recovery??'Unknown'],['Credential storage',aegis?.credential_store]]);
-}
-function overview(container,data) {
-  rows(container,[['Core link',offline?'Offline':data?'Connected':'Unknown',offline?'warn':'tag'],
-    ['Readiness',data ? (data.ready?'Ready':'Unavailable') : 'Unknown'],['Core health',offline?'Stale':data?.health],
-    ['Service uptime',age(data?.uptime)],['Core version',data?.version],['Monitored subsystem','Local inference and speech'],
-    ['Refreshed',lastRefresh?showTime(lastRefresh,true):'Awaiting data']]);
-}
-function terminals(container,data) {
-  if (!data?.terminals.length) {container.replaceChildren(el('p','Awaiting terminal heartbeats.','empty'));return;}
-  const list=data.terminals.map(row=>{
-    const item=el('div',undefined,'terminal');
-    item.append(el('b',row.name),el('span',row.profile),el('span',
-      (offline?'Stale data':row.online?'Online':'Heartbeat stale')+' · '+showTime(row.seen,true),
-      offline||!row.online?'terminal-meta warn':'terminal-meta tag'));
-    return item;
-  });
-  container.replaceChildren(...list);
-}
-function metric(label,value,description) {
-  const wrap=el('div',undefined,'metric'),line=el('span');
-  line.append(el('b',label),el('strong',description ?? (value==null?missing:value.toFixed(1)+'%')));
-  wrap.append(line);
-  if (value!=null) {
-    const progress=el('progress');progress.max=100;progress.value=value;progress.setAttribute('aria-label',label);wrap.append(progress);
-  }
-  return wrap;
-}
-function engineering(container,data){
-  const t=data?.telemetry, pct=values=>values ? 100*values[0]/values[1] : null;
-  const label=values=>values ? binary(values[0])+' / '+binary(values[1]) : missing;
-  const panel=el('div');
-  rows(panel,[['Host uptime',age(t?.uptime)],['Per-host hardware','Available in Recovery']]);
-  container.replaceChildren(metric('Core CPU',t?.cpu),metric('Core memory',pct(t?.ram),label(t?.ram)),
-    metric('Core storage',pct(t?.disk),label(t?.disk)),panel);
-}
-function mediaInfrastructure(container,data){
-  const services=data?.infrastructure || [];
-  const open = new Set(Array.from(container.querySelectorAll("details[open]"), item=>item.dataset.service));
-  container.replaceChildren(...services.map(service=>{
-    const item=el('details');
-    item.dataset.service=service.id;item.open=open.has(service.id);
-    item.append(el('summary',service.name+' · '+service.status+' · '+showTime(service.checked,true)));
-    const diagnostics=el('div');
-    rows(diagnostics,[['Authentication',service.auth],['Last successful check',service.last_success ? showTime(service.last_success,true) : missing],
-               ['Last failure',service.last_failure ? showTime(service.last_failure,true) : missing],
-               ['Recovery procedure',service.id+' · diagnostic only']]);
-    item.append(diagnostics,...service.details.map(detail=>el('p',detail)));
-    const source=recoverySnapshot?.hosts?.find(host=>host.host==='core');
-    const incident=source?.incidents?.find(row=>row.service===service.id&&!row.closed);
-    const maintenance=source?.services?.find(row=>row.service===service.id)?.maintenance;
-    if(incident||maintenance)item.append(el('p',maintenance?'Maintenance':incident.evidence.intervention?'Administrator attention':'Active incident'));
-    item.append(button('Recovery details',()=>openRecovery(service.id)));
-    if(service.id!=='plex'&&(service.status==='unconfigured'||service.auth==='rejected')) item.append(button('Configure credential',()=>openVault(service.id)));
-    return item;
-  }));
-  if (!services.length) container.append(el('p','Waiting for service checks.'));
-}
-function availability(value){return value===true?'Available':value===false?'Unavailable':'Unknown';}
-function intelligence(container,data){
-  const a=data?.intelligence;
-  rows(container,[['Local provider',a?.model?'Ollama':null],['Model',a?.model||null],
-    ['Last inference route',a?.node==='primary'?'ASTRA-2 · preferred':a?.node==='fallback'?'ASTRA-CORE · fallback':'Unknown'],
-    ['CPU fallback',a?(a.fallback?'Configured':'Disabled'):null],['Speech engine',a?.engine],
-    ['Effective voice',a?.voice],['Speech rate',a?.speed!=null?a.speed.toFixed(2)+'×':null],
-    ['Recognition engine',a?.recognition],['Preferred provider availability',availability(a?.primary_available)],
-    ['Fallback availability',availability(a?.fallback_available)],['Last provider error',a?.provider_failure]]);
-  const recent=data?.performance || [];
-  for(const stage of ['Recognition','Inference','Core response','Synthesis']){
-    const samples=recent.filter(row=>row.stage===stage);
-    if(!samples.length)continue;
-    const latest=samples[0], mean=Math.round(samples.reduce((sum,row)=>sum+row.ms,0)/samples.length);
-    const detail=el('details');
-    detail.append(el('summary',stage+' · '+(latest.host??'Host unavailable')+' · '+latest.ms+' ms'));
-    const body=el('div');
-    const timing=latest.timings??{};
-    rows(body,[['Mean',mean+' ms · '+samples.length+' samples'],['Provider',latest.provider],
-      ['Tokens in / out',latest.input_tokens!=null&&latest.output_tokens!=null?latest.input_tokens+' / '+latest.output_tokens:null],
-      ['Tokens per second',timing.generation_ms>0&&latest.output_tokens!=null?(latest.output_tokens*1000/timing.generation_ms).toFixed(1):null],
-      ...Object.entries(timing).map(([name,value])=>[name.replace(/_ms$/,'').replaceAll('_',' '),value+' ms'])]);
-    detail.append(body);container.append(detail);
-  }
-}
-const svgNS='http://www.w3.org/2000/svg';
-function shape(tag,attrs,parent){
-  const node=document.createElementNS(svgNS,tag);
-  for(const [name,value] of Object.entries(attrs))node.setAttribute(name,value);
-  parent?.append(node);return node;
-}
-function neural(container,data){
-  let root=container.firstElementChild;
-  if (!root) {
-    root=el('div',undefined,'neural');
-    const svg=shape('svg',{viewBox:'0 0 200 200','aria-hidden':'true',class:'core-dial'},root);
-    const lines=shape('g',{fill:'none',stroke:'#55768D','stroke-width':'.7'},svg);
-    for(const radius of [38,49,63,73,86,94])shape('circle',{cx:100,cy:100,r:radius,opacity:radius%2?.62:.38},lines);
-    const ticks=shape('g',{stroke:'#70869A','stroke-width':'1'},svg);
-    for(let i=0;i<60;i++){
-      const angle=i*Math.PI/30;
-      const at=r=>[100+r*Math.cos(angle),100+r*Math.sin(angle)];
-      const [x1,y1]=at(i%5===0?87:90),[x2,y2]=at(94);
-      shape('line',{x1,y1,x2,y2,opacity:i%5===0?.9:.35},ticks);
-    }
-    const orbit=shape('g',{class:'orbit-a',fill:'none',stroke:'#57DDDA','stroke-width':'2'},svg);
-    shape('circle',{cx:100,cy:100,r:78,'stroke-dasharray':'24 13 61 38 13 341'},orbit);
-    const interior=shape('g',{class:'orbit-b',fill:'none',stroke:'#89D6B4','stroke-width':'1.5'},svg);
-    shape('circle',{cx:100,cy:100,r:56,'stroke-dasharray':'44 17 23 55 18 195'},interior);
-    const star=shape('g',{stroke:'#FFAC45',fill:'#09141A','stroke-width':'1.3'},svg);
-    shape('path',{d:'M100 65 130 82 130 118 100 135 70 118 70 82Z M100 76 120 88 120 112 100 124 80 112 80 88Z','fill-rule':'evenodd'},star);
-    shape('path',{d:'M86 114 100 84 114 114 M91 104H109',fill:'none','stroke-width':'3'},star);
-    for(const [cx,cy] of [[100,65],[130,82],[130,118],[100,135],[70,118],[70,82]])shape('circle',{cx,cy,r:2.3,fill:'#57DDDA'},star);
-    root.append(el('strong'));container.append(root);
-  }
-  const active=offline?'disconnected':data?.health==='degraded'?'degraded':data?.activity??'unknown';
-  root.dataset.active=active;
-  root.lastElementChild.textContent=({idle:'IDLE · CORE READY',speech:'SPEECH SYNTHESIS',inference:'LOCAL INFERENCE',
-    disconnected:'CORE DISCONNECTED',degraded:'DEGRADED',unknown:'AWAITING CORE STATUS'})[active];
-}
-function events(container,data) {
-  let list=container.querySelector('.events');
-  if(!list){
-    const tools=el('div',undefined,'tools');
-    const pause=button('Pause',()=>{
-      eventState.paused=!eventState.paused;pause.textContent=eventState.paused?'Resume':'Pause';paint('events');
-    });
-    pause.textContent=eventState.paused?'Resume':'Pause';
-    const filter=el('select');filter.setAttribute('aria-label','Filter events');
-    for(const type of ['all','info','warning']){
-      const option=el('option',type==='all'?'All events':type);option.value=type;filter.append(option);
-    }
-    filter.value=eventState.filter;
-    filter.addEventListener('change',()=>{eventState.filter=filter.value;paint('events');});
-    tools.append(filter,pause,button('Clear display',()=>{
-      eventState.cleared=Math.max(eventState.cleared,...eventState.rows.map(row=>Date.parse(row.time)));
-      paint('events');
-    }));
-    list=el('ul',undefined,'events');container.append(tools,list);
-  }
-  if(!eventState.paused && data)eventState.rows=data.events;
-  const visible=eventState.rows.filter(row=>Date.parse(row.time)>eventState.cleared
-    && (eventState.filter==='all'||eventState.filter===row.severity));
-  const signature=JSON.stringify(visible);
-  if(list.dataset.signature===signature)return;
-  list.dataset.signature=signature;
-  list.replaceChildren(...visible.map(row=>{
-    const item=el('li',undefined,'event'),stamp=el('time',showTime(row.time));
-    stamp.dateTime=row.time;
-    const description=row.severity+' · '+row.source+' · '+row.message;
-    item.append(stamp,el('span',description,row.severity==='warning'?'warn':''),
-      button('Copy',async()=>{
-        try {await navigator.clipboard.writeText(row.time+' '+description);notice('Event copied.');}
-        catch {notice('Clipboard access is unavailable.');}
-      }));
-    return item;
-  }));
-  if(!visible.length)list.append(el('li','No events in this view.','empty'));
-}
-function paint(key) {
-  const ref=windows.get(key);
-  if(ref&&!ref.frame.hidden)specs[key].draw(ref.body,snapshot);
-}
-function paintAll(){for(const key of windows.keys())paint(key);}
-function stamp() {
-  const now=Date.now(),zone=snapshot?.timezone??'America/Chicago';
-  $('clock').textContent=showTime(now,true);$('clock').dateTime=new Date(now).toISOString();
-  $('date').textContent=new Intl.DateTimeFormat('en-US',{timeZone:zone,weekday:'short',month:'short',day:'numeric',timeZoneName:'short'}).format(new Date(now));
-}
-async function refresh(){
-  if(document.hidden||fetchPending)return;
-  fetchPending=true;
-  try {
-    const response=await fetch('/nexus-api/status',{signal:AbortSignal.timeout(4500),cache:'no-store'});
-    if(!response.ok)throw new Error('status unavailable');
-    snapshot=await response.json();lastRefresh=Date.now();offline=false;
-    if (Date.now()-aegisFetched>=(windows.has('home')&&!windows.get('home').frame.hidden ? 5000 : 30000) && ['infrastructure','home','incidents'].some(key=>windows.has(key)&&!windows.get(key).frame.hidden)) {
-      aegisFetched=Date.now();
-      fetch('/nexus-api/aegis',{signal:AbortSignal.timeout(8500),cache:'no-store'})
-        .then(reply=>{if(!reply.ok)throw new Error();return reply.json();})
-        .then(result=>{aegis=result;paintAll();})
-        .catch(()=>{if(aegis)aegis={...aegis,home:{...aegis.home,status:'stale'}};paintAll();});
-    }
-  } catch {offline=true;}
-  finally {fetchPending=false;}
-  const link=offline?'Offline · stale data':snapshot?.health==='degraded'?'Connected · degraded':'Connected';
-  if($('connection').textContent!==link)$('connection').textContent=link;
-  $('connection').classList.toggle('offline',offline||snapshot?.health==='degraded');
-  const warnings=snapshot?.events.filter(row=>row.severity==='warning').length;
-  $('alert').textContent=offline?'Alerts unavailable':warnings?warnings+' recent warning'+(warnings===1?'':'s'):'No recent warnings';
-  $('refresh').textContent=lastRefresh?'Last update '+showTime(lastRefresh,true):'No Core status received';
-  paintAll();stamp();
-}
-document.addEventListener('visibilitychange',()=>{document.body.dataset.hidden=String(document.hidden);if(!document.hidden)refresh();});
-showWorkspace();toggleDock();applyMotion();stamp();refresh();
-setInterval(()=>{if(!document.hidden)stamp();},1000);
-setInterval(refresh,5000);
+(function () {
+  "use strict";
 
-function quickTerminal(container) {
-  if (container.firstChild) return;
-  const view=el('iframe',undefined,'terminal-view');
-  view.title='NEXUS terminal';
-  view.src='http://127.0.0.1:8767/?embedded=1';
-  view.allow='clipboard-write';
-  container.classList.add('terminal-window');
-  container.append(view);
-}
-function openTerminal() { openModule('quickTerminal'); }
-window.addEventListener('message',event=>{
-  const ref=windows.get('quickTerminal');
-  const win=current().panels.quickTerminal;
-  if (!ref||!win||event.origin!=='http://127.0.0.1:8767'||event.source!==ref.body.firstChild?.contentWindow) return;
-  if(event.data==='nexus-terminal-expand'){win.max=!win.max;raise('quickTerminal');}
-  if(event.data==='nexus-terminal-minimize')hide('quickTerminal',false);
-});
-$('terminal-open').addEventListener('click',openTerminal);
-document.addEventListener('keydown',event=>{
-  if(event.ctrlKey&&event.code==='Backquote') {event.preventDefault();openTerminal();}
-});
+  const SVG_NS = "http://www.w3.org/2000/svg";
 
-const adminDialog = $('admin-dialog');
-const personalityForm = $('personality-editor'), documentForm = $('document-editor');
-const newDocument = {title:'',category:'',tags:'',content:'',access:'family',kind:'reference',format:'text',enabled:true};
-let adminPanel, personalityRecord, documentRecord, adminDirty = false, adminBusy = false, previewUrl;
-const adminNotice = message => { $('admin-status').textContent = message; };
-const canDiscardAdmin = () => !adminDirty || window.confirm('Discard unsaved edits?');
+  const NAV_GROUPS = [
+    {
+      group: "COMMAND CENTER",
+      items: [
+        { id: "command-center", label: "Live Operations", icon: "overview" },
+        { id: "ioc-hub", label: "Intelligent Ops", icon: "activity" },
+        { id: "overview", label: "System Topology", icon: "activity" },
+      ],
+    },
+    {
+      group: "HOME ASSISTANT",
+      items: [
+        { id: "home-command", label: "Home Command", icon: "home" },
+        { id: "ha-entities", label: "All Entities", icon: "sliders" },
+      ],
+    },
+    {
+      group: "MEDIA & TRANSFERS",
+      items: [
+        { id: "plex-monitor", label: "Plex & Analytics", icon: "cpu" },
+        { id: "media-hub", label: "Media & Transfers", icon: "plug" },
+      ],
+    },
+    {
+      group: "SECURITY & SENTINEL",
+      items: [
+        { id: "security-sentinel", label: "Security & SENTINEL", icon: "shield" },
+      ],
+    },
+    {
+      group: "ASTRA MANAGEMENT",
+      items: [
+        { id: "astra-hub", label: "ASTRA Workspace", icon: "chat" },
+        { id: "knowledge-center", label: "Knowledge Center", icon: "book", admin: true },
+      ],
+    },
+    {
+      group: "INFRASTRUCTURE & NET",
+      items: [
+        { id: "infrastructure", label: "Hosts & DNS", icon: "server" },
+        { id: "infra-ops", label: "Host, Docker & Net", icon: "cpu" },
+        { id: "service-registry", label: "Capability Registry", icon: "book" },
+      ],
+    },
+    {
+      group: "OPERATIONS & LOGS",
+      items: [
+        { id: "ops-automation", label: "Ops Automation & Config", icon: "sliders" },
+        { id: "logs", label: "Unified Logs", icon: "terminal" },
+        { id: "incidents", label: "Incident Center", icon: "alert", admin: true },
+        { id: "recovery", label: "Recovery Library", icon: "shield", admin: true },
+        { id: "backup", label: "Backup & Recovery", icon: "archive", admin: true },
+        { id: "reliability", label: "NEXUS Reliability", icon: "shield" },
+        { id: "terminal", label: "Remote Terminal", icon: "terminal" },
+      ],
+    },
+    {
+      group: "ADMINISTRATION",
+      items: [
+        { id: "integrations", label: "System Integrations", icon: "plug" },
+        { id: "vault", label: "Credential Vault", icon: "key", admin: true },
+        { id: "activity", label: "Audit Log", icon: "activity" },
+        { id: "updates-center", label: "Updates & Maintenance", icon: "archive" },
+        { id: "settings", label: "Settings", icon: "cog" },
+      ],
+    },
+  ];
 
-async function adminRequest(path, method = 'GET', data) {
-  const result = await fetch('/nexus-admin/' + path, {
-    method, cache:'no-store', credentials:'same-origin',
-    ...(data ? {headers:{'Content-Type':'application/json'}, body:JSON.stringify(data)} : {})
-  });
-  if (!result.ok) {
-    const body = await result.json().catch(() => ({}));
-    const error = new Error(body.error?.message || 'Core could not complete the request.');
-    error.status = result.status;
-    throw error;
-  }
-  return result;
-}
-async function runAdmin(action) {
-  if (adminBusy) return;
-  adminBusy = true;
-  try { await action(); }
-  catch (error) { if(error.status === 401) showLockedEditor(); adminNotice(error.message); }
-  finally { adminBusy = false; }
-}
-function fillAdmin(form, values) {
-  for (const [key, value] of Object.entries(values)) {
-    const control = form.elements[key];
-    if (!control) continue;
-    if (control.type === 'checkbox') control.checked = value;
-    else control.value = value;
-  }
-}
-function readAdmin(form, keys) {
-  return Object.fromEntries(keys.map(key => {
-    const control = form.elements[key];
-    return [key, control.type === 'checkbox' ? control.checked : control.type === 'number' ? control.valueAsNumber : control.value];
-  }));
-}
-function showPersonality(data) {
-  personalityRecord = data;
-  const voice = personalityForm.elements.voice;
-  const labels = {af_bella:'Bella (American English)',bf_emma:'Emma (British English)'};
-  voice.replaceChildren(...(data.voices.length ? data.voices.map(v=>new Option(labels[v],v)) : [new Option('Core configuration','')]));
-  voice.disabled = !data.voices.length;
-  personalityForm.elements.speed.disabled = !data.voices.length;
-  showDeviceProfiles(data);
-  fillAdmin(personalityForm,data.settings);
-  updateInstructionCounters();
-  $('personality-rollback').disabled = data.revision < 1;
-  $('admin-audit').replaceChildren(...data.audit.map(row=>el('li', [row.modified,row.action,row.target].join(' · '))));
-  $('personality-panel').hidden = false;
-  adminDirty = false;
-  adminNotice('Saved revision ' + data.revision);
-}
-async function loadPersonality() { showPersonality(await (await adminRequest('personality')).json()); }
-function showDocument(item) {
-  documentRecord = item;
-  fillAdmin(documentForm,item);
-  $('document-stamp').textContent = item.id ? 'Created ' + item.created + ' · Updated ' + item.modified : '';
-  $('document-delete').hidden = !item.id;
-  documentForm.hidden = false;
-  adminDirty = false;
-  adminNotice(item.id ? 'Saved revision ' + item.revision : 'New document');
-}
-async function loadDocuments(selected) {
-  const query = $('document-search').elements.q.value;
-  const {items} = await (await adminRequest('documents?q=' + encodeURIComponent(query))).json();
-  $('document-matches').replaceChildren(...items.map(item=>button(item.title,()=>{
-    if (canDiscardAdmin()) showDocument(item);
-  })));
-  $('knowledge-panel').hidden = false;
-  if (selected) {
-    const item = items.find(row=>row.id === selected);
-    if (item) showDocument(item);
-  } else {
-    adminNotice(items.length ? items.length + ' matching documents' : 'No matching documents');
-  }
-}
-function loadAdmin() { return adminPanel === 'personality' ? loadPersonality() : adminPanel === 'adult-browser' ? loadAdultBrowser() : adminPanel === 'backup' ? loadBackup() : adminPanel === 'infrastructure-settings' ? loadInfrastructureSettings() : adminPanel === 'vault' ? loadVault() : adminPanel === 'recovery' ? loadRecovery() : adminPanel === 'media-management' ? loadMediaManagement() : loadDocuments(); }
-function openAdmin(panel, title) {
-  if (adminBusy) return;
-  adminPanel = panel;
-  $('admin-heading').textContent = title;
-  adminNotice('Loading…');
-  adminDialog.showModal();
-  runAdmin(loadAdmin);
-}
-$('personality-open').onclick = () => openAdmin('personality','Personality Lab');
-$('knowledge-open').onclick = () => openAdmin('knowledge','Knowledge Library');
-$('adult-browser-open').onclick = () => openAdmin('adult-browser','Adult Content');
-$('backup-open').onclick = () => openAdmin('backup','Backup and Restore');
-let backupPoll;
-async function loadBackup() {
-  clearTimeout(backupPoll);
-  const data = await (await adminRequest('backup')).json();
-  const running = ['activating','active','deactivating'].includes(data.service.ActiveState);
-  $('backup-panel').hidden = false;
-  $('backup-start').disabled = running;
-  $('backup-status').textContent = data.destination + ' · ' + (data.available ? 'Available' : 'Unavailable')
-    + ' · ' + (running ? 'Backup in progress' : 'Last job: ' + data.service.Result)
-    + ' · Last successful archive: ' + (data.last_success || 'Unknown');
-  $('backup-schedule').textContent = 'Next backup: ' + (data.timer.NextElapseUSecRealtime || 'Unscheduled');
-  $('backup-history').replaceChildren(...data.archives.map(archive => {
-    const row = el('li', archive.name + ' · ' + new Intl.NumberFormat().format(archive.size) + ' bytes ');
-    if (archive.receipt) row.append(button('Verify Backup', () => runAdmin(async () => {
-      const result = await (await adminRequest('backup/verify/' + encodeURIComponent(archive.name), 'POST')).json();
-      adminNotice(result.message);
-    })));
-    return row;
-  }));
-  if (running) backupPoll = setTimeout(() => {
-    if (adminDialog.open && adminPanel === 'backup') runAdmin(loadBackup);
-  }, 3000);
-  if ($('admin-status').textContent === 'Loading…') adminNotice('');
-}
-$('backup-start').onclick = () => runAdmin(async () => {
-  await adminRequest('backup/start', 'POST');
-  adminNotice('Backup requested.');
-  await loadBackup();
-  if (!$('backup-start').disabled) backupPoll = setTimeout(() => {
-    if (adminDialog.open && adminPanel === 'backup') runAdmin(loadBackup);
-  }, 3000);
-});
-$('infrastructure-settings-open').onclick = () => openAdmin('infrastructure-settings','Infrastructure Settings');
-async function loadInfrastructureSettings() {
-  const {services} = await (await adminRequest('infrastructure')).json();
-  $('infrastructure-settings-rows').replaceChildren(...services.map(service=>{
-    const form=el('form'), enabled=document.createElement('input'), interval=document.createElement('input');
-    enabled.type='checkbox';enabled.checked=service.enabled;
-    interval.type='number';interval.min=60;interval.max=3600;interval.required=true;interval.value=service.interval;
-    const enabledLabel=el('label','Enabled '), intervalLabel=el('label','Polling interval in seconds ');
-    enabledLabel.append(enabled); intervalLabel.append(interval);
-    const save=el('button','Save');save.type='submit';
-    form.append(el('h3',service.name),el('p',service.endpoint || 'No Core endpoint configured.'),enabledLabel,intervalLabel,save);
-    form.onsubmit=event=>{event.preventDefault();runAdmin(async()=>{
-      await adminRequest('infrastructure/'+service.id,'PUT',{enabled:enabled.checked,interval:interval.valueAsNumber});
-      adminNotice(service.name+' settings saved.');
-    });};
-    return form;
-  }));
-  $('infrastructure-settings-panel').hidden=false;
-  adminNotice('');
-}
-let vaultSelection;
-function openVault(service) {
-  vaultSelection=service;
-  openAdmin('vault','Credential Vault');
-}
-$('vault-open').onclick=()=>openVault(null);
-async function loadVault(){
-  const data=await (await adminRequest('vault')).json();
-  if(vaultSelection) adminNotice('');
-  $('vault-entries').replaceChildren(...data.services
-    .filter(service=>!vaultSelection||service.id===vaultSelection)
-    .map(service=>{
-      const current=data.credentials.find(item=>item.service===service.id);
-      const form=el('form'), method=el('select'), description=el('input');
-      description.maxLength=160;description.value=current?.description || '';
-      method.add(new Option('API key or access token','token'));
-      if(service.id==='qbittorrent') method.add(new Option('Web UI login','login'));
-      method.value=current?.kind || 'token';
-      const secret=()=>{const input=el('input');input.type='password';input.autocomplete='new-password';input.maxLength=4096;return input;};
-      const token=secret(), username=secret(), password=secret();
-      const label=(name,control)=>{const wrapper=el('label',name+' ');wrapper.append(control);return wrapper;};
-      const tokenLabel=label('New key or token',token), userLabel=label('New username',username), passwordLabel=label('New password',password);
-      method.onchange=()=>{token.value=username.value=password.value='';tokenLabel.hidden=method.value!=='token';
-        userLabel.hidden=passwordLabel.hidden=method.value!=='login';};
-      method.onchange();
-      const save=el('button','Save credential');save.type='submit';save.disabled=!data.ready;
-      form.append(el('h3',service.name),el('p',service.endpoint || 'Core endpoint required'),
-        el('p',current?'Credential stored · updated '+current.modified:'No credential stored'),
-        label('Description',description),label('Method',method),tokenLabel,userLabel,passwordLabel,save,
-        button('Test connection',()=>runAdmin(async()=>{
-          const test=await (await adminRequest('vault/'+service.id+'/test','POST')).json();
-          adminNotice(service.name+' · '+test.status+' · '+test.details.join(' '));
-        })));
-      if(current) form.append(button('Delete credential',()=>runAdmin(async()=>{
-        if(!window.confirm('Delete the unused '+service.name+' credential?'))return;
-        await adminRequest('vault/'+service.id,'DELETE');await loadVault();adminNotice('Credential deleted.');
-      })));
-      form.onsubmit=event=>{event.preventDefault();runAdmin(async()=>{
-        const values={description:description.value,kind:method.value};
-        if(token.value) values.token=token.value;
-        if(username.value) values.username=username.value;
-        if(password.value) values.password=password.value;
-        token.value=username.value=password.value='';
-        await adminRequest('vault/'+service.id,'PUT',values);
-        await loadVault();adminNotice('Credential saved.');
-      });};
-      return form;
-    }));
-  $('vault-audit').replaceChildren(...data.audit.map(row=>el('li',[row.modified,row.action,row.target].join(' · '))));
-  $('vault-panel').hidden=false;
-  if(!data.ready) adminNotice('The service encryption key is unavailable.');
-  else if($('admin-status').textContent==='Loading…')adminNotice('');
-}
-function openRecovery(service=null){
-  recoverySelection=service;
-  openAdmin('recovery','Recovery Management');
-}
-function recoveryManagement(container){
-  const hosts=recoverySnapshot?.hosts || [];
-  const active=hosts.flatMap(host=>host.incidents).filter(row=>!row.closed);
-  rows(container,[['Watchdog records',hosts.length ? hosts.map(host=>host.host+(host.stale?' stale':' current')).join(' · ') : 'Unlock NEXUS to view'],
-                  ['Active incidents',hosts.length ? String(active.length) : null],
-                  ['Administrator attention',hosts.length ? String(active.filter(row=>row.evidence.intervention).length) : null]]);
-  container.append(button('Manage recovery',()=>openRecovery()));
-}
-async function loadRecovery(){
-  const data=await (await adminRequest('recovery')).json();
-  recoverySnapshot=data;
-  const container=$('recovery-content'), hosts=data.hosts;
-  const format=value=>value ? showTime(value*1000,true) : 'Unknown';
-  const incidents=hosts.flatMap(host=>host.incidents);
-  const executions=hosts.flatMap(host=>host.executions.map(row=>({...row,host:host.host})));
-  const active=incidents.filter(row=>!row.closed);
-  const heading=el('div');
-  rows(heading,[['Core health',snapshot?.health],['Active incidents',String(active.length)],
-    ['Administrator attention',String(active.filter(row=>row.evidence.intervention).length)],
-    ['Verified recoveries',String(executions.filter(row=>row.report.verification==='pass'&&row.report.result==='recovered').length)],
-    ['Failed attempts',String(executions.filter(row=>row.attempts>0&&row.report.verification!=='pass').length)]]);
-  const status=el('section');
-  status.append(el('h3','Watchdogs'),heading);
-  const threshold=el('input');threshold.type='number';threshold.min=2;threshold.max=10;threshold.value=data.threshold??hosts[0].threshold??3;
-  const form=el('form'), label=el('label','Core consecutive-failure threshold ');
-  label.append(threshold);form.append(label,el('button','Save threshold'));
-  form.onsubmit=event=>{event.preventDefault();runAdmin(async()=>{
-    await adminRequest('recovery/settings','PUT',{failure_threshold:threshold.valueAsNumber});
-    await loadRecovery();adminNotice('Watchdog threshold saved.');
-  });};
-  status.append(form);
-  const diskForm=el('form');
-  const limits=['warning','critical','emergency'].map((name,index)=>{
-    const label=el('label','Core '+name+' (%) ');
-    const input=el('input');input.type='number';input.min=1;input.max=99;input.required=true;
-    input.value=data.storage_thresholds?.[name]??[80,90,95][index];label.append(input);diskForm.append(label);
-    return [name,input];
-  });
-  const save=el('button','Save Core disk thresholds');save.type='submit';diskForm.append(save);
-  diskForm.onsubmit=event=>{event.preventDefault();runAdmin(async()=>{
-    await adminRequest('recovery/storage-thresholds','PUT',Object.fromEntries(limits.map(([name,input])=>[name,input.valueAsNumber])));
-    await loadRecovery();adminNotice('Core disk thresholds saved.');
-  });};
-  status.append(diskForm);
-  for(const host of hosts){
-    const section=el('details');section.open=true;
-    section.append(el('summary',host.host+' · '+(host.stale?'Stale':'Current')+' · '+host.source));
-    const monitor=el('div');
-    rows(monitor,[['Last check',format(host.last_check)],['Default interval',host.interval+' s'],
-                 ['Maintenance',host.services.filter(row=>data.maintenance[row.service]&&host.host==='core'||row.maintenance).map(row=>row.service).join(', ') || 'None']]);
-    const disk=host.storage;
-    const gib=value=>(value/1073741824).toFixed(1)+' GiB';
-    rows(monitor,disk ? [
-      ['Root filesystem',gib(disk.used)+' used of '+gib(disk.total)+' · '+gib(disk.available)+' available'],
-      ['Disk utilization',disk.percent.toFixed(1)+'% · '+disk.severity+(disk.stale?' · Stale':'')],
-      ['Observed growth',disk.growth_per_day===null?'Collecting history':gib(disk.growth_per_day)+' / day']
-    ] : [['Root filesystem','Unavailable']]);
-    if(disk?.history?.length){
-      const history=el('details');history.append(el('summary','Storage history'));
-      for(const sample of disk.history) history.append(el('p',format(sample.checked)+' · '+gib(sample.used)+' used'));
-      monitor.append(history);
-    }
-    section.append(monitor);
-    const hardware=host.hardware;
-    const specs=el('div');
-    rows(specs,hardware ? [
-      ['Hardware sample',hardware.stale?'Stale':'Current'],['Host uptime',age(hardware.uptime)],
-      ['CPU utilization',hardware.cpu==null?'Collecting baseline':hardware.cpu+'%'],
-      ['Memory',gib(hardware.ram[0])+' used of '+gib(hardware.ram[1])],
-      ['Swap',gib(hardware.swap[0])+' used of '+gib(hardware.swap[1])],
-      ['Load averages',hardware.load.map(value=>value.toFixed(2)).join(' / ')],
-      ...(host.host==='astra-2'?[
-        ['GPU',hardware.gpus?.map(gpu=>gpu[0]+' · '+gpu[1]+'% · '+gpu[2]+' / '+gpu[3]+' MiB · '+gpu[4]+' °C · '+gpu[5]+' W').join('; ') || 'Unavailable'],
-        ['Resident models',hardware.models?.map(model=>model.name+(model.vram!=null?' · '+gib(model.vram)+' VRAM':'')).join('; ') || (hardware.models?'None':'Unavailable')]
-      ]:[])
-    ] : [['Hardware','Unavailable']]);
-    section.append(specs);
-    for(const service of host.services){
-      if(recoverySelection&&service.service!==recoverySelection)continue;
-      const row=el('p',service.service+' · '+service.state+' ');
-      if(host.host==='core'&&'maintenance' in service) {
-        const enabled=data.maintenance[service.service] ?? Boolean(service.maintenance);
-        row.append(button(enabled?'End maintenance':'Enter maintenance',()=>runAdmin(async()=>{
-          await adminRequest('recovery/maintenance/'+encodeURIComponent(service.service),'PUT',{enabled:!enabled});
-          await loadRecovery();adminNotice('Maintenance setting saved.');
-        })));
-      }
-      section.append(row);
-    }
-    status.append(section);
-  }
-  const files=el('details');files.append(el('summary','FILES · local watchdog'),
-    el('p',snapshot?.infrastructure?.find(row=>row.id==='qbittorrent')?.details?.[0] || 'FILES status unavailable.'),
-    el('p','Maintenance and corrective operations are administered on FILES.'));
-  status.append(files);
-  const library=el('section');library.append(el('h3','Recovery Library'));
-  const diagnostic=new Set(['plex','sonarr','radarr','prowlarr','qbittorrent','music-assistant']);
-  for(const entry of data.procedures){
-    if(recoverySelection&&entry.id!==recoverySelection)continue;
-    const section=el('details');section.append(el('summary',entry.name));
-    const facts=el('div'), latest=executions.filter(row=>row.procedure===entry.id).sort((a,b)=>b.started-a.started)[0];
-    rows(facts,[['Target',entry.host],['Description',entry.description],['Known symptoms',entry.symptoms.join(' · ')],
-      ['Checks',entry.checks.join(', ') || 'Local operator'],['Corrective operation',entry.action || 'Diagnostic only'],
-      ['Risk and permissions',entry.risk+' · '+entry.permissions],['Last verification',entry.last_verified || 'Unverified'],
-      ['Automation',entry.auto?'Eligible · '+(hosts.some(host=>host.eligible_approvals.includes(entry.id))?'locally authorized':'no new authorization'):'Diagnostic only'],
-      ['Attempts and cooldown',entry.attempts+' · '+entry.cooldown+' s'],['Version',String(entry.version)],
-      ['Last execution',latest?format(latest.started)+' · '+latest.report.result:'None recorded']]);
-    section.append(facts);
-    if(diagnostic.has(entry.id))section.append(button('Run diagnostic',()=>runAdmin(async()=>{
-      const result=await (await adminRequest('recovery/diagnose/'+entry.id,'POST')).json();
-      adminNotice(entry.name+' · '+result.status+' · '+result.details.join(' '));
-    })));
-    else section.append(el('p','Diagnostics or corrections available on the owning host.'));
-    library.append(section);
-  }
-  const history=el('section');history.append(el('h3','Incident and recovery history'));
-  const search=el('input');search.type='search';search.placeholder='Host, service, procedure or result';search.setAttribute('aria-label','Filter recovery history');
-  search.value=recoverySelection || '';
-  const filter=el('select');filter.setAttribute('aria-label','Incident state');
-  for(const [value,name] of [['all','All history'],['active','Active incidents'],['resolved','Closed incidents'],['execution','Executions']])filter.add(new Option(name,value));
-  const list=el('ul');
-  function renderHistory(){
-    const query=search.value.trim().toLowerCase();
-    const rows=incidents.filter(row=>filter.value==='all'||(filter.value==='active'&&!row.closed)||(filter.value==='resolved'&&row.closed))
-      .map(row=>[row.updated,[row.host,row.service,row.closed?'closed':'active',row.evidence.state,row.evidence.procedure,row.evidence.result,
-                              row.evidence.intervention?'Administrator attention':null].filter(Boolean).join(' · ')]);
-    if(['all','execution'].includes(filter.value))for(const row of executions)rows.push([row.started,[row.host,row.procedure,
-      'Manual',row.report.result,'Verification: '+(row.report.verification||'none'),row.report.intervention?'Administrator attention':null].filter(Boolean).join(' · ')]);
-    list.replaceChildren(...rows.sort((a,b)=>b[0]-a[0]).filter(row=>row[1].toLowerCase().includes(query)).map(row=>el('li',format(row[0])+' · '+row[1])));
-    if(!list.children.length)list.append(el('li','No matching records.'));
-  }
-  search.oninput=filter.onchange=renderHistory;renderHistory();
-  history.append(search,filter,list);
-  container.replaceChildren(status,library,history);
-  $('recovery-panel').hidden=false;
-  if($('admin-status').textContent==='Loading…')adminNotice('');
-  paintAll();
-}
-let mediaPage='overview', mediaOffset=0, mediaFilter='';
-function mediaManagement(container,data) {
-  rows(container,(data?.infrastructure||[]).filter(service=>['sonarr','radarr','prowlarr','qbittorrent'].includes(service.id))
-    .map(service=>[service.name,service.status]));
-  container.append(button('Manage media',()=>{mediaPage='overview';openAdmin('media-management','Media Management');}));
-}
-const mediaJson=async(path,method,data)=>(await adminRequest('media/'+path,method,data)).json();
-function mediaList(container,title,items,describe){
-  const section=el('section'),list=el('ul');
-  list.replaceChildren(...items.map(item=>el('li',describe(item))));
-  section.append(el('h3',title),items.length?list:el('p','No entries.'));
-  container.append(section);
-}
-async function loadMediaManagement(){
-  const content=$('media-management-content');
-  $('media-management-panel').hidden=false;
-  $('media-management-nav').replaceChildren(...Object.entries({
-    overview:'Overview',sonarr:'TV Shows',radarr:'Movies',prowlarr:'Indexers',qbittorrent:'Downloads'
-  }).map(([key,name])=>{
-    const tab=button(name,()=>runAdmin(async()=>{mediaPage=key;mediaOffset=0;mediaFilter='';await loadMediaManagement();}));
-    tab.setAttribute('aria-pressed',String(mediaPage===key));return tab;
-  }));
-  content.replaceChildren(el('p','Loading…'));
-  try{
-    if(mediaPage==='overview'){
-      const results=await Promise.allSettled(['sonarr/library','radarr/library','qbittorrent/transfers'].map(path=>mediaJson(path)));
-      content.replaceChildren();
-      const summary=el('div');
-      rows(summary,results.map((entry,index)=>[['TV Shows','Movies','Transfers'][index],entry.status==='fulfilled'
-        ? (entry.value.counts?Object.entries(entry.value.counts).map(([name,count])=>count+' '+name).join(' · '):String(entry.value.items.length))
-        : entry.reason.message]));
-      content.append(summary);
-      mediaList(content,'Application warnings',(snapshot?.infrastructure||[]).filter(service=>service.details.some(note=>note.startsWith('Warning:'))),
-        service=>service.name+' · '+service.details.filter(note=>note.startsWith('Warning:')).join(' · '));
-    } else if(mediaPage==='prowlarr'){
-      const data=await mediaJson('prowlarr/indexers');
-      content.replaceChildren();
-      mediaList(content,'Indexers',data.indexers,row=>row.name+' · '+(row.enabled?'Enabled':'Disabled')+(row.disabled_until?' · Temporarily disabled until '+row.disabled_until:''));
-      mediaList(content,'Application connections',data.applications,row=>row.name+' · '+(row.sync||'Sync mode unavailable'));
-      mediaList(content,'Current warnings',(snapshot?.infrastructure||[]).find(service=>service.id==='prowlarr')?.details.filter(note=>note.startsWith('Warning:'))||[],note=>note);
-    } else if(mediaPage==='qbittorrent'){
-      const data=await mediaJson('qbittorrent/transfers');
-      content.replaceChildren();
-      mediaList(content,'Transfers',data.items,row=>[row.name,row.state,Number.isFinite(row.progress)?Math.round(row.progress*100)+'%':null,
-        '↓ '+(row.down||0)+' B/s','↑ '+(row.up||0)+' B/s',Number.isFinite(row.eta)&&row.eta>=0&&row.eta<8640000?'ETA '+Math.ceil(row.eta/60)+' min':null].filter(Boolean).join(' · '));
-    } else {
-      await loadMediaLibrary(content,mediaPage);
-    }
-    if($('admin-status').textContent==='Loading…')adminNotice('');
-  }catch(error){content.replaceChildren(el('p',error.message));throw error;}
-}
-async function loadMediaLibrary(content,key){
-  const library=await mediaJson(key+'/library?q='+encodeURIComponent(mediaFilter)+'&offset='+mediaOffset);
-  const form=el('form'), query=el('input');
-  query.type='search';query.maxLength=100;query.value=mediaFilter;query.setAttribute('aria-label','Media title');
-  const browse=el('button','Filter library');browse.type='submit';
-  const lookup=button('Find new titles',()=>runAdmin(async()=>{
-    if(query.value.trim().length<2){adminNotice('Enter at least two characters.');return;}
-    const data=await mediaJson(key+'/lookup?q='+encodeURIComponent(query.value.trim()));
-    results.replaceChildren(el('h3','Search results'));
-    for(const item of data.items)results.append(mediaTitle(key,item,true));
-    if(!data.items.length)results.append(el('p','No matching titles.'));
-  }));
-  form.append(query,browse,lookup);
-  form.onsubmit=event=>{event.preventDefault();runAdmin(async()=>{mediaFilter=query.value;mediaOffset=0;await loadMediaManagement();});};
-  const results=el('section');results.append(el('h3',library.total+' matching library entries'));
-  for(const item of library.items)results.append(mediaTitle(key,item,false));
-  content.replaceChildren(form,button('Upcoming, queue and imports',()=>runAdmin(async()=>{
-    const data=await mediaJson(key+'/activity');results.replaceChildren();
-    for(const [name,items] of Object.entries({Upcoming:data.upcoming,Queue:data.queue,'Recent activity':data.history}))
-      mediaList(results,name,items,row=>Object.values(row).filter(Boolean).join(' · ')||'Untitled entry');
-  })),button('Profiles and storage',()=>runAdmin(async()=>{
-    const data=await mediaJson(key+'/settings');results.replaceChildren();
-    mediaList(results,'Quality profiles',data.profiles,row=>row.name);
-    mediaList(results,'Root folders',data.folders,row=>row.name+(Number.isFinite(row.free)?' · '+binary(row.free)+' free':''));
-  })),results);
-  if(mediaOffset>0)content.append(button('Previous page',()=>runAdmin(async()=>{mediaOffset-=50;await loadMediaManagement();})));
-  if(mediaOffset+50<library.total)content.append(button('Next page',()=>runAdmin(async()=>{mediaOffset+=50;await loadMediaManagement();})));
-}
-function mediaTitle(key,item,isNew){
-  const panel=el('details');
-  panel.append(el('summary',[item.title,item.year,isNew?null:item.monitored?'Monitored':'Unmonitored',
-    item.has_file===true?'File present':null].filter(Boolean).join(' · ')));
-  if(item.artwork){const img=el('img');img.src=item.artwork;img.loading='lazy';img.width=70;img.alt=item.title+' poster';panel.append(img);}
-  if(item.overview)panel.append(el('p',item.overview));
-  if(isNew&&item.reference){
-    panel.append(button('Add to library',()=>runAdmin(async()=>{
-      const data=await mediaJson(key+'/settings');
-      if(!data.profiles.length||!data.folders.length){adminNotice('The service has no available profile or root folder.');return;}
-      const form=el('form'), profile=el('select'), folder=el('select'), monitored=el('input');
-      profile.setAttribute('aria-label','Quality profile');folder.setAttribute('aria-label','Root folder');
-      for(const row of data.profiles)profile.add(new Option(row.name,row.id));
-      for(const row of data.folders)folder.add(new Option(row.name,row.id));
-      monitored.type='checkbox';const label=el('label','Monitor this title ');label.append(monitored);
-      form.append(profile,folder,label,el('button','Confirm add'));
-      form.onsubmit=event=>{event.preventDefault();runAdmin(async()=>{
-        if(!window.confirm('Add '+item.title+'? This action does not request an immediate search.'))return;
-        await mediaJson(key+'/library','POST',{identifier:item.reference,profile:Number(profile.value),folder:Number(folder.value),
-          monitored:monitored.checked,confirm:true});
-        await loadMediaManagement();adminNotice('Title added.');
-      });};
-      panel.querySelector('form')?.remove();panel.append(form);
-    })));
-  }else if(!isNew){
-    const toggle=(label,monitored,season)=>button(label,()=>runAdmin(async()=>{
-      await mediaJson(key+'/library/'+item.id+'/monitor','PUT',{monitored,...(season===undefined?{}:{season})});
-      await loadMediaManagement();adminNotice('Monitoring state updated.');
-    }));
-    panel.append(toggle(item.monitored?'Unmonitor title':'Monitor title',!item.monitored));
-    panel.append(button('Refresh metadata',()=>runAdmin(async()=>{
-      if(!window.confirm('Request a metadata refresh for '+item.title+'?'))return;
-      await mediaJson(key+'/library/'+item.id+'/refresh','POST',{confirm:true});
-      adminNotice('Metadata refresh requested.');
-    })));
-    for(const season of item.seasons)if(Number.isInteger(season.number)){
-      panel.append(toggle((season.monitored?'Unmonitor':'Monitor')+' season '+season.number,!season.monitored,season.number));
-    }
-    if(key==='sonarr')panel.append(button('Load episodes',()=>runAdmin(async()=>{
-      const data=await mediaJson('sonarr/'+item.id+'/episodes');
-      panel.querySelector('[data-episodes]')?.remove();
-      const list=el('ul');list.dataset.episodes='';
-      for(const row of data.items){
-        const li=el('li','S'+row.season+' E'+row.episode+' · '+row.title+' · '+(row.has_file?'File present':'No file')+' ');
-        li.append(button(row.monitored?'Unmonitor episode':'Monitor episode',()=>runAdmin(async()=>{
-          await mediaJson('sonarr/episode/'+row.id+'/monitor','PUT',{monitored:!row.monitored});
-          row.monitored=!row.monitored;li.lastElementChild.textContent=row.monitored?'Unmonitor episode':'Monitor episode';
-          adminNotice('Episode monitoring updated.');
-        })));list.append(li);
-      }
-      panel.append(list);
-    })));
-  }
-  return panel;
-}
-$('admin-close').onclick = () => {if (!adminBusy && canDiscardAdmin()) adminDialog.close();};
-$('admin-unlock').onclick = () => openSessionDialog();
-$('admin-reload').onclick = () => {if (canDiscardAdmin()) {documentForm.hidden=true; adminDirty=false; runAdmin(loadAdmin);}};
-adminDialog.addEventListener('cancel', event => {if (adminBusy || !canDiscardAdmin()) event.preventDefault();});
-adminDialog.addEventListener('close', () => {
-  $('personality-panel').hidden = $('knowledge-panel').hidden = $('adult-browser-panel').hidden = $('backup-panel').hidden = $('infrastructure-settings-panel').hidden = $('vault-panel').hidden = $('recovery-panel').hidden = $('media-management-panel').hidden = documentForm.hidden = true;
-  $('document-matches').replaceChildren();
-  documentForm.reset(); personalityForm.reset();
-  $('preview-answer').textContent = '';
-  resetVoicePreview();
-  hideEffectivePrompt();
-  adminDirty = false; documentRecord = personalityRecord = undefined;
-});
-for (const form of [personalityForm,documentForm]) form.oninput = () => {
-  adminDirty = true;
-  adminNotice('Unsaved changes');
-};
-personalityForm.onsubmit = event => {
-  event.preventDefault();
-  runAdmin(async () => {
-    const settings = {...personalityRecord.settings,...readAdmin(personalityForm,
-      Object.keys(personalityRecord.settings).filter(key => personalityForm.elements[key]))};
-    showPersonality(await (await adminRequest('personality','PUT',{revision:personalityRecord.revision,settings})).json());
-  });
-};
-$('personality-cancel').onclick = () => showPersonality(personalityRecord);
-const instructionFields = ['family','adult'];
-function updateInstructionCounters() {
-  for (const profile of instructionFields) {
-    const field = personalityForm.elements[profile + '_instructions'];
-    const count = Array.from(field.value.trim()).length;
-    $(profile + '-count').textContent = count.toLocaleString() + ' / 8,000 characters';
-    field.setCustomValidity(count > 8000 ? 'Use up to 8,000 characters.' : '');
-  }
-}
-personalityForm.addEventListener('input',updateInstructionCounters);
-for (const toggle of personalityForm.querySelectorAll('[data-expands]')) {
-  toggle.onclick = () => {
-    const expanded = toggle.getAttribute('aria-expanded') !== 'true';
-    const field = personalityForm.elements[toggle.dataset.expands];
-    field.rows = expanded ? 18 : 6;
-    toggle.setAttribute('aria-expanded',String(expanded));
-    toggle.textContent = toggle.textContent.replace(/^(Expand|Collapse)/,expanded ? 'Collapse' : 'Expand');
-    field.focus();
+  const LEGACY_ROUTES = {
+    "astra-direct": "astra-hub",
+    "devices": "astra-hub",
+    "intelligence": "astra-hub",
+    "personality": "astra-hub",
+    "knowledge": "knowledge-center",
   };
-}
-let permitAdult = false;
-function showDeviceProfiles(data) {
-  permitAdult = data.adult_allowed;
-  $('adult-access').checked = permitAdult;
-  $('adult-policy-status').textContent = permitAdult
-    ? 'Adult assignments stay active until changed here.'
-    : 'All devices are using Family-safe. Existing assignments are retained.';
-  $('personality-devices').replaceChildren(...data.devices.map(device => {
-    const row = el('div',undefined,'personality-device');
-    const state = el('span','Active: ' + (device.active === 'adult' ? 'Adult' : 'Family-safe')
-      + ' · Assigned: ' + (device.assigned === 'adult' ? 'Adult' : 'Family-safe'));
-    const assign = button(device.assigned === 'adult' ? 'Assign family-safe' : 'Assign adult',() => {
-      const profile = device.assigned === 'adult' ? 'family' : 'adult';
-      if (profile === 'adult' && !window.confirm('Keep the adult profile active on ' + device.name + ' until reassigned?')) return;
-      changeDeviceProfile(device.id, profile);
-    });
-    assign.disabled = !permitAdult && device.assigned === 'family';
-    const prompt = button('View prompt',()=>runAdmin(async () => {
-      const data = await (await adminRequest('personality/prompt/' + device.id)).json();
-      $('prompt-heading').textContent = device.name + ' · ' + data.profile + ' spoken prompt';
-      $('prompt-text').textContent = data.prompt;
-      $('effective-prompt').hidden = false;
-      $('effective-prompt').open = true;
-    }));
-    row.append(el('strong',device.name), state, assign, prompt);
-    return row;
-  }));
-}
-function hideEffectivePrompt() {
-  $('effective-prompt').hidden = true;
-  $('prompt-text').textContent = '';
-}
-function changeDeviceProfile(id, profile) {
-  runAdmin(async () => {
-    const data = await (await adminRequest('personality/devices/' + id,'PUT',{profile})).json();
-    showDeviceProfiles(data);
-    hideEffectivePrompt();
-    adminNotice(adminDirty ? 'Device updated · personality edits unsaved' : 'Device profile updated.');
-  });
-}
-$('adult-access').onchange = event => {
-  const enabled = event.target.checked;
-  event.target.checked = permitAdult;
-  runAdmin(async () => {
-    const data = await (await adminRequest('personality/adult','PUT',{enabled})).json();
-    showDeviceProfiles(data);
-    hideEffectivePrompt();
-    adminNotice(enabled ? 'Adult profiles enabled. Choose which devices may use them.' : 'All devices are now family-safe.');
-  });
-};
-$('personality-rollback').onclick = () => {
-  if (!canDiscardAdmin() || !window.confirm('Restore the previous personality revision?')) return;
-  runAdmin(async () => showPersonality(await (await adminRequest('personality/rollback','POST',{revision:personalityRecord.revision})).json()));
-};
-$('personality-preview').onsubmit = event => {
-  event.preventDefault();
-  runAdmin(async () => {
-    adminNotice('Generating preview from saved settings…');
-    const reply = await adminRequest('preview','POST',{text:event.target.elements.text.value});
-    $('preview-answer').textContent = (await reply.json()).text;
-    adminNotice(adminDirty ? 'Unsaved changes · preview used saved settings' : 'Preview ready');
-  });
-};
-function resetVoicePreview() {
-  const player = $('preview-audio');
-  player.pause(); player.removeAttribute('src'); player.hidden = true;
-  if (previewUrl) URL.revokeObjectURL(previewUrl);
-  previewUrl = undefined;
-}
-$('voice-preview').onclick = () => {
-  if (!$('personality-preview').reportValidity()) return;
-  runAdmin(async () => {
-    const reply = await adminRequest('voice-preview','POST',{text:$('personality-preview').elements.text.value});
-    resetVoicePreview();
-    previewUrl = URL.createObjectURL(await reply.blob());
-    const player = $('preview-audio');
-    player.src = previewUrl; player.hidden = false;
-    await player.play().catch(()=>{});
-    adminNotice('Voice preview · ' + (reply.headers.get('X-Astra-Voice') || 'Core'));
-  });
-};
-$('document-search').onsubmit = event => {event.preventDefault(); runAdmin(() => loadDocuments());};
-$('document-new').onclick = () => {if (canDiscardAdmin()) showDocument(newDocument);};
-$('document-cancel').onclick = () => showDocument(documentRecord);
-documentForm.onsubmit = event => {
-  event.preventDefault();
-  runAdmin(async () => {
-    const payload = {...readAdmin(documentForm,Object.keys(newDocument)),revision:documentRecord.revision || 0};
-    const reply = await adminRequest('documents/' + (documentRecord.id || 'new'),'PUT',payload);
-    const {id, document: saved} = await reply.json();
-    $('document-search').elements.q.value = '';
-    // The PUT is authoritative. Do not leave a successful new write looking like an unsaved create.
-    showDocument(saved);
+
+  const ICONS = {
+    overview: "M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6",
+    home: "M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z",
+    chat: "M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z",
+    server: "M4 5h16a1 1 0 011 1v4a1 1 0 01-1 1H4a1 1 0 01-1-1V6a1 1 0 011-1zm0 8h16a1 1 0 011 1v4a1 1 0 01-1 1H4a1 1 0 01-1-1v-4a1 1 0 011-1zm3-5h.01M7 16h.01",
+    cpu: "M9 3v2m6-2v2M9 19v2m6-2v2M5 9H3m2 6H3m18-6h-2m2 6h-2M7 19h10a2 2 0 002-2V7a2 2 0 00-2-2H7a2 2 0 00-2 2v10a2 2 0 002 2zM9 9h6v6H9V9z",
+    tablet: "M7 2h10a2 2 0 012 2v16a2 2 0 01-2 2H7a2 2 0 01-2-2V4a2 2 0 012-2zm5 16h.01",
+    sliders: "M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4",
+    book: "M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253",
+    key: "M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z",
+    plug: "M13 10V3L4 14h7v7l9-11h-7z",
+    alert: "M12 9v4m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z",
+    shield: "M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z",
+    archive: "M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4",
+    terminal: "M8 9l3 3-3 3m5 0h3M5 20h14a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z",
+    activity: "M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z",
+    cog: "M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z M15 12a3 3 0 11-6 0 3 3 0 016 0z",
+  };
+
+  const urlView = new URLSearchParams(window.location.search).get("view");
+  const state = {
+    view: urlView || localStorage.getItem("nexus_view") || "command-center",
+    overviewTab: "topology",
+    trendRange: "1h",
+    infraHost: "core",
+    integrationTab: "home",
+    status: null,
+    aegis: null,
+    recovery: null,
+    session: { unlocked: false, remaining: 0 },
+    prefs: {
+      reducedMotion: localStorage.getItem("nexus_motion") === "off",
+      compactSidebar: localStorage.getItem("nexus_compact") === "1",
+      pollMs: Number(localStorage.getItem("nexus_poll_ms") || 5000),
+    },
+    views: {},
+    dirtyRender: true,
+    lastRenderKey: "",
+    terminalMounted: false,
+    drawerOpen: false,
+    pendingRender: false,
+  };
+
+  function appendChildren(node, children) {
+    if (children === undefined || children === null || children === false) return;
+    const list = Array.isArray(children) ? children : [children];
+    for (const child of list) {
+      if (child === null || child === undefined || child === false) continue;
+      if (Array.isArray(child)) {
+        appendChildren(node, child);
+      } else if (typeof child === "string" || typeof child === "number") {
+        node.appendChild(document.createTextNode(String(child)));
+      } else {
+        node.appendChild(child);
+      }
+    }
+  }
+
+  function el(tag, attrs, children) {
+    const node = document.createElement(tag);
+    if (attrs) {
+      for (const [k, v] of Object.entries(attrs)) {
+        if (v === null || v === undefined || v === false) continue;
+        if (k === "class") node.className = v;
+        else if (k === "text") node.textContent = String(v);
+        else if (k === "onClick") node.addEventListener("click", v);
+        else if (k.startsWith("on") && typeof v === "function") node.addEventListener(k.slice(2).toLowerCase(), v);
+        else if (k === "value") node.value = v;
+        else if (k === "checked") node.checked = Boolean(v);
+        else node.setAttribute(k, v === true ? "" : String(v));
+      }
+    }
+    appendChildren(node, children);
+    return node;
+  }
+
+  function svgEl(tag, attrs, children) {
+    const node = document.createElementNS(SVG_NS, tag);
+    if (attrs) {
+      for (const [k, v] of Object.entries(attrs)) {
+        if (v !== null && v !== undefined) node.setAttribute(k, String(v));
+      }
+    }
+    appendChildren(node, children);
+    return node;
+  }
+
+  function iconSvg(name, size) {
+    const path = ICONS[name] || ICONS.overview;
+    return svgEl(
+      "svg",
+      { viewBox: "0 0 24 24", width: size || 18, height: size || 18, fill: "none", stroke: "currentColor", "stroke-width": "1.9", "stroke-linecap": "round", "stroke-linejoin": "round", class: "nav-icon", "aria-hidden": "true" },
+      svgEl("path", { d: path })
+    );
+  }
+
+  function toast(msg, isError) {
+    const box = document.getElementById("toast");
+    if (!box) return;
+    box.textContent = msg;
+    box.className = isError ? "status-msg error" : "status-msg";
+  }
+
+  const _feReportSent = new Map();
+  function _sendFrontendReport(payload) {
     try {
-      await loadDocuments(id);
-      adminNotice('Document saved.');
-    } catch (error) {
-      if (error.status === 401) showLockedEditor();
-      adminNotice('Document saved. List refresh failed: ' + error.message);
-    }
-  });
-};
-$('document-delete').onclick = () => {
-  if (!documentRecord.id || !window.confirm('Delete this document permanently?')) return;
-  runAdmin(async () => {
-    await adminRequest('documents/' + documentRecord.id,'DELETE',{revision:documentRecord.revision});
-    adminDirty = false; documentForm.hidden = true;
-    await loadDocuments();
-    adminNotice('Document deleted.');
-  });
-};
-
-const sessionDialog = $('session-dialog');
-let sessionDeadline = 0;
-let sessionWasLocked = true;
-function showLockedEditor() {
-  sessionDeadline = 0;
-  sessionWasLocked = true;
-  $('admin-unlock').hidden = false;
-  $('personality-panel').hidden = $('knowledge-panel').hidden = $('adult-browser-panel').hidden = $('infrastructure-settings-panel').hidden = $('backup-panel').hidden = $('vault-panel').hidden = $('recovery-panel').hidden = $('media-management-panel').hidden = true;
-  $('media-management-content').replaceChildren();
-  recoverySnapshot=null;
-  $('recovery-content').replaceChildren();
-  $('vault-entries').replaceChildren();
-  hideEffectivePrompt();
-  resetVoicePreview();
-}
-function renderSession() {
-  const seconds = Math.max(0, Math.ceil((sessionDeadline-performance.now())/1000));
-  if (!seconds && !sessionWasLocked) showLockedEditor();
-  sessionWasLocked = !seconds;
-  $('session-state').textContent = seconds
-    ? 'Unlocked · ' + Math.floor(seconds/60) + ':' + String(seconds%60).padStart(2,'0')
-    : 'NEXUS locked';
-  $('session-toggle').textContent = seconds ? 'Lock NEXUS' : 'Unlock NEXUS';
-}
-function applySession(data) {
-  const wasLocked = sessionWasLocked;
-  sessionDeadline = data.unlocked ? performance.now()+data.remaining*1000 : 0;
-  renderSession();
-  $('admin-unlock').hidden = !sessionWasLocked;
-  if (wasLocked && !sessionWasLocked && adminDialog.open) {
-    if (adminDirty) {
-      $(adminPanel+'-panel').hidden = false;
-      adminNotice('Unlocked. Your edits are still here.');
-    } else {
-      runAdmin(loadAdmin);
-    }
+      if (!payload || !payload.surface_id) return;
+      const key = `${payload.surface_id}:${payload.widget_id || "view"}:${payload.kind || "widget_health"}:${payload.status || "ok"}`;
+      const now = Date.now();
+      const prev = _feReportSent.get(key) || 0;
+      if (now - prev < 15000) return;
+      _feReportSent.set(key, now);
+      fetch("/nexus-api/reliability/frontend-report", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+        credentials: "same-origin",
+      }).catch(() => {});
+    } catch (_) {}
   }
-}
-let sessionSequence = 0;
-async function refreshSession() {
-  const seq = ++sessionSequence;
-  try {
-    const data = await (await adminRequest('session')).json();
-    if (seq === sessionSequence) applySession(data);
-  } catch {
-    if (seq === sessionSequence) applySession({unlocked:false});
-  }
-}
-function openSessionDialog() {
-  $('session-error').textContent = '';
-  if (!sessionDialog.open) sessionDialog.showModal();
-}
-$('session-cancel').onclick = () => sessionDialog.close();
-sessionDialog.addEventListener('close',()=>{ $('session-form').reset(); });
-$('session-form').onsubmit = async event => {
-  event.preventDefault();
-  const form = event.currentTarget;
-  const submit = form.querySelector('button');
-  if (submit.disabled) return;
-  submit.disabled = true;
-  const password = form.elements.password.value;
-  form.reset();
-  try {
-    const data = await (await adminRequest('session','POST',{password})).json();
-    ++sessionSequence;
-    sessionDialog.close();
-    applySession(data);
-  } catch (error) { $('session-error').textContent = error.message; }
-  finally { submit.disabled = false; }
-};
-$('session-toggle').onclick = async () => {
-  if (sessionWasLocked) {openSessionDialog(); return;}
-  try {
-    await adminRequest('session','DELETE');
-    ++sessionSequence;
-    applySession({unlocked:false});
-  } catch (error) {notice(error.message); await refreshSession();}
-};
-addEventListener('beforeunload',event=>{if(adminDirty){event.preventDefault();event.returnValue='';}});
-setInterval(renderSession,1000);
-setInterval(refreshSession,5000);
-refreshSession();
 
-let adultCatalog;
-function showAdultDevices(devices) {
-  $('adult-browser-devices').replaceChildren(...devices.map(device => {
-    const label = el('label',undefined,'check');
-    const check = document.createElement('input');
-    check.type = 'checkbox';
-    check.checked = device.enabled;
-    check.onchange = () => {
-      const enabled = check.checked;
-      check.checked = device.enabled;
-      if (enabled && !window.confirm('Enable Adult browsing on ' + device.name + '?')) return;
-      runAdmin(async () => {
-        const data = await (await adminRequest('adult-browser/devices/' + device.id,'PUT',{enabled})).json();
-        showAdultDevices(data.devices);
-        adminNotice(adminDirty ? 'Device access saved · website edits unsaved' : 'Device access saved.');
+  function reportWidgetHealth(surfaceId, widgetId, info) {
+    const d = info || {};
+    _sendFrontendReport({
+      surface_id: surfaceId || state.view || "unknown",
+      widget_id: widgetId || "widget",
+      kind: d.kind || "widget_health",
+      ok: d.ok !== false,
+      status: d.status || (d.ok === false ? "error" : "ok"),
+      message: String(d.message || "").slice(0, 500),
+      endpoint: String(d.endpoint || "").slice(0, 200),
+      last_good_at: d.last_good_at || null,
+    });
+  }
+
+  async function api(path, opts) {
+    const o = opts || {};
+    const headers = new Headers(o.headers || {});
+    if (o.body !== undefined && !headers.has("Content-Type")) {
+      headers.set("Content-Type", "application/json");
+    }
+    const isRelReport = typeof path === "string" && path.startsWith("/nexus-api/reliability/frontend-report");
+    let res;
+    try {
+      res = await fetch(path, {
+        method: o.method || "GET",
+        headers,
+        body: o.body !== undefined ? JSON.stringify(o.body) : undefined,
+        credentials: "same-origin",
       });
+    } catch (netErr) {
+      if (!isRelReport) {
+        _sendFrontendReport({
+          surface_id: state.view || "unknown",
+          widget_id: "api",
+          kind: "api_error",
+          ok: false,
+          status: "network_error",
+          message: netErr && netErr.message ? netErr.message : "Network error",
+          endpoint: String(path || "").slice(0, 200),
+        });
+      }
+      throw netErr;
+    }
+    if (o.raw) {
+      if (!res.ok) {
+        let errText = "Request failed (" + res.status + ")";
+        try { const j = await res.json(); errText = (j.error && j.error.message) || errText; } catch (_) {}
+        const err = new Error(errText);
+        err.status = res.status;
+        if (!isRelReport && res.status >= 500) {
+          _sendFrontendReport({ surface_id: state.view || "unknown", widget_id: "api", kind: "api_error", ok: false, status: "http_" + res.status, message: errText, endpoint: String(path || "").slice(0, 200) });
+        }
+        throw err;
+      }
+      return res;
+    }
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const err = new Error((data.error && data.error.message) || "HTTP " + res.status);
+      err.status = res.status;
+      err.code = data.error && data.error.code;
+      if (res.status === 401) {
+        state.session = { unlocked: false, remaining: 0 };
+        updateSessionUI();
+      } else if (!isRelReport && res.status >= 500) {
+        _sendFrontendReport({ surface_id: state.view || "unknown", widget_id: "api", kind: "api_error", ok: false, status: "http_" + res.status, message: err.message, endpoint: String(path || "").slice(0, 200) });
+      }
+      throw err;
+    }
+    return data;
+  }
+
+  function fmtBytes(bytes) {
+    if (typeof bytes !== "number" || !isFinite(bytes)) return "—";
+    const units = ["B", "KB", "MB", "GB", "TB"];
+    let v = bytes;
+    let i = 0;
+    while (v >= 1024 && i < units.length - 1) { v /= 1024; i++; }
+    return (v >= 100 || i === 0 ? v.toFixed(0) : v.toFixed(1)) + " " + units[i];
+  }
+
+  function fmtDuration(sec) {
+    if (typeof sec !== "number" || !isFinite(sec)) return "—";
+    const d = Math.floor(sec / 86400);
+    const h = Math.floor((sec % 86400) / 3600);
+    const m = Math.floor((sec % 3600) / 60);
+    if (d > 0) return d + "d " + h + "h";
+    if (h > 0) return h + "h " + m + "m";
+    return m + "m " + Math.floor(sec % 60) + "s";
+  }
+
+  function fmtRelative(iso) {
+    if (!iso) return "—";
+    const ts = typeof iso === "number" ? iso * 1000 : Date.parse(iso);
+    if (!isFinite(ts)) return String(iso);
+    const diff = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+    if (diff < 60) return diff + "s ago";
+    if (diff < 3600) return Math.floor(diff / 60) + "m ago";
+    if (diff < 86400) return Math.floor(diff / 3600) + "h ago";
+    return Math.floor(diff / 86400) + "d ago";
+  }
+
+  function statusPill(text, kind) {
+    return el("span", { class: "pill " + (kind || "info"), text });
+  }
+
+  function severityKind(sev) {
+    if (!sev) return "info";
+    const s = String(sev).toLowerCase();
+    if (s === "operational" || s === "ok" || s === "online" || s === "info" || s === "healthy") return "ok";
+    if (s === "degraded" || s === "warning" || s === "warn" || s === "stale") return "warn";
+    if (s === "offline" || s === "critical" || s === "emergency" || s === "error") return "crit";
+    return "info";
+  }
+
+  function computeAlerts() {
+    const alerts = [];
+    const st = state.status;
+    if (!st) return alerts;
+    if (st.health !== "operational") {
+      alerts.push({ id: "core-health", severity: "crit", title: "Core status is " + st.health, source: "ASTRA-CORE", view: "recovery" });
+    }
+    if (st.intelligence && st.intelligence.primary_available === false) {
+      alerts.push({ id: "astra2-offline", severity: "warn", title: "ASTRA-2 primary inference unreachable; fallback active", source: "Intelligence", view: "intelligence" });
+    }
+    for (const t of st.terminals || []) {
+      if (!t.online) {
+        alerts.push({ id: "term-" + t.name, severity: "warn", title: t.name + " heartbeat stale (" + fmtRelative(t.seen) + ")", source: "Device Fleet", view: "devices" });
+      }
+    }
+    for (const svc of st.infrastructure || []) {
+      if (svc.status === "offline" || svc.status === "degraded") {
+        alerts.push({ id: "svc-" + svc.id, severity: svc.status === "offline" ? "crit" : "warn", title: svc.name + " is " + svc.status, source: "Infrastructure", view: "infrastructure" });
+      }
+    }
+    if (state.recovery && Array.isArray(state.recovery.hosts)) {
+      for (const h of state.recovery.hosts) {
+        for (const inc of h.incidents || []) {
+          if (!inc.closed) {
+            alerts.push({ id: "inc-" + inc.id, severity: "crit", title: h.host + ": " + inc.service + " incident open", source: "Recovery", view: "recovery" });
+          }
+        }
+      }
+    }
+    return alerts;
+  }
+
+  function renderSidebar() {
+    const nav = document.getElementById("sidebar-nav");
+    if (!nav) return;
+    nav.textContent = "";
+    const alerts = computeAlerts();
+    const infraIssues = (state.status && state.status.infrastructure || []).filter((s) => s.status === "offline" || s.status === "degraded").length;
+    const offlineTerms = (state.status && state.status.terminals || []).filter((t) => !t.online).length;
+    const incSummary = state.status && state.status.incident_summary;
+    const openIncidents = incSummary ? Number(incSummary.open || 0) : 0;
+    const critIncidents = incSummary && incSummary.open_by_severity ? Number(incSummary.open_by_severity.critical || 0) : 0;
+
+    for (const grp of NAV_GROUPS) {
+      const groupEl = el("div", { class: "nav-group" }, [
+        el("div", { class: "nav-group-label", text: grp.group }),
+      ]);
+      for (const item of grp.items) {
+        let badge = null;
+        if (item.id === "overview" && alerts.length) {
+          badge = el("span", { class: "nav-badge" + (alerts.some((a) => a.severity === "crit") ? " critical" : ""), text: alerts.length });
+        } else if (item.id === "incidents") {
+          if (!state.status) {
+            badge = el("span", { class: "nav-badge critical", text: "!", title: "Core API disconnected" });
+          } else if (openIncidents > 0) {
+            badge = el("span", { class: "nav-badge" + (critIncidents > 0 ? " critical" : ""), text: openIncidents, title: `${openIncidents} open incidents` });
+          }
+        } else if (item.id === "infrastructure" && infraIssues) {
+          badge = el("span", { class: "nav-badge critical", text: infraIssues });
+        } else if (item.id === "devices" && offlineTerms) {
+          badge = el("span", { class: "nav-badge", text: offlineTerms });
+        } else if (item.admin && !state.session.unlocked) {
+          badge = el("span", { class: "mono-muted", text: "🔒", title: "Requires admin unlock" });
+        }
+        const btn = el(
+          "button",
+          {
+            type: "button",
+            class: "nav-item",
+            "aria-current": state.view === item.id ? "page" : null,
+            title: item.label,
+            onClick: () => {
+              navigate(item.id);
+              document.getElementById("sidebar").classList.remove("mobile-open");
+            },
+          },
+          [iconSvg(item.icon), el("span", { class: "nav-label", text: item.label }), badge]
+        );
+        groupEl.appendChild(btn);
+      }
+      nav.appendChild(groupEl);
+    }
+
+    const alertsBadge = document.getElementById("alerts-badge");
+    if (alertsBadge) {
+      alertsBadge.hidden = alerts.length === 0;
+      alertsBadge.textContent = String(alerts.length);
+      alertsBadge.className = "nav-badge" + (alerts.some((a) => a.severity === "crit") ? " critical" : "");
+    }
+  }
+
+  function updateTopbar() {
+    let groupName = "COMMAND";
+    let label = "Overview";
+    for (const g of NAV_GROUPS) {
+      const found = g.items.find((i) => i.id === state.view);
+      if (found) { groupName = g.group; label = found.label; break; }
+    }
+    document.getElementById("topbar-group").textContent = groupName;
+    document.getElementById("topbar-title").textContent = label;
+
+    const pill = document.getElementById("core-status-pill");
+    const txt = document.getElementById("core-status-text");
+    if (state.status) {
+      const h = state.status.health || "operational";
+      pill.className = "status-pill " + h;
+      txt.textContent = h === "operational" ? "Operational" : "Degraded";
+      const ver = document.getElementById("sidebar-version");
+      if (ver) ver.querySelector(".version-label").textContent = "Core v" + (state.status.version || "0.8.5");
+    } else {
+      pill.className = "status-pill offline";
+      txt.textContent = "Offline";
+    }
+    updateSessionUI();
+  }
+
+  function updateSessionUI() {
+    const btn = document.getElementById("session-btn");
+    const lbl = document.getElementById("session-btn-label");
+    if (!btn || !lbl) return;
+    if (state.session.unlocked) {
+      btn.className = "topbar-btn unlocked";
+      const mins = Math.max(1, Math.round((state.session.remaining || 1800) / 60));
+      lbl.textContent = "Unlocked · " + mins + "m";
+    } else {
+      btn.className = "topbar-btn";
+      lbl.textContent = "Locked";
+    }
+  }
+
+  function sparklineSvg(values, color) {
+    const pts = (values || []).filter((v) => typeof v === "number" && isFinite(v));
+    if (pts.length < 2) {
+      return svgEl("svg", { viewBox: "0 0 88 32", class: "kpi-spark", "aria-hidden": "true" }, [
+        svgEl("line", { x1: 2, y1: 20, x2: 86, y2: 20, stroke: color, "stroke-width": 1.6, "stroke-dasharray": "3 3", opacity: 0.45 }),
+      ]);
+    }
+    const min = Math.min(...pts);
+    const max = Math.max(...pts);
+    const span = max - min || 1;
+    const coords = pts.map((v, i) => {
+      const x = 2 + (i / (pts.length - 1)) * 84;
+      const y = 28 - ((v - min) / span) * 22;
+      return [x.toFixed(1), y.toFixed(1)];
+    });
+    const d = coords.map((p, i) => (i === 0 ? "M" : "L") + p[0] + " " + p[1]).join(" ");
+    const area = d + " L86 31 L2 31 Z";
+    return svgEl("svg", { viewBox: "0 0 88 32", class: "kpi-spark", "aria-hidden": "true" }, [
+      svgEl("path", { d: area, fill: color, opacity: 0.14 }),
+      svgEl("path", { d, fill: "none", stroke: color, "stroke-width": 2, "stroke-linecap": "round", "stroke-linejoin": "round" }),
+    ]);
+  }
+
+  function areaChartSvg(series, unit, label) {
+    const w = 520;
+    const h = 165;
+    const padL = 42;
+    const padR = 14;
+    const padT = 14;
+    const padB = 26;
+    const pts = (series || []).filter((p) => typeof p.y === "number" && isFinite(p.y));
+    if (pts.length < 2) {
+      return el("div", { class: "empty-state", text: "Collecting live samples — trend chart will populate as telemetry accumulates." });
+    }
+    const max = Math.max(10, ...pts.map((p) => p.y));
+    const min = 0;
+    const coords = pts.map((p, i) => {
+      const x = padL + (i / (pts.length - 1)) * (w - padL - padR);
+      const y = padT + (1 - (p.y - min) / (max - min || 1)) * (h - padT - padB);
+      return { x, y, p };
+    });
+    const d = coords.map((c, i) => (i === 0 ? "M" : "L") + c.x.toFixed(1) + " " + c.y.toFixed(1)).join(" ");
+    const area = d + " L" + coords[coords.length - 1].x.toFixed(1) + " " + (h - padB) + " L" + coords[0].x.toFixed(1) + " " + (h - padB) + " Z";
+    const gid = "trendGrad" + Math.floor(Math.random() * 10000);
+    const grid = [0, 0.5, 1].map((f) => {
+      const gy = padT + f * (h - padT - padB);
+      const val = Math.round(max * (1 - f));
+      return [
+        svgEl("line", { x1: padL, y1: gy, x2: w - padR, y2: gy, stroke: "rgba(148,163,184,0.14)", "stroke-dasharray": "3 3" }),
+        svgEl("text", { x: padL - 6, y: gy + 4, "text-anchor": "end", fill: "#94a3b8", "font-size": 10, "font-family": "ui-monospace, monospace" }, String(val) + unit),
+      ];
+    }).flat();
+    const last = coords[coords.length - 1];
+    const svg = svgEl("svg", { viewBox: `0 0 ${w} ${h}`, class: "chart-svg", role: "img", "aria-label": label }, [
+      svgEl("defs", {}, svgEl("linearGradient", { id: gid, x1: 0, y1: 0, x2: 0, y2: 1 }, [
+        svgEl("stop", { offset: "0%", "stop-color": "#38bdf8", "stop-opacity": "0.35" }),
+        svgEl("stop", { offset: "100%", "stop-color": "#38bdf8", "stop-opacity": "0.0" }),
+      ])),
+      ...grid,
+      svgEl("path", { d: area, fill: `url(#${gid})` }),
+      svgEl("path", { d, fill: "none", stroke: "#38bdf8", "stroke-width": 2.4, "stroke-linecap": "round", "stroke-linejoin": "round" }),
+      svgEl("circle", { cx: last.x.toFixed(1), cy: last.y.toFixed(1), r: 4, fill: "#38bdf8", stroke: "#050814", "stroke-width": 2 }),
+      svgEl("text", { x: padL, y: h - 6, fill: "#94a3b8", "font-size": 10, "font-family": "ui-monospace, monospace" }, pts[0].label || "Start"),
+      svgEl("text", { x: w - padR, y: h - 6, "text-anchor": "end", fill: "#94a3b8", "font-size": 10, "font-family": "ui-monospace, monospace" }, pts[pts.length - 1].label || "Now"),
+    ]);
+    return svg;
+  }
+
+  function donutChart(segments, centerTop, centerSub) {
+    const total = segments.reduce((a, b) => a + b.value, 0);
+    const r = 52;
+    const c = 2 * Math.PI * r;
+    let offset = 0;
+    const circles = total > 0
+      ? segments.filter((s) => s.value > 0).map((s) => {
+          const len = (s.value / total) * c;
+          const node = svgEl("circle", {
+            cx: 70, cy: 70, r, fill: "none", stroke: s.color, "stroke-width": 16,
+            "stroke-dasharray": `${len.toFixed(2)} ${(c - len).toFixed(2)}`,
+            "stroke-dashoffset": (-offset).toFixed(2),
+            transform: "rotate(-90 70 70)",
+          });
+          offset += len;
+          return node;
+        })
+      : [svgEl("circle", { cx: 70, cy: 70, r, fill: "none", stroke: "rgba(148,163,184,0.2)", "stroke-width": 16 })];
+
+    const svg = svgEl("svg", { viewBox: "0 0 140 140", width: 136, height: 136, role: "img", "aria-label": centerTop + " " + centerSub }, [
+      ...circles,
+      svgEl("text", { x: 70, y: 68, "text-anchor": "middle", fill: "#f1f5f9", "font-size": 20, "font-weight": 700, "font-family": "Rajdhani, sans-serif" }, String(centerTop)),
+      svgEl("text", { x: 70, y: 84, "text-anchor": "middle", fill: "#94a3b8", "font-size": 11 }, centerSub),
+    ]);
+
+    const legend = el("div", { class: "donut-legend" }, segments.map((s) =>
+      el("div", { class: "legend-row" }, [
+        el("span", {}, [el("span", { class: "legend-swatch", style: "background:" + s.color }), s.label]),
+        el("span", { class: "mono", text: total > 0 ? Math.round((s.value / total) * 100) + "% (" + s.value + ")" : "0" }),
+      ])
+    ));
+    return el("div", { class: "donut-layout" }, [svg, legend]);
+  }
+
+  function renderTopologyCenterpiece(st) {
+    const intel = (st && st.intelligence) || {};
+    const terms = (st && st.terminals) || [];
+    const infra = (st && st.infrastructure) || [];
+    const atlas = terms.find((t) => t.name.toUpperCase().includes("ATLAS"));
+    const sov = terms.find((t) => t.name.toUpperCase().includes("SOVEREIGN"));
+    const haOk = state.aegis && state.aegis.home && state.aegis.home.status === "connected";
+    const filesOnline = infra.some((s) => s.status === "operational");
+
+    const nodes = [
+      { id: "astra2", x: 64, y: 60, label: "ASTRA-2", sub: intel.primary_available === false ? "Fallback" : "GPU Node", ok: intel.primary_available !== false, view: "infrastructure" },
+      { id: "files", x: 356, y: 60, label: "FILES", sub: filesOnline ? "Media NAS" : "Services", ok: filesOnline || infra.length === 0, view: "infrastructure" },
+      { id: "atlas", x: 64, y: 204, label: "ATLAS", sub: atlas ? (atlas.online ? "Online" : "Stale") : "Pending", ok: Boolean(atlas && atlas.online), view: "devices" },
+      { id: "sov", x: 356, y: 204, label: "SOVEREIGN", sub: sov ? (sov.online ? "Online" : "Stale") : "Pending", ok: Boolean(sov && sov.online), view: "devices" },
+      { id: "ha", x: 210, y: 26, label: "Home Asst", sub: haOk ? "Connected" : "Inventory", ok: Boolean(haOk), view: "integrations" },
+    ];
+
+    const wavePaths = [];
+    for (let i = 0; i < 9; i++) {
+      const yBase = 176 + i * 7.5;
+      const amp = 22 - i * 1.4;
+      const phase = i * 6;
+      const d = `M 16 ${yBase} Q ${110 + phase} ${yBase - amp} 210 ${yBase - 4} T 404 ${yBase - 2}`;
+      wavePaths.push(svgEl("path", {
+        d,
+        fill: "none",
+        stroke: i % 2 === 0 ? "url(#holoWaveGrad)" : "rgba(129, 140, 248, 0.28)",
+        "stroke-width": i === 0 ? 1.5 : 1.0,
+        "stroke-dasharray": i % 3 === 1 ? "2 4" : "none",
+        opacity: (0.65 - i * 0.055).toFixed(2),
+      }));
+    }
+    const meshDots = [];
+    for (let gx = 40; gx <= 380; gx += 28) {
+      const dy = Math.sin((gx / 420) * Math.PI * 2) * 14;
+      meshDots.push(svgEl("circle", { cx: gx, cy: (184 + dy).toFixed(1), r: 1.4, fill: "#38bdf8", opacity: 0.55 }));
+      meshDots.push(svgEl("circle", { cx: gx + 14, cy: (206 - dy * 0.6).toFixed(1), r: 1.1, fill: "#a78bfa", opacity: 0.45 }));
+    }
+
+    const lines = nodes.map((n) =>
+      svgEl("line", {
+        x1: 210, y1: 128, x2: n.x, y2: n.y,
+        stroke: n.ok ? "rgba(56, 189, 248, 0.42)" : "rgba(251, 191, 36, 0.42)",
+        "stroke-width": 1.4,
+        "stroke-dasharray": n.ok ? "none" : "4 4",
+      })
+    );
+
+    const nodeGroups = nodes.map((n) => {
+      const g = svgEl("g", { class: "topo-node", tabindex: "0", role: "button", "aria-label": `${n.label} (${n.sub}) — open view` }, [
+        svgEl("circle", { cx: n.x, cy: n.y, r: 20, fill: "rgba(11, 19, 41, 0.92)", stroke: n.ok ? "#38bdf8" : "#fbbf24", "stroke-width": 1.5, class: "node-ring" }),
+        svgEl("circle", { cx: n.x + 14, cy: n.y - 14, r: 3.8, fill: n.ok ? "#34d399" : "#fbbf24" }),
+        svgEl("text", { x: n.x, y: n.y + 32, "text-anchor": "middle", fill: "#f1f5f9", "font-size": 10.5, "font-weight": 700 }, n.label),
+        svgEl("text", { x: n.x, y: n.y + 44, "text-anchor": "middle", fill: "#94a3b8", "font-size": 9, "font-family": "ui-monospace, monospace" }, n.sub),
+      ]);
+      g.addEventListener("click", () => navigate(n.view));
+      g.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); navigate(n.view); } });
+      return g;
+    });
+
+    const coreColor = st && st.health === "operational" ? "#38bdf8" : "#fbbf24";
+    const coreLabel = st ? (st.health === "operational" ? "99%" : "DEGRADED") : "...";
+    return svgEl("svg", { viewBox: "0 0 420 275", class: "topology-svg", role: "img", "aria-label": "Interactive ASTRA Holographic Topology" }, [
+      svgEl("defs", {}, [
+        svgEl("radialGradient", { id: "coreOrb", cx: "40%", cy: "35%", r: "60%" }, [
+          svgEl("stop", { offset: "0%", "stop-color": "#e0f2fe", "stop-opacity": "0.55" }),
+          svgEl("stop", { offset: "45%", "stop-color": "#38bdf8", "stop-opacity": "0.35" }),
+          svgEl("stop", { offset: "78%", "stop-color": "#6366f1", "stop-opacity": "0.28" }),
+          svgEl("stop", { offset: "100%", "stop-color": "#050814", "stop-opacity": "0.05" }),
+        ]),
+        svgEl("radialGradient", { id: "coreAura", cx: "50%", cy: "50%", r: "50%" }, [
+          svgEl("stop", { offset: "0%", "stop-color": "#38bdf8", "stop-opacity": "0.32" }),
+          svgEl("stop", { offset: "65%", "stop-color": "#818cf8", "stop-opacity": "0.12" }),
+          svgEl("stop", { offset: "100%", "stop-color": "#050814", "stop-opacity": "0" }),
+        ]),
+        svgEl("linearGradient", { id: "holoWaveGrad", x1: "0%", y1: "0%", x2: "100%", y2: "0%" }, [
+          svgEl("stop", { offset: "0%", "stop-color": "#38bdf8", "stop-opacity": "0.1" }),
+          svgEl("stop", { offset: "50%", "stop-color": "#38bdf8", "stop-opacity": "0.85" }),
+          svgEl("stop", { offset: "100%", "stop-color": "#a78bfa", "stop-opacity": "0.15" }),
+        ]),
+      ]),
+      ...wavePaths,
+      ...meshDots,
+      ...lines,
+      svgEl("circle", { cx: 210, cy: 128, r: 82, fill: "url(#coreAura)" }),
+      svgEl("circle", { cx: 210, cy: 128, r: 58, fill: "none", stroke: "rgba(56,189,248,0.28)", "stroke-dasharray": "6 6", class: "orbit-spin" }),
+      svgEl("circle", { cx: 210, cy: 128, r: 49, fill: "none", stroke: "rgba(167,139,250,0.34)", "stroke-dasharray": "14 8", class: "orbit-spin-rev" }),
+      svgEl("circle", { cx: 210, cy: 128, r: 42, fill: "url(#coreOrb)", stroke: coreColor, "stroke-width": 1.8 }),
+      svgEl("text", { x: 210, y: 124, "text-anchor": "middle", fill: "#f8fafc", "font-size": 16, "font-weight": 700, "font-family": "Rajdhani, sans-serif" }, coreLabel),
+      svgEl("text", { x: 210, y: 138, "text-anchor": "middle", fill: "#bae6fd", "font-size": 9.5, "font-weight": 600 }, "ASTRA-CORE"),
+      svgEl("text", { x: 210, y: 150, "text-anchor": "middle", fill: coreColor, "font-size": 8.5, "font-family": "ui-monospace, monospace" }, (st && st.activity ? st.activity.toUpperCase() : "OFFLINE")),
+      ...nodeGroups,
+    ]);
+  }
+
+  function renderOverview(container) {
+    const st = state.status;
+    const tel = (st && st.telemetry) || {};
+    const intel = (st && st.intelligence) || {};
+    const terms = (st && st.terminals) || [];
+    const infra = (st && st.infrastructure) || [];
+    const perf = (st && st.performance) || [];
+    const music = (st && st.music) || {};
+    const hist = (st && st.telemetry_history) || [];
+    const alerts = computeAlerts();
+
+    const onlineTerms = terms.filter((t) => t.online).length;
+    const healthyInfra = infra.filter((s) => s.status === "operational").length;
+    const infraPct = infra.length ? Math.round((healthyInfra / infra.length) * 100) + "%" : (st && st.ready ? "Ready" : "—");
+    const avgMs = perf.length ? Math.round(perf.reduce((a, b) => a + (b.ms || 0), 0) / perf.length) + " ms" : "No turns";
+    const disk = tel.disk;
+    const diskPct = disk && disk[1] ? Math.round((disk[0] / disk[1]) * 100) + "%" : "—";
+    const diskSub = disk && disk[1] ? fmtBytes(disk[1] - disk[0]) + " free" : "Awaiting sample";
+
+    // Hero Strip
+    container.appendChild(el("div", { class: "hero-strip" }, [
+      el("div", {}, [
+        el("h2", { class: "hero-heading" }, ["ASTRA ", el("span", { class: "accent", text: "Command Center" })]),
+        el("p", { class: "hero-sub", text: st ? `Core v${st.version} · Route: ${intel.node || "uninitialized"} · Model: ${intel.model || "—"}` : "Connecting to ASTRA Core telemetry…" }),
+      ]),
+      el("div", { class: "hero-actions" }, [
+        el("button", { type: "button", class: "btn-ghost btn-sm", text: "Refresh Now", onClick: () => pollStatus(true) }),
+        el("button", { type: "button", class: "btn-secondary btn-sm", text: "Quick Terminal", onClick: toggleDrawer }),
+      ]),
+    ]));
+
+    // 4 KPI Cards
+    const cpuSpark = hist.slice(-14).map((h) => h.cpu);
+    const ramSpark = hist.slice(-14).map((h) => h.ram_pct);
+    const latSpark = perf.slice(0, 14).reverse().map((p) => p.ms);
+    const diskSpark = hist.slice(-14).map((h) => h.disk_pct);
+
+    container.appendChild(el("div", { class: "kpi-grid" }, [
+      el("div", { class: "glass-card kpi-card", tabindex: 0, role: "button", onClick: () => navigate("infrastructure") }, [
+        el("div", { class: "kpi-top" }, [
+          el("div", { class: "kpi-icon emerald" }, iconSvg("server", 17)),
+          el("span", { class: "kpi-label", text: "Infrastructure Health" }),
+        ]),
+        el("div", { class: "kpi-bottom" }, [
+          el("div", {}, [
+            el("div", { class: "kpi-value", text: infraPct }),
+            el("div", { class: "kpi-delta" + (st && st.health !== "operational" ? " warn" : ""), text: infra.length ? `${healthyInfra}/${infra.length} services operational` : (st && st.health === "operational" ? "Core operational" : "Check recovery") }),
+          ]),
+          sparklineSvg(cpuSpark, "#34d399"),
+        ]),
+      ]),
+      el("div", { class: "glass-card kpi-card", tabindex: 0, role: "button", onClick: () => navigate("intelligence") }, [
+        el("div", { class: "kpi-top" }, [
+          el("div", { class: "kpi-icon indigo" }, iconSvg("cpu", 17)),
+          el("span", { class: "kpi-label", text: "AI Performance" }),
+        ]),
+        el("div", { class: "kpi-bottom" }, [
+          el("div", {}, [
+            el("div", { class: "kpi-value", text: avgMs }),
+            el("div", { class: "kpi-delta" + (intel.primary_available === false ? " warn" : ""), text: intel.primary_available === false ? "Fallback active" : (intel.node ? "Node: " + intel.node : "Standby") }),
+          ]),
+          sparklineSvg(latSpark, "#818cf8"),
+        ]),
+      ]),
+      el("div", { class: "glass-card kpi-card", tabindex: 0, role: "button", onClick: () => navigate("devices") }, [
+        el("div", { class: "kpi-top" }, [
+          el("div", { class: "kpi-icon" }, iconSvg("tablet", 17)),
+          el("span", { class: "kpi-label", text: "Connected Terminals" }),
+        ]),
+        el("div", { class: "kpi-bottom" }, [
+          el("div", {}, [
+            el("div", { class: "kpi-value", text: `${onlineTerms} / ${terms.length}` }),
+            el("div", { class: "kpi-delta" + (onlineTerms < terms.length ? " warn" : " muted"), text: terms.length ? terms.map((t) => t.name).join(" · ") : "No terminals registered" }),
+          ]),
+          sparklineSvg(ramSpark, "#38bdf8"),
+        ]),
+      ]),
+      el("div", { class: "glass-card kpi-card", tabindex: 0, role: "button", onClick: () => navigate("backup") }, [
+        el("div", { class: "kpi-top" }, [
+          el("div", { class: "kpi-icon amber" }, iconSvg("archive", 17)),
+          el("span", { class: "kpi-label", text: "Storage Health" }),
+        ]),
+        el("div", { class: "kpi-bottom" }, [
+          el("div", {}, [
+            el("div", { class: "kpi-value", text: diskPct }),
+            el("div", { class: "kpi-delta muted", text: diskSub }),
+          ]),
+          sparklineSvg(diskSpark, "#fbbf24"),
+        ]),
+      ]),
+    ]));
+
+    // Bento Main: Topology Centerpiece + Priority Alerts & Recent Activity
+    const tabs = [
+      { id: "topology", label: "Topology" },
+      { id: "utilization", label: "Utilization" },
+      { id: "pipeline", label: "Pipeline" },
+      { id: "music", label: "Music & Media" },
+    ];
+
+    let centerBody;
+    if (state.overviewTab === "topology") {
+      centerBody = renderTopologyCenterpiece(st);
+    } else if (state.overviewTab === "utilization") {
+      const cpuVal = typeof tel.cpu === "number" ? tel.cpu : 0;
+      const ramPct = tel.ram && tel.ram[1] ? Math.round((tel.ram[0] / tel.ram[1]) * 100) : 0;
+      const dPct = disk && disk[1] ? Math.round((disk[0] / disk[1]) * 100) : 0;
+      centerBody = el("div", { style: "width:100%" }, [
+        meterRow("ASTRA-CORE CPU", typeof tel.cpu === "number" ? tel.cpu + "%" : "—", cpuVal),
+        meterRow("ASTRA-CORE Memory", tel.ram ? `${fmtBytes(tel.ram[0])} / ${fmtBytes(tel.ram[1])}` : "—", ramPct),
+        meterRow("Core Storage (/var/lib/astra)", disk ? `${fmtBytes(disk[0])} / ${fmtBytes(disk[1])}` : "—", dPct, dPct > 85 ? "crit" : dPct > 75 ? "warn" : ""),
+      ]);
+    } else if (state.overviewTab === "pipeline") {
+      const stages = ["Wake Word", "Whisper STT", intel.model || "Ollama", "Response", intel.engine || "Kokoro", "Playback"];
+      centerBody = el("div", { class: "feed-list", style: "width:100%" }, stages.map((name, idx) =>
+        el("div", { class: "feed-item" }, [
+          el("span", { class: "mono-muted", text: "0" + (idx + 1) }),
+          el("span", { class: "feed-item-title", text: name }),
+          statusPill(idx === 2 && intel.primary_available === false ? "Fallback" : "Ready", idx === 2 && intel.primary_available === false ? "warn" : "ok"),
+        ])
+      ));
+    } else {
+      centerBody = el("div", { class: "feed-list", style: "width:100%" }, [
+        el("div", { class: "feed-item" }, [
+          el("div", { class: "feed-item-main" }, [el("div", { class: "feed-item-title", text: "Allocated Stream Tickets" }), el("div", { class: "feed-item-meta", text: `Capacity: ${music.ticket_capacity ?? "—"}` })]),
+          el("span", { class: "mono", text: String(music.allocated_tickets ?? "—") }),
+        ]),
+        el("div", { class: "feed-item" }, [
+          el("div", { class: "feed-item-main" }, [el("div", { class: "feed-item-title", text: "Active Audio Streams" }), el("div", { class: "feed-item-meta", text: `Capacity: ${music.stream_capacity ?? "—"}` })]),
+          el("span", { class: "mono", text: String(music.active_streams ?? "—") }),
+        ]),
+        el("div", { class: "feed-item" }, [
+          el("div", { class: "feed-item-main" }, [el("div", { class: "feed-item-title", text: "Failed / Expired / Revoked" })]),
+          el("span", { class: "mono", text: `${music.failed_streams ?? 0} / ${music.expired_tickets ?? 0} / ${music.revoked_tickets ?? 0}` }),
+        ]),
+      ]);
+    }
+
+    const topoCard = el("section", { class: "glass-card topology-card" }, [
+      el("div", { class: "card-head" }, [
+        el("div", {}, [
+          el("h3", { class: "card-title", text: "System Overview" }),
+          el("span", { class: "card-subtitle", text: "Click any node to inspect host or device details" }),
+        ]),
+        statusPill(st && st.activity ? st.activity.toUpperCase() : "CONNECTING", st && st.health === "operational" ? "ok" : "warn"),
+      ]),
+      el("div", { class: "topology-layout" }, [
+        el("div", { class: "mode-tabs", role: "tablist", "aria-label": "Overview Centerpiece Mode" }, tabs.map((t) =>
+          el("button", {
+            type: "button",
+            class: "mode-tab",
+            role: "tab",
+            "aria-selected": state.overviewTab === t.id ? "true" : "false",
+            text: t.label,
+            onClick: () => { state.overviewTab = t.id; renderCurrentView(true); },
+          })
+        )),
+        el("div", { class: "topology-stage" }, centerBody),
+        el("div", { class: "topology-stats" }, [
+          el("div", { class: "stat-marker" }, [
+            el("div", { class: "stat-marker-val", text: intel.node === "primary" ? "ASTRA-2" : (intel.node || "—") }),
+            el("div", { class: "stat-marker-lbl", text: "Active AI Route" }),
+          ]),
+          el("div", { class: "stat-marker indigo" }, [
+            el("div", { class: "stat-marker-val", text: st ? fmtDuration(st.uptime) : "—" }),
+            el("div", { class: "stat-marker-lbl", text: "Core Uptime" }),
+          ]),
+          el("div", { class: "stat-marker emerald" }, [
+            el("div", { class: "stat-marker-val", text: String(music.active_streams ?? 0) }),
+            el("div", { class: "stat-marker-lbl", text: "Music Streams" }),
+          ]),
+        ]),
+      ]),
+    ]);
+
+    const alertsCard = el("section", { class: "glass-card" }, [
+      el("div", { class: "card-head" }, [
+        el("h3", { class: "card-title", text: "Priority Alerts" }),
+        el("button", { type: "button", class: "text-btn", text: "Recovery →", onClick: () => navigate("recovery") }),
+      ]),
+      alerts.length
+        ? el("div", { class: "feed-list" }, alerts.slice(0, 4).map((a) =>
+            el("div", { class: "feed-item" }, [
+              el("div", { class: "feed-item-main" }, [
+                el("div", { class: "feed-item-title", text: a.title }),
+                el("div", { class: "feed-item-meta", text: a.source }),
+              ]),
+              statusPill(a.severity.toUpperCase(), a.severity),
+            ])
+          ))
+        : el("div", { class: "empty-state", text: "No active priority alerts." }),
+    ]);
+
+    const events = (st && st.events) || [];
+    const activityCard = el("section", { class: "glass-card" }, [
+      el("div", { class: "card-head" }, [
+        el("h3", { class: "card-title", text: "Recent Activity" }),
+        el("span", { class: "pill ok", text: "Live" }),
+      ]),
+      events.length
+        ? el("div", { class: "feed-list" }, events.slice(0, 4).map((ev) =>
+            el("div", { class: "feed-item" }, [
+              el("div", { class: "feed-item-main" }, [
+                el("div", { class: "feed-item-title", text: ev.message }),
+                el("div", { class: "feed-item-meta", text: `${ev.source} · ${fmtRelative(ev.time)}` }),
+              ]),
+              statusPill(ev.severity, severityKind(ev.severity)),
+            ])
+          ))
+        : el("div", { class: "empty-state", text: "No recent state transitions." }),
+    ]);
+
+    container.appendChild(el("div", { class: "bento-main" }, [
+      topoCard,
+      el("div", { class: "bento-side" }, [alertsCard, activityCard]),
+    ]));
+
+    // Bottom Bento: Performance Trends (1h / 24h / 7d) + Workload Distribution
+    const cutoffSec = state.trendRange === "7d" ? 604800 : state.trendRange === "24h" ? 86400 : 3600;
+    const nowSec = Date.now() / 1000;
+    const filteredPerf = perf.filter((p) => p.at >= nowSec - cutoffSec).slice().reverse();
+    const chartSeries = filteredPerf.length >= 2
+      ? filteredPerf.map((p) => ({ y: p.ms, label: fmtRelative(p.at) }))
+      : hist.filter((h) => h.at >= nowSec - cutoffSec && typeof h.cpu === "number").map((h) => ({ y: h.cpu, label: fmtRelative(h.at) }));
+    const chartUnit = filteredPerf.length >= 2 ? "ms" : "%";
+    const chartSub = filteredPerf.length >= 2 ? "Turn & pipeline latency (ms)" : "Core CPU utilization (%)";
+
+    const trendCard = el("section", { class: "glass-card" }, [
+      el("div", { class: "card-head" }, [
+        el("div", {}, [
+          el("h3", { class: "card-title", text: "Performance Trends" }),
+          el("span", { class: "card-subtitle", text: chartSub }),
+        ]),
+        el("div", { class: "segmented-bar", role: "tablist", "aria-label": "Trend Window" }, ["1h", "24h", "7d"].map((r) =>
+          el("button", {
+            type: "button",
+            class: "seg-btn",
+            role: "tab",
+            "aria-selected": state.trendRange === r ? "true" : "false",
+            text: r,
+            onClick: () => { state.trendRange = r; renderCurrentView(true); },
+          })
+        )),
+      ]),
+      areaChartSvg(chartSeries, chartUnit, "ASTRA Performance Trend " + state.trendRange),
+    ]);
+
+    const stageCounts = { Inference: 0, Recognition: 0, Synthesis: 0, Other: 0 };
+    for (const p of perf) {
+      if (p.stage === "Inference") stageCounts.Inference++;
+      else if (p.stage === "Recognition") stageCounts.Recognition++;
+      else if (p.stage === "Synthesis") stageCounts.Synthesis++;
+      else stageCounts.Other++;
+    }
+    const workloadCard = el("section", { class: "glass-card" }, [
+      el("div", { class: "card-head" }, [
+        el("div", {}, [
+          el("h3", { class: "card-title", text: "Workload by Stage" }),
+          el("span", { class: "card-subtitle", text: "Recorded Core pipeline operations" }),
+        ]),
+      ]),
+      donutChart(
+        [
+          { label: "Inference", value: stageCounts.Inference, color: "#38bdf8" },
+          { label: "Recognition (STT)", value: stageCounts.Recognition, color: "#818cf8" },
+          { label: "Synthesis (TTS)", value: stageCounts.Synthesis, color: "#34d399" },
+          { label: "Core / Other", value: stageCounts.Other, color: "#a78bfa" },
+        ],
+        perf.length,
+        "Operations"
+      ),
+    ]);
+
+    container.appendChild(el("div", { class: "bento-bottom" }, [trendCard, workloadCard]));
+  }
+
+  function meterRow(label, valueText, pct, tone) {
+    const safePct = Math.max(0, Math.min(100, Number(pct) || 0));
+    return el("div", { class: "meter-row" }, [
+      el("div", { class: "meter-head" }, [
+        el("span", { text: label }),
+        el("span", { class: "mono", text: valueText }),
+      ]),
+      el("div", { class: "meter-track" }, el("div", { class: "meter-fill " + (tone || ""), style: `width:${safePct}%` })),
+    ]);
+  }
+
+  function renderInfrastructure(container) {
+    const st = state.status;
+    const rec = state.recovery;
+    const hosts = (rec && rec.hosts) || [];
+    const coreRec = hosts.find((h) => h.host === "core");
+    const astra2Rec = hosts.find((h) => h.host === "astra-2");
+    const tel = (st && st.telemetry) || {};
+
+    container.appendChild(el("div", { class: "hero-strip" }, [
+      el("div", {}, [
+        el("h2", { class: "hero-heading" }, ["Infrastructure ", el("span", { class: "accent", text: "Nodes" })]),
+        el("p", { class: "hero-sub", text: "Per-host compute, GPU acceleration, and household Docker/NAS services" }),
+      ]),
+      el("div", { class: "segmented-bar", role: "tablist" }, [
+        { id: "core", label: "ASTRA-CORE" },
+        { id: "astra2", label: "ASTRA-2 (GPU)" },
+        { id: "files", label: "FILES (NAS)" },
+        { id: "dns", label: "DNS & Protection" },
+      ].map((t) =>
+        el("button", {
+          type: "button",
+          class: "seg-btn",
+          role: "tab",
+          "aria-selected": state.infraHost === t.id ? "true" : "false",
+          text: t.label,
+          onClick: () => { state.infraHost = t.id; renderCurrentView(true); },
+        })
+      )),
+    ]));
+
+    if (state.infraHost === "core") {
+      const hw = coreRec && coreRec.hardware;
+      const cpuPct = typeof tel.cpu === "number" ? tel.cpu : (hw && typeof hw.cpu === "number" ? hw.cpu : null);
+      const ram = tel.ram;
+      const disk = tel.disk;
+      const infra = (st && st.infrastructure) || [];
+      const haRow = infra.find((s) => s.id === "home-assistant");
+      const haTel = haRow && haRow.telemetry;
+      const coreCards = [
+        el("section", { class: "glass-card" }, [
+          el("div", { class: "card-head" }, [
+            el("h3", { class: "card-title", text: "ASTRA-CORE Compute & Memory" }),
+            statusPill(st && st.ready ? "Operational" : "Check", st && st.ready ? "ok" : "warn"),
+          ]),
+          meterRow("CPU Utilization", cpuPct !== null ? cpuPct + "%" : "Unavailable", cpuPct || 0),
+          meterRow("RAM Usage", ram ? `${fmtBytes(ram[0])} / ${fmtBytes(ram[1])}` : "Unavailable", ram && ram[1] ? (100 * ram[0] / ram[1]) : 0),
+          meterRow("Disk (/var/lib/astra)", disk ? `${fmtBytes(disk[0])} / ${fmtBytes(disk[1])}` : "Unavailable", disk && disk[1] ? (100 * disk[0] / disk[1]) : 0),
+          el("p", { class: "mono-muted", text: `Core Uptime: ${st ? fmtDuration(st.uptime) : "—"} · Host Uptime: ${tel.uptime ? fmtDuration(tel.uptime) : "—"}` }),
+        ]),
+        el("section", { class: "glass-card" }, [
+          el("div", { class: "card-head" }, [
+            el("h3", { class: "card-title", text: "Core Watchdog Services" }),
+            !state.session.unlocked ? el("button", { type: "button", class: "btn-secondary btn-sm", text: "Unlock for Full Recovery", onClick: openUnlock }) : null,
+          ]),
+          coreRec && coreRec.services && coreRec.services.length
+            ? el("div", { class: "feed-list" }, coreRec.services.map((s) => {
+                const svcState = s.state || s.status || "unknown";
+                return el("div", { class: "feed-item" }, [
+                  el("div", { class: "feed-item-main" }, [
+                    el("div", { class: "feed-item-title", text: s.service }),
+                    s.maintenance ? el("div", { class: "feed-item-meta", text: "Maintenance mode" }) : null,
+                  ]),
+                  statusPill(svcState, severityKind(svcState)),
+                ]);
+              }))
+            : el("div", { class: "empty-state", text: state.session.unlocked ? "No synchronized Core watchdog rows yet." : "Unlock admin session to inspect watchdog state." }),
+        ]),
+      ];
+      if (haRow) {
+        coreCards.push(el("section", { class: "glass-card" }, [
+          el("div", { class: "card-head" }, [
+            el("h3", { class: "card-title", text: `Home Assistant (${(haTel && haTel.host) || "ASTRA-CORE"})` }),
+            statusPill(haRow.status, severityKind(haRow.status)),
+          ]),
+          el("div", { class: "feed-list" }, [
+            el("div", { class: "feed-item" }, [el("span", { text: "API Latency" }), el("span", { class: "mono", text: haTel && haTel.latency_ms !== null && haTel.latency_ms !== undefined ? `${Math.round(haTel.latency_ms)} ms` : "—" })]),
+            el("div", { class: "feed-item" }, [el("span", { text: "MQTT / Matter Server" }), el("span", { class: "mono", text: haTel ? `MQTT ${haTel.mqtt_connected ? "Connected" : "Offline"} · Matter ${haTel.matter_connected ? "Connected" : "Offline"}` : "—" })]),
+            el("div", { class: "feed-item" }, [el("span", { text: "Container Memory / Uptime" }), el("span", { class: "mono", text: haTel ? `${haTel.mem_mb ? Math.round(haTel.mem_mb) + " MB" : "—"} · ${haTel.uptime_sec ? fmtDuration(haTel.uptime_sec) : "—"}` : "—" })]),
+            el("div", { class: "feed-item" }, [el("span", { text: "Integration Errors" }), el("span", { class: "mono", text: haTel ? String(haTel.integration_errors ?? 0) : "—" })]),
+          ]),
+        ]));
+      }
+      container.appendChild(el("div", { class: "view-grid-2" }, coreCards));
+    } else if (state.infraHost === "astra2") {
+      const hw = astra2Rec && astra2Rec.hardware;
+      const gpus = (hw && hw.gpus) || [];
+      const models = (hw && hw.models) || [];
+      container.appendChild(el("div", { class: "view-grid-2" }, [
+        el("section", { class: "glass-card" }, [
+          el("div", { class: "card-head" }, [
+            el("h3", { class: "card-title", text: "ASTRA-2 GPU & Inference Node" }),
+            statusPill(st && st.intelligence && st.intelligence.primary_available === false ? "Offline" : "Preferred", st && st.intelligence && st.intelligence.primary_available === false ? "warn" : "ok"),
+          ]),
+          gpus.length
+            ? el("div", { class: "feed-list" }, gpus.map((g) => {
+                const [name, util, vramUsed, vramTotal, temp, power] = g;
+                return el("div", { class: "feed-item" }, [
+                  el("div", { class: "feed-item-main" }, [
+                    el("div", { class: "feed-item-title", text: name || "NVIDIA GTX 1060" }),
+                    el("div", { class: "feed-item-meta", text: `Util ${util}% · VRAM ${vramUsed}/${vramTotal} MiB · ${temp}°C · ${power}W` }),
+                  ]),
+                  statusPill(util + "%", util > 90 ? "warn" : "ok"),
+                ]);
+              }))
+            : el("div", { class: "empty-state", text: state.session.unlocked ? "No GPU telemetry synced from ASTRA-2 yet." : "Unlock admin session to view synchronized ASTRA-2 GPU/VRAM telemetry." }),
+        ]),
+        el("section", { class: "glass-card" }, [
+          el("div", { class: "card-head" }, [el("h3", { class: "card-title", text: "Loaded Ollama Models" })]),
+          models.length
+            ? el("div", { class: "feed-list" }, models.map((m) =>
+                el("div", { class: "feed-item" }, [
+                  el("span", { class: "feed-item-title", text: m.name }),
+                  el("span", { class: "mono", text: fmtBytes(m.vram) }),
+                ])
+              ))
+            : el("div", { class: "empty-state", text: `Configured primary model: ${(st && st.intelligence && st.intelligence.model) || "—"}` }),
+        ]),
+      ]));
+    } else if (state.infraHost === "dns") {
+      const infra = (st && st.infrastructure) || [];
+      const dnsRow = infra.find((s) => s.id === "adguard-dns");
+      const ag = dnsRow && dnsRow.telemetry;
+      const comb = (ag && ag.combined) || {};
+      const pSrv = (ag && ag.primary) || {};
+      const sSrv = (ag && ag.secondary) || {};
+      const sync = (ag && ag.sync) || {};
+      const hist = (ag && ag.history) || [];
+      const freshness = (dnsRow && dnsRow.freshness) || "unknown";
+
+      const runDnsAction = async (path, body, okMsg) => {
+        if (!state.session.unlocked) { openUnlock(); return; }
+        try {
+          const res = await api(path, { method: "POST", body: body || {} });
+          toast(okMsg(res));
+          await pollStatus(true);
+        } catch (ex) {
+          toast(ex.message, true);
+        }
+      };
+
+      container.appendChild(el("div", { class: "glass-card", style: "margin-bottom:16px" }, [
+        el("div", { class: "card-head" }, [
+          el("div", {}, [
+            el("h3", { class: "card-title", text: "DNS & Network Protection" }),
+            el("span", { class: "card-subtitle", text: `Redundancy: ${(ag && ag.redundancy) || "unknown"} · Telemetry: ${freshness} · Checked ${ag && ag.checked ? fmtRelative(ag.checked) : "—"}` }),
+          ]),
+          el("div", { style: "display:flex;gap:8px;flex-wrap:wrap" }, [
+            statusPill(ag && ag.redundancy === "redundant" ? "Redundant" : ((ag && ag.redundancy) || "Unknown"), ag && ag.redundancy === "redundant" ? "ok" : "warn"),
+            el("button", { type: "button", class: "btn-secondary btn-sm", text: "Test Primary", onClick: () => runDnsAction("/nexus-admin/dns/test", { target: "primary" }, (r) => `Primary (${r.ip}): ${r.resolution} · ${r.latency_ms} ms · Blocking ${r.ad_blocking ? "OK" : "FAIL"}`) }),
+            el("button", { type: "button", class: "btn-secondary btn-sm", text: "Test Secondary", onClick: () => runDnsAction("/nexus-admin/dns/test", { target: "secondary" }, (r) => `Secondary (${r.ip}): ${r.resolution} · ${r.latency_ms} ms · Blocking ${r.ad_blocking ? "OK" : "FAIL"}`) }),
+            el("button", { type: "button", class: "btn-primary btn-sm", text: "Trigger Sync", onClick: () => runDnsAction("/nexus-admin/dns/sync", {}, (r) => r.triggered ? "AdGuard configuration sync triggered." : "Sync request returned HTTP " + r.status_code) }),
+            el("button", { type: "button", class: "btn-ghost btn-sm", text: "Refresh", onClick: () => pollStatus(true) }),
+          ]),
+        ]),
+        el("div", { class: "kpi-grid", style: "margin-top:12px" }, [
+          el("div", { class: "glass-card kpi-card" }, [
+            el("span", { class: "kpi-label", text: "Combined DNS Queries" }),
+            el("div", { class: "kpi-value", text: comb.total_queries !== undefined ? String(comb.total_queries) : "—" }),
+            el("div", { class: "kpi-delta muted", text: `${comb.unique_clients ?? 0} active clients` }),
+          ]),
+          el("div", { class: "glass-card kpi-card" }, [
+            el("span", { class: "kpi-label", text: "Blocked Queries" }),
+            el("div", { class: "kpi-value", text: comb.blocked_queries !== undefined ? `${comb.blocked_queries} (${comb.blocked_pct ?? 0}%)` : "—" }),
+            el("div", { class: "kpi-delta", text: `${comb.active_rules ?? 0} active filter rules` }),
+          ]),
+          el("div", { class: "glass-card kpi-card" }, [
+            el("span", { class: "kpi-label", text: "Avg DNS Latency" }),
+            el("div", { class: "kpi-value", text: comb.avg_latency_ms !== null && comb.avg_latency_ms !== undefined ? `${comb.avg_latency_ms} ms` : "—" }),
+            el("div", { class: "kpi-delta muted", text: `Upstream errors: ${comb.upstream_errors ?? 0}` }),
+          ]),
+          el("div", { class: "glass-card kpi-card" }, [
+            el("span", { class: "kpi-label", text: "Config Sync Health" }),
+            el("div", { class: "kpi-value", text: sync.ok ? (sync.drift ? "Drift" : "Synced") : "Check" }),
+            el("div", { class: "kpi-delta muted", text: `Filter update: ${comb.last_filter_update ? fmtRelative(comb.last_filter_update) : "—"}` }),
+          ]),
+        ]),
+      ]));
+
+      const serverCard = (title, srv, isSecondary) => el("section", { class: "glass-card" }, [
+        el("div", { class: "card-head" }, [
+          el("div", {}, [
+            el("h3", { class: "card-title", text: title }),
+            el("span", { class: "card-subtitle", text: `${srv.ip || "—"} · v${srv.version || "—"}` }),
+          ]),
+          el("div", { style: "display:flex;gap:8px;align-items:center" }, [
+            statusPill(srv.status || "unknown", severityKind(srv.status)),
+            srv.admin_url ? el("a", { href: srv.admin_url, target: "_blank", rel: "noopener noreferrer", class: "btn-ghost btn-sm", text: "Open UI ↗" }) : null,
+          ]),
+        ]),
+        el("div", { class: "feed-list" }, [
+          el("div", { class: "feed-item" }, [el("span", { text: "DNS Latency / Filtering" }), el("span", { class: "mono", text: `${srv.dns_latency_ms !== null && srv.dns_latency_ms !== undefined ? srv.dns_latency_ms + " ms" : "—"} · ${srv.blocking_effective ? "Blocking OK" : "Check"}` })]),
+          el("div", { class: "feed-item" }, [el("span", { text: "Queries / Blocked" }), el("span", { class: "mono", text: `${srv.total_queries ?? 0} / ${srv.blocked_queries ?? 0} (${srv.blocked_pct ?? 0}%)` })]),
+          el("div", { class: "feed-item" }, [el("span", { text: "Uptime / Memory" }), el("span", { class: "mono", text: `${srv.uptime_sec ? fmtDuration(srv.uptime_sec) : "—"} · ${srv.mem_mb ? Math.round(srv.mem_mb) + " MB" : "—"}` })]),
+          isSecondary ? el("div", { class: "feed-item" }, [el("span", { text: "Sync / Drift" }), el("span", { class: "mono", text: `${sync.ok ? "Synced" : "Error"} · ${sync.drift ? "Drift detected" : "In sync"}${sync.last_sync ? " · " + fmtRelative(sync.last_sync) : ""}` })]) : null,
+        ]),
+      ]);
+
+      container.appendChild(el("div", { class: "view-grid-2", style: "margin-bottom:16px" }, [
+        serverCard("FILES — Primary DNS", pSrv, false),
+        serverCard("ASTRA-CORE — Secondary DNS", sSrv, true),
+      ]));
+
+      const allowedQ = Math.max(0, (comb.total_queries || 0) - (comb.blocked_queries || 0));
+      const qSeries = hist.map((h) => ({ y: Number(h.total_queries || 0), label: fmtRelative(h.at) }));
+      const latSeries = hist.filter((h) => typeof h.primary_ms === "number").map((h) => ({ y: h.primary_ms, label: fmtRelative(h.at) }));
+      container.appendChild(el("div", { class: "view-grid-2", style: "margin-bottom:16px" }, [
+        el("section", { class: "glass-card" }, [
+          el("div", { class: "card-head" }, [el("h3", { class: "card-title", text: "Blocked vs. Allowed Queries" })]),
+          donutChart([
+            { label: "Allowed", value: allowedQ, color: "#38bdf8" },
+            { label: "Blocked", value: comb.blocked_queries || 0, color: "#f43f5e" },
+          ], (comb.blocked_pct ?? 0) + "%", "Blocked"),
+        ]),
+        el("section", { class: "glass-card" }, [
+          el("div", { class: "card-head" }, [el("h3", { class: "card-title", text: "Query Distribution by Server" })]),
+          donutChart([
+            { label: "FILES Primary", value: pSrv.total_queries || 0, color: "#34d399" },
+            { label: "ASTRA-CORE Secondary", value: sSrv.total_queries || 0, color: "#818cf8" },
+          ], comb.total_queries || 0, "Queries"),
+        ]),
+      ]));
+
+      container.appendChild(el("div", { class: "view-grid-2", style: "margin-bottom:16px" }, [
+        el("section", { class: "glass-card" }, [
+          el("div", { class: "card-head" }, [el("h3", { class: "card-title", text: "DNS Activity & Latency History" })]),
+          latSeries.length >= 2 ? areaChartSvg(latSeries, "ms", "DNS Response Latency") : areaChartSvg(qSeries, "", "DNS Query Volume"),
+        ]),
+        el("section", { class: "glass-card" }, [
+          el("div", { class: "card-head" }, [el("h3", { class: "card-title", text: "Top Active Clients & Blocked Domains" })]),
+          el("div", { class: "feed-list" }, [
+            ...((ag && ag.top_clients) || []).slice(0, 5).map((c) => el("div", { class: "feed-item" }, [el("span", { class: "mono", text: c.client }), el("span", { class: "mono-muted", text: `${c.count} queries` })])),
+            ...((ag && ag.top_blocked) || []).slice(0, 5).map((d) => el("div", { class: "feed-item" }, [el("span", { text: d.domain }), statusPill(String(d.count), "warn")])),
+          ]),
+        ]),
+      ]));
+    } else {
+      const infra = (st && st.infrastructure) || [];
+      const filesHost = infra.find((s) => s.id === "files-host");
+      const hostTel = filesHost && filesHost.telemetry;
+      const plexRow = infra.find((s) => s.id === "plex");
+      const plexTel = plexRow && plexRow.telemetry;
+      const mobileRow = infra.find((s) => s.id === "mobile-api");
+      const mobileTel = mobileRow && mobileRow.telemetry;
+      const incSummary = (st && st.incident_summary) || {};
+
+      if (hostTel || plexTel || mobileRow) {
+        const cards = [];
+        if (hostTel) {
+          const ramPct = Number(hostTel.mem_used_pct || 0);
+          const swapPct = Number(hostTel.swap_used_pct || 0);
+          const cpuPct = Number(hostTel.cpu_pct || 0);
+          const iowPct = Number(hostTel.iowait_pct || 0);
+          cards.push(el("section", { class: "glass-card" }, [
+            el("div", { class: "card-head" }, [
+              el("h3", { class: "card-title", text: "FILES NAS Resource Pressure" }),
+              statusPill(filesHost.status, severityKind(filesHost.status)),
+            ]),
+            meterRow("RAM Used", `${ramPct.toFixed(0)}% (${Math.round(hostTel.mem_available_mb || 0)} MB avail)`, ramPct, ramPct >= 90 ? "crit" : ramPct >= 80 ? "warn" : ""),
+            meterRow("Swap Used", `${swapPct.toFixed(0)}% (${Math.round(hostTel.swap_used_mb || 0)} / ${Math.round(hostTel.swap_total_mb || 0)} MB · in ${Number(hostTel.swap_in_per_sec || 0).toFixed(0)}/s · out ${Number(hostTel.swap_out_per_sec || 0).toFixed(0)}/s)`, swapPct, swapPct >= 60 ? "crit" : swapPct >= 30 ? "warn" : ""),
+            meterRow("CPU / I/O Wait", `CPU ${cpuPct.toFixed(0)}% · IOwait ${iowPct.toFixed(0)}% · Pressure ${Number(hostTel.memory_pressure_score || 0).toFixed(0)}%`, Math.min(100, cpuPct + iowPct), iowPct >= 25 ? "crit" : iowPct >= 10 ? "warn" : ""),
+            el("p", { class: "mono-muted", text: `Disk Await: ${Number(hostTel.disk_await_ms || 0).toFixed(1)} ms (util ${Number(hostTel.disk_util_pct || 0).toFixed(0)}%) · Load: ${Number(hostTel.load_1m || 0).toFixed(2)} / ${Number(hostTel.load_5m || 0).toFixed(2)} · Vol1 ${Number(hostTel.volume1_used_pct || 0).toFixed(0)}% (${Number(hostTel.volume1_free_gb || 0).toFixed(0)} GB free)` }),
+          ]));
+        }
+        if (plexTel) {
+          cards.push(el("section", { class: "glass-card" }, [
+            el("div", { class: "card-head" }, [
+              el("h3", { class: "card-title", text: `Plex Media Server (${plexTel.host || "Host"})` }),
+              statusPill(plexRow.status, severityKind(plexRow.status)),
+            ]),
+            el("div", { class: "feed-list" }, [
+              el("div", { class: "feed-item" }, [el("span", { text: "API Latency" }), el("span", { class: "mono", text: `${Math.round(plexTel.latency_ms || 0)} ms` })]),
+              el("div", { class: "feed-item" }, [el("span", { text: "Active Streams" }), el("span", { class: "mono", text: `${plexTel.active_streams ?? 0} (${plexTel.local_streams ?? 0} LAN · ${plexTel.remote_streams ?? 0} WAN)` })]),
+              el("div", { class: "feed-item" }, [el("span", { text: "Direct Play / Stream / Transcode (HW/SW)" }), el("span", { class: "mono", text: `${plexTel.direct_play ?? 0} / ${plexTel.direct_stream ?? 0} / ${plexTel.hw_transcoding ?? 0} HW · ${plexTel.sw_transcoding ?? 0} SW` })]),
+              el("div", { class: "feed-item" }, [el("span", { text: "HW Accel / Errors / Resources" }), el("span", { class: "mono", text: `${plexTel.hw_acceleration_enabled === true ? "Enabled" : plexTel.hw_acceleration_enabled === false ? "Disabled" : "Unknown"} · ${plexTel.playback_errors ?? 0} err${plexTel.mem_mb ? " · " + Math.round(plexTel.mem_mb) + " MB" : ""}${plexTel.gpu_video_util_pct !== null && plexTel.gpu_video_util_pct !== undefined ? " · GPU " + Math.round(plexTel.gpu_video_util_pct) + "%" : ""}` })]),
+            ]),
+          ]));
+        }
+        if (mobileRow) {
+          cards.push(el("section", { class: "glass-card" }, [
+            el("div", { class: "card-head" }, [
+              el("h3", { class: "card-title", text: "ASTRA Mobile & Push Health" }),
+              statusPill(mobileRow.status, severityKind(mobileRow.status)),
+            ]),
+            el("div", { class: "feed-list" }, [
+              el("div", { class: "feed-item" }, [el("span", { text: "Dispatcher / Feed" }), el("span", { class: "mono", text: mobileTel ? `${mobileTel.dispatcher_status} · ${mobileTel.feed_current ? "current" : "stale"}` : (mobileRow.observations && mobileRow.observations.heartbeat) || "unknown" })]),
+              el("div", { class: "feed-item" }, [el("span", { text: "Connected Push Devices" }), el("span", { class: "mono", text: mobileTel ? `${mobileTel.active_subscriptions_count} active (${mobileTel.expired_subscriptions_count} expired)` : "—" })]),
+              el("div", { class: "feed-item" }, [el("span", { text: "Last Successful Delivery" }), el("span", { class: "mono", text: mobileTel && mobileTel.last_successful_delivery_at ? fmtRelative(mobileTel.last_successful_delivery_at) : "None yet" })]),
+              el("div", { class: "feed-item" }, [el("span", { text: "Errors (1h) / Queue / Deduped" }), el("span", { class: "mono", text: mobileTel ? `${mobileTel.delivery_failures_1h} err · ${mobileTel.queue_depth} queued · ${mobileTel.deduplicated_count} deduped` : "—" })]),
+              el("div", { class: "feed-item" }, [el("span", { text: "Active Incidents" }), el("span", { class: "mono", text: `${incSummary.open ?? 0} open (${(incSummary.open_by_severity && incSummary.open_by_severity.critical) || 0} critical)` })]),
+            ]),
+          ]));
+        }
+        container.appendChild(el("div", { class: "view-grid-2", style: "margin-bottom:16px" }, cards));
+      }
+
+      container.appendChild(el("section", { class: "glass-card" }, [
+        el("div", { class: "card-head" }, [
+          el("div", {}, [
+            el("h3", { class: "card-title", text: "FILES NAS & Media Stack" }),
+            el("span", { class: "card-subtitle", text: "Sonarr, Radarr, Prowlarr, qBittorrent/Gluetun, Music Assistant, and Plex" }),
+          ]),
+        ]),
+        infra.length
+          ? el("div", { class: "data-table-wrap" }, el("table", { class: "data-table" }, [
+              el("thead", {}, el("tr", {}, [
+                el("th", { text: "Service" }),
+                el("th", { text: "Status" }),
+                el("th", { text: "Auth" }),
+                el("th", { text: "Details" }),
+                el("th", { text: "Checked" }),
+              ])),
+              el("tbody", {}, infra.map((s) =>
+                el("tr", {}, [
+                  el("td", { class: "mono", text: s.name }),
+                  el("td", {}, statusPill(s.status, severityKind(s.status))),
+                  el("td", { class: "mono-muted", text: s.auth || "—" }),
+                  el("td", { text: (s.details || []).join(" · ") || "—" }),
+                  el("td", { class: "mono-muted", text: fmtRelative(s.checked) }),
+                ])
+              )),
+            ]))
+          : el("div", { class: "empty-state", text: "Infrastructure monitor has not reported service rows yet." }),
+      ]));
+    }
+  }
+
+  function renderIntelligence(container) {
+    const st = state.status;
+    const intel = (st && st.intelligence) || {};
+    const perf = (st && st.performance) || [];
+
+    const avgStage = (stageName) => {
+      const rows = perf.filter((p) => p.stage === stageName && typeof p.ms === "number");
+      return rows.length ? Math.round(rows.reduce((a, b) => a + b.ms, 0) / rows.length) + " ms" : "—";
     };
-    label.append(check, document.createTextNode(' ' + device.name));
-    return label;
-  }));
-}
-function showAdultCatalog() {
-  const rows = $('adult-browser-sites');
-  rows.replaceChildren(...adultCatalog.sites.map((site,index) => {
-    const row = el('div',undefined,'adult-site');
-    const name = document.createElement('input'), url = document.createElement('input');
-    for (const [field, key, limit] of [[name,'name',70],[url,'url',700]]) {
-      field.required = true; field.maxLength = limit; field.value = site[key];
-      field.setAttribute('aria-label','Website ' + (index+1) + ' ' + key);
-      field.oninput = () => {site[key] = field.value; adminDirty = true; adminNotice('Unsaved changes');};
+    const latestInf = perf.find((p) => p.stage === "Inference") || {};
+    const timings = latestInf.timings || {};
+
+    container.appendChild(el("div", { class: "hero-strip" }, [
+      el("div", {}, [
+        el("h2", { class: "hero-heading" }, ["Intelligence ", el("span", { class: "accent", text: "Pipeline" })]),
+        el("p", { class: "hero-sub", text: `Model: ${intel.model || "—"} · TTS: ${intel.engine || "—"} (${intel.voice || "—"})` }),
+      ]),
+      statusPill(intel.primary_available === false ? "Fallback Route" : "ASTRA-2 Primary", intel.primary_available === false ? "warn" : "ok"),
+    ]));
+
+    const stages = [
+      { num: "01", name: "Wake Word", detail: "Terminal OpenWakeWord", active: false },
+      { num: "02", name: "STT (Whisper)", detail: "Avg " + avgStage("Recognition"), active: false },
+      { num: "03", name: "Reasoning", detail: `TTFT ${timings.first_token_ms ? Math.round(timings.first_token_ms) + "ms" : "—"} · ${intel.model || "Ollama"}`, active: st && st.activity === "inference" },
+      { num: "04", name: "Response", detail: "Avg " + avgStage("Inference"), active: false },
+      { num: "05", name: "TTS (Kokoro)", detail: "Avg " + avgStage("Synthesis"), active: st && st.activity === "speech" },
+      { num: "06", name: "Playback", detail: "Terminal Audio", active: false },
+    ];
+
+    container.appendChild(el("section", { class: "glass-card" }, [
+      el("div", { class: "card-head" }, [el("h3", { class: "card-title", text: "Voice & Reasoning Pipeline" })]),
+      el("div", { class: "pipeline-track" }, stages.map((s) =>
+        el("div", { class: "pipeline-stage" + (s.active ? " active" : "") }, [
+          el("span", { class: "pipeline-num", text: "STAGE " + s.num }),
+          el("span", { class: "pipeline-name", text: s.name }),
+          el("span", { class: "pipeline-detail", text: s.detail }),
+        ])
+      )),
+    ]));
+
+    container.appendChild(el("section", { class: "glass-card" }, [
+      el("div", { class: "card-head" }, [el("h3", { class: "card-title", text: "Recent Inference & Speech Telemetry" })]),
+      perf.length
+        ? el("div", { class: "data-table-wrap" }, el("table", { class: "data-table" }, [
+            el("thead", {}, el("tr", {}, [
+              el("th", { text: "Stage" }),
+              el("th", { text: "Host" }),
+              el("th", { text: "Duration" }),
+              el("th", { text: "Tokens (In / Out)" }),
+              el("th", { text: "When" }),
+            ])),
+            el("tbody", {}, perf.slice(0, 20).map((p) =>
+              el("tr", {}, [
+                el("td", { text: p.stage }),
+                el("td", { class: "mono", text: p.host || "—" }),
+                el("td", { class: "mono", text: p.ms + " ms" }),
+                el("td", { class: "mono-muted", text: p.input_tokens !== undefined ? `${p.input_tokens} / ${p.output_tokens}` : "—" }),
+                el("td", { class: "mono-muted", text: fmtRelative(p.at) }),
+              ])
+            )),
+          ]))
+        : el("div", { class: "empty-state", text: "No voice or inference turns recorded in the current window." }),
+    ]));
+  }
+
+  function renderDevices(container) {
+    const terms = (state.status && state.status.terminals) || [];
+    const music = (state.status && state.status.music) || {};
+    const streamsByTerm = music.active_streams_by_terminal || {};
+
+    container.appendChild(el("div", { class: "hero-strip" }, [
+      el("div", {}, [
+        el("h2", { class: "hero-heading" }, ["Device ", el("span", { class: "accent", text: "Fleet" })]),
+        el("p", { class: "hero-sub", text: "Registered ASTRA Android terminals and satellite endpoints" }),
+      ]),
+      el("button", { type: "button", class: "btn-secondary btn-sm", text: "Manage Profiles in Personality Lab", onClick: () => navigate("personality") }),
+    ]));
+
+    if (!terms.length) {
+      container.appendChild(el("div", { class: "glass-card empty-state", text: "No terminals have registered with ASTRA Core yet." }));
+      return;
     }
-    url.type = 'url';
-    const check = document.createElement('input');
-    check.type = 'checkbox'; check.checked = site.enabled;
-    const label = el('label',undefined,'check');
-    label.append(check,document.createTextNode(' Enabled'));
-    check.onchange = () => {site.enabled = check.checked; adminDirty = true; adminNotice('Unsaved changes');};
-    function move(target) {
-      if (target<0 || target>=adultCatalog.sites.length) return;
-      adultCatalog.sites.splice(target,0,...adultCatalog.sites.splice(index,1));
-      adminDirty = true; adminNotice('Unsaved changes'); showAdultCatalog();
+
+    container.appendChild(el("div", { class: "view-grid-2" }, terms.map((t) =>
+      el("section", { class: "glass-card" }, [
+        el("div", { class: "card-head" }, [
+          el("div", {}, [
+            el("h3", { class: "card-title", text: t.name }),
+            el("span", { class: "card-subtitle", text: "Profile: " + t.profile }),
+          ]),
+          statusPill(t.online ? "Online" : "Stale", t.online ? "ok" : "warn"),
+        ]),
+        el("div", { class: "feed-list" }, [
+          el("div", { class: "feed-item" }, [
+            el("span", { class: "muted", text: "Last Heartbeat" }),
+            el("span", { class: "mono", text: fmtRelative(t.seen) }),
+          ]),
+          el("div", { class: "feed-item" }, [
+            el("span", { class: "muted", text: "Active Music Streams" }),
+            el("span", { class: "mono", text: String(streamsByTerm[t.id] || streamsByTerm[t.name] || 0) }),
+          ]),
+        ]),
+      ])
+    )));
+  }
+
+  function requireAdminBanner(title, desc) {
+    return el("div", { class: "lock-banner" }, [
+      el("div", {}, [
+        el("strong", { text: title || "Administration Session Locked" }),
+        el("p", { class: "card-subtitle", text: desc || "Unlock with the ASTRA master password to view or modify protected settings." }),
+      ]),
+      el("button", { type: "button", class: "btn-primary btn-sm", text: "Unlock Session", onClick: openUnlock }),
+    ]);
+  }
+
+  function navigate(viewId, opts) {
+    const resolved = LEGACY_ROUTES[viewId] || viewId;
+    state.view = resolved;
+    localStorage.setItem("nexus_view", resolved);
+    if (!opts || opts.push !== false) {
+      try {
+        const u = new URL(window.location.href);
+        u.searchParams.set("view", resolved);
+        window.history.pushState({ view: resolved }, "", u.pathname + u.search);
+      } catch (_) {}
     }
-    const up = button('Up',()=>move(index-1));
-    const down = button('Down',()=>move(index+1));
-    up.disabled = index===0;
-    down.disabled = index===adultCatalog.sites.length-1;
-    row.append(name,url,label,up,down,button('Remove',()=>{
-      adultCatalog.sites.splice(index,1);
-      adminDirty = true; adminNotice('Unsaved changes'); showAdultCatalog();
-    }));
-    return row;
-  }));
-  $('adult-browser-add').disabled = adultCatalog.sites.length >= 30;
-}
-async function loadAdultBrowser() {
-  adultCatalog = await (await adminRequest('adult-browser')).json();
-  showAdultDevices(adultCatalog.devices);
-  showAdultCatalog();
-  $('adult-browser-panel').hidden = false;
-  adminDirty = false;
-  adminNotice('Saved websites loaded.');
-}
-$('adult-browser-add').onclick = () => {
-  adultCatalog.sites.push({id:'',name:'',url:'https://',enabled:true});
-  adminDirty = true; adminNotice('Unsaved changes'); showAdultCatalog();
-  $('adult-browser-sites').lastElementChild.firstElementChild.focus();
-};
-$('adult-browser-form').onsubmit = event => {
-  event.preventDefault();
-  runAdmin(async () => {
-    const {revision,sites} = adultCatalog;
-    adultCatalog = await (await adminRequest('adult-browser','PUT',{revision,sites})).json();
-    showAdultCatalog();
-    showAdultDevices(adultCatalog.devices);
-    adminDirty = false;
-    adminNotice('Websites saved.');
-  });
-};
+    renderSidebar();
+    updateTopbar();
+    renderCurrentView(true);
+  }
+
+  function renderCurrentView(force) {
+    const isLiveView = ["overview", "infrastructure", "intelligence", "devices"].includes(state.view);
+    const initialMount = state.dirtyRender;
+    if (!force && !initialMount && !isLiveView) return;
+    const main = document.getElementById("main-content");
+    if (!main) return;
+    if (!force && !initialMount && !isLiveView) return;
+
+    // Never disrupt an active form/input interaction during background telemetry polls
+    const ae = document.activeElement;
+    if (!force && !initialMount && ae && main.contains(ae) && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)) {
+      return;
+    }
+
+    const prevWinY = window.scrollY;
+    const prevMainTop = main.scrollTop;
+    const scrollParent = main.parentElement;
+    const prevParentTop = scrollParent ? scrollParent.scrollTop : 0;
+
+    const frag = document.createDocumentFragment();
+    const custom = state.views[state.view];
+    try {
+      if (typeof custom === "function") {
+        custom(frag);
+      } else if (state.view === "infrastructure") {
+        renderInfrastructure(frag);
+      } else if (state.view === "intelligence") {
+        renderIntelligence(frag);
+      } else if (state.view === "devices") {
+        renderDevices(frag);
+      } else if (state.view === "overview") {
+        renderOverview(frag);
+      } else {
+        frag.appendChild(el("section", { class: "glass-card form-error", role: "alert" }, [
+          el("h2", { text: "Route Not Implemented: " + state.view }),
+          el("p", { text: "This destination does not have a registered view implementation." }),
+          el("button", { type: "button", class: "btn-primary btn-sm", text: "Return to Command Center", onClick: () => navigate("command-center") }),
+        ]));
+      }
+    } catch (renderErr) {
+      _sendFrontendReport({
+        surface_id: state.view || "unknown",
+        widget_id: "view-render",
+        kind: "js_error",
+        ok: false,
+        status: "error",
+        message: renderErr && renderErr.message ? renderErr.message : String(renderErr),
+      });
+      const errFrag = document.createDocumentFragment();
+      errFrag.appendChild(el("section", { class: "glass-card form-error", role: "alert" }, [
+        el("h2", { text: "Screen Render Error: " + state.view }),
+        el("p", { text: renderErr && renderErr.message ? renderErr.message : "An unexpected UI rendering error occurred." }),
+        el("div", { style: "display:flex;gap:8px;margin-top:8px" }, [
+          el("button", { type: "button", class: "btn-primary btn-sm", text: "Retry Render", onClick: () => renderCurrentView(true) }),
+          el("button", { type: "button", class: "btn-ghost btn-sm", text: "Open Reliability", onClick: () => navigate("reliability") }),
+        ]),
+      ]));
+      main.replaceChildren(errFrag);
+      state.dirtyRender = false;
+      return;
+    }
+    main.replaceChildren(frag);
+    state.dirtyRender = false;
+
+    if (!force && !initialMount) {
+      if (scrollParent) scrollParent.scrollTop = prevParentTop;
+      main.scrollTop = prevMainTop;
+      if (window.scrollY !== prevWinY) window.scrollTo(window.scrollX, prevWinY);
+    }
+  }
+
+  function mountTerminalIframe(slot) {
+    if (!slot) return;
+    if (slot.querySelector("iframe")) return;
+    const iframe = el("iframe", {
+      src: "http://127.0.0.1:8767/?embedded=1",
+      class: "terminal-frame",
+      title: "ASTRA Remote Terminal",
+    });
+    slot.appendChild(iframe);
+  }
+
+  function toggleDrawer() {
+    const drawer = document.getElementById("terminal-drawer");
+    const btn = document.getElementById("quick-terminal-btn");
+    state.drawerOpen = !state.drawerOpen;
+    drawer.hidden = !state.drawerOpen;
+    btn.setAttribute("aria-expanded", String(state.drawerOpen));
+    if (state.drawerOpen) {
+      mountTerminalIframe(document.getElementById("drawer-terminal-slot"));
+    }
+  }
+
+  function openUnlock() {
+    const dlg = document.getElementById("unlock-dialog");
+    const err = document.getElementById("unlock-error");
+    const pwd = document.getElementById("unlock-password");
+    err.hidden = true;
+    pwd.value = "";
+    dlg.showModal();
+    pwd.focus();
+    if (typeof requestAnimationFrame === "function") {
+      requestAnimationFrame(() => pwd.focus());
+    }
+  }
+
+  function openModal(title, bodyNode) {
+    const dlg = document.getElementById("modal-dialog");
+    document.getElementById("modal-title").textContent = title;
+    const body = document.getElementById("modal-body");
+    body.textContent = "";
+    if (bodyNode) body.appendChild(bodyNode);
+    dlg.showModal();
+  }
+
+  function openPalette() {
+    const dlg = document.getElementById("palette-dialog");
+    const input = document.getElementById("palette-input");
+    input.value = "";
+    renderPaletteResults("");
+    dlg.showModal();
+    input.focus();
+  }
+
+  function renderPaletteResults(query) {
+    const list = document.getElementById("palette-results");
+    list.textContent = "";
+    const q = query.trim().toLowerCase();
+    const commands = [];
+    for (const g of NAV_GROUPS) {
+      for (const item of g.items) {
+        commands.push({ label: item.label, hint: g.group, action: () => navigate(item.id) });
+      }
+    }
+    commands.push(
+      { label: "Toggle Quick Remote Terminal", hint: "Action", action: toggleDrawer },
+      { label: state.session.unlocked ? "Lock Admin Session" : "Unlock Admin Session", hint: "Security", action: () => state.session.unlocked ? lockSession() : openUnlock() },
+      { label: "Refresh Telemetry Now", hint: "Action", action: () => pollStatus(true) }
+    );
+    const matches = commands.filter((c) => !q || c.label.toLowerCase().includes(q) || c.hint.toLowerCase().includes(q));
+    for (const m of matches) {
+      list.appendChild(el("button", {
+        type: "button",
+        class: "palette-item",
+        onClick: () => { document.getElementById("palette-dialog").close(); m.action(); },
+      }, [el("span", { text: m.label }), el("span", { class: "mono-muted", text: m.hint })]));
+    }
+    if (q.length >= 2) {
+      api("/nexus-api/search?q=" + encodeURIComponent(q)).then((res) => {
+        if (document.getElementById("palette-input").value.trim().toLowerCase() !== q) return;
+        for (const item of (res.results || []).slice(0, 12)) {
+          list.appendChild(el("button", {
+            type: "button",
+            class: "palette-item",
+            onClick: () => {
+              document.getElementById("palette-dialog").close();
+              if (item.view === "service-detail" && window.NexusPlatform) window.NexusPlatform.openService(item.param);
+              else navigate(item.view);
+            },
+          }, [el("span", { text: item.label }), el("span", { class: "mono-muted", text: `${item.kind} · ${item.hint}` })]));
+        }
+      }).catch(() => {});
+    }
+  }
+
+  async function lockSession() {
+    try {
+      await api("/nexus-admin/session", { method: "DELETE" });
+      state.session = { unlocked: false, remaining: 0 };
+      toast("Administration session locked.");
+      renderSidebar();
+      updateTopbar();
+      renderCurrentView(true);
+    } catch (e) {
+      toast(e.message, true);
+    }
+  }
+
+  async function checkSession() {
+    try {
+      const s = await api("/nexus-admin/session");
+      state.session = s;
+      if (s.unlocked && !state.recovery) {
+        state.recovery = await api("/nexus-admin/recovery").catch(() => null);
+      }
+    } catch (_) {
+      state.session = { unlocked: false, remaining: 0 };
+    }
+    updateSessionUI();
+    renderSidebar();
+  }
+
+  async function pollStatus(manual) {
+    try {
+      const [status, aegis] = await Promise.all([
+        api("/nexus-api/status"),
+        api("/nexus-api/aegis").catch(() => state.aegis),
+      ]);
+      state.status = status;
+      state.aegis = aegis;
+      document.getElementById("last-refresh").textContent = "Synced " + new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+      renderSidebar();
+      updateTopbar();
+      renderCurrentView(false);
+      if (manual) toast("Telemetry refreshed.");
+    } catch (e) {
+      toast("Telemetry sync failed: " + e.message, true);
+    }
+  }
+
+  function updateClock() {
+    const now = new Date();
+    const t = document.getElementById("clock-time");
+    const d = document.getElementById("clock-date");
+    if (t) t.textContent = now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    if (d) d.textContent = now.toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" });
+  }
+
+  function applyPrefs() {
+    document.body.dataset.motion = state.prefs.reducedMotion ? "off" : "on";
+    document.getElementById("app-shell").classList.toggle("sidebar-compact", state.prefs.compactSidebar);
+    const collapseBtn = document.getElementById("sidebar-collapse");
+    if (collapseBtn) collapseBtn.setAttribute("aria-expanded", String(!state.prefs.compactSidebar));
+  }
+
+  function init() {
+    applyPrefs();
+    renderSidebar();
+    updateTopbar();
+    updateClock();
+    setInterval(updateClock, 15000);
+
+    document.getElementById("sidebar-collapse").addEventListener("click", () => {
+      state.prefs.compactSidebar = !state.prefs.compactSidebar;
+      localStorage.setItem("nexus_compact", state.prefs.compactSidebar ? "1" : "0");
+      applyPrefs();
+    });
+    document.getElementById("mobile-menu-btn").addEventListener("click", () => {
+      document.getElementById("sidebar").classList.add("mobile-open");
+    });
+    document.getElementById("sidebar-close-mobile").addEventListener("click", () => {
+      document.getElementById("sidebar").classList.remove("mobile-open");
+    });
+    document.getElementById("open-palette").addEventListener("click", openPalette);
+    document.getElementById("palette-close").addEventListener("click", () => document.getElementById("palette-dialog").close());
+    document.getElementById("palette-input").addEventListener("input", (e) => renderPaletteResults(e.target.value));
+
+    document.getElementById("session-btn").addEventListener("click", () => {
+      if (state.session.unlocked) lockSession(); else openUnlock();
+    });
+    document.getElementById("unlock-close").addEventListener("click", () => document.getElementById("unlock-dialog").close());
+    document.getElementById("unlock-cancel").addEventListener("click", () => document.getElementById("unlock-dialog").close());
+    document.getElementById("unlock-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const err = document.getElementById("unlock-error");
+      const pwd = document.getElementById("unlock-password").value;
+      err.hidden = true;
+      try {
+        const res = await api("/nexus-admin/session", { method: "POST", body: { password: pwd } });
+        state.session = res;
+        document.getElementById("unlock-dialog").close();
+        toast("Administration unlocked for 30 minutes.");
+        await checkSession();
+        renderCurrentView(true);
+      } catch (ex) {
+        err.textContent = ex.message;
+        err.hidden = false;
+      }
+    });
+
+    document.getElementById("modal-close").addEventListener("click", () => document.getElementById("modal-dialog").close());
+    document.getElementById("quick-terminal-btn").addEventListener("click", toggleDrawer);
+    document.getElementById("drawer-close").addEventListener("click", toggleDrawer);
+    document.getElementById("drawer-open-full").addEventListener("click", () => {
+      if (state.drawerOpen) toggleDrawer();
+      navigate("terminal");
+    });
+
+    const alertsBtn = document.getElementById("alerts-btn");
+    const alertsPop = document.getElementById("alerts-popover");
+    alertsBtn.addEventListener("click", () => {
+      const open = alertsPop.hidden;
+      alertsPop.hidden = !open;
+      alertsBtn.setAttribute("aria-expanded", String(open));
+      if (open) {
+        const body = document.getElementById("alerts-popover-body");
+        body.textContent = "";
+        const alerts = computeAlerts();
+        body.appendChild(alerts.length
+          ? el("div", { class: "feed-list" }, alerts.map((a) =>
+              el("div", { class: "feed-item" }, [
+                el("div", { class: "feed-item-main" }, [el("div", { class: "feed-item-title", text: a.title }), el("div", { class: "feed-item-meta", text: a.source })]),
+                el("button", { type: "button", class: "btn-ghost btn-sm", text: "Open", onClick: () => { alertsPop.hidden = true; navigate(a.view); } }),
+              ])
+            ))
+          : el("div", { class: "empty-state", text: "All monitored systems clear." }));
+      }
+    });
+    document.getElementById("alerts-view-all").addEventListener("click", () => {
+      alertsPop.hidden = true;
+      navigate("recovery");
+    });
+
+    window.addEventListener("popstate", (e) => {
+      const target = (e.state && e.state.view) || new URLSearchParams(window.location.search).get("view") || "command-center";
+      navigate(target, { push: false });
+    });
+
+    window.addEventListener("keydown", (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        openPalette();
+      } else if (e.ctrlKey && e.key === "`") {
+        e.preventDefault();
+        toggleDrawer();
+      }
+    });
+
+    window.addEventListener("message", (e) => {
+      if (e.origin !== "http://127.0.0.1:8767") return;
+      if (e.data === "nexus-terminal-expand") {
+        if (state.drawerOpen) toggleDrawer();
+        navigate("terminal");
+      } else if (e.data === "nexus-terminal-minimize" && state.drawerOpen) {
+        toggleDrawer();
+      }
+    });
+
+    window.addEventListener("error", (ev) => {
+      _sendFrontendReport({
+        surface_id: state.view || "unknown",
+        widget_id: "window",
+        kind: "js_error",
+        ok: false,
+        status: "error",
+        message: ev && ev.message ? ev.message : "Uncaught window error",
+      });
+    });
+    window.addEventListener("unhandledrejection", (ev) => {
+      const reason = ev && ev.reason;
+      _sendFrontendReport({
+        surface_id: state.view || "unknown",
+        widget_id: "promise",
+        kind: "js_error",
+        ok: false,
+        status: "error",
+        message: reason && reason.message ? reason.message : String(reason || "Unhandled rejection"),
+      });
+    });
+
+    checkSession().then(() => pollStatus(true));
+    setInterval(() => pollStatus(false), Math.max(3000, state.prefs.pollMs));
+  }
+
+  const _knownSurfaceIds = new Set(NAV_GROUPS.flatMap((g) => g.items.map((i) => i.id)));
+
+  window.NEXUS = {
+    state,
+    el,
+    svgEl,
+    api,
+    toast,
+    navigate,
+    openUnlock,
+    openModal,
+    statusPill,
+    severityKind,
+    meterRow,
+    fmtBytes,
+    fmtDuration,
+    fmtRelative,
+    requireAdminBanner,
+    mountTerminalIframe,
+    applyPrefs,
+    checkSession,
+    pollStatus,
+    renderDevices,
+    renderIntelligence,
+    reportWidgetHealth,
+    registerView(id, fn, meta) {
+      state.views[id] = fn;
+      if (id && !_knownSurfaceIds.has(id)) {
+        _knownSurfaceIds.add(id);
+        const m = meta || {};
+        fetch("/nexus-api/reliability/register-surface", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            id,
+            label: m.label || id,
+            group: m.group || "EXTENSIONS",
+            endpoints: Array.isArray(m.endpoints) ? m.endpoints : [],
+            dependencies: Array.isArray(m.dependencies) ? m.dependencies : ["core-db"],
+            freshness_sec: Number(m.freshness_sec || 300),
+          }),
+          credentials: "same-origin",
+        }).catch(() => {});
+      }
+    },
+  };
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
+  else init();
+})();

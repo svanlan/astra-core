@@ -33,7 +33,7 @@ class MediaArgs(BaseModel):
 
 class TimerArgs(BaseModel):
     model_config=ConfigDict(extra='forbid')
-    action: Literal['create','list','cancel']
+    action: Literal['create','list','cancel','pause','resume','add']
     seconds: int | None=Field(default=None,strict=True,ge=1,le=86400)
     label: str=Field(default='Timer',max_length=120)
     id: str=Field(default='',max_length=36,pattern=r'^[a-f0-9-]*$')
@@ -101,6 +101,10 @@ def parse_command(text, previous=None):
         return ToolCall(name='unavailable',arguments={'feature':'Weather'})
     if value in {'list timers','show timers','what timers are running','timers'}:
         return ToolCall(name='timer',arguments={'action':'list'})
+    timer_control=re.fullmatch(r'(pause|resume|cancel) (?:the )?(?:(.+?) )?timer',value)
+    if timer_control:return ToolCall(name='timer',arguments={'action':timer_control[1],'label':timer_control[2] or ''})
+    timer_add=re.fullmatch(r'add (\d+) (seconds?|minutes?|hours?) to (?:the )?(?:(.+?) )?timer',value)
+    if timer_add:return ToolCall(name='timer',arguments={'action':'add','label':timer_add[3] or '', 'seconds':int(timer_add[1])*{'second':1,'minute':60,'hour':3600}[timer_add[2].rstrip('s')]})
     match=re.fullmatch(r'(?:set|start) (?:a |an )?(\d+)\s*[- ]?(seconds?|minutes?|hours?) timer(?: (?:called|for) (.{1,120}))?',value)
     reminder=re.fullmatch(r'remind me in (\d+) (seconds?|minutes?|hours?) to (.{1,120})',raw,re.I)
     if match or reminder:
@@ -289,13 +293,15 @@ class AssistantTools:
                 await self.begin(terminal,request_id,digest)
                 timers=await asyncio.to_thread(self.store.timers,terminal,label=arg.label,seconds=arg.seconds,request_id=request_id)
                 return self.result(f'{arg.label} set for {arg.seconds} seconds. Alerts are delivered while ASTRA is open.','timer',timers=timers)
-            if arg.action=='cancel':
-                if not arg.id:raise ValueError('Specify timer ID.')
+            if arg.action in ('cancel','pause','resume','add'):
                 before=await asyncio.to_thread(self.store.timers,terminal)
-                if not any(item['id']==arg.id for item in before):return self.result('That timer is not active for this terminal.','timer','unavailable')
+                matches=[t for t in before if (t['id']==arg.id if arg.id else not arg.label or t['label'].casefold()==arg.label.casefold())]
+                if len(matches)!=1:return self.result('Specify one named active or paused timer.','timer','clarification_required')
                 await self.begin(terminal,request_id,digest)
-                after=await asyncio.to_thread(self.store.timers,terminal,cancel=arg.id)
-                return self.result('Timer cancelled.','timer',timers=after)
+                change={arg.action:matches[0]['id']}
+                if arg.action=='add':change['extra_seconds']=arg.seconds
+                after=await asyncio.to_thread(self.store.timers,terminal,**change)
+                return self.result('Timer '+{'cancel':'cancelled','pause':'paused','resume':'resumed','add':'extended'}[arg.action]+'.','timer',timers=after)
             timers=await asyncio.to_thread(self.store.timers,terminal)
             return self.result('No active timers.' if not timers else '\n'.join(f"{item['label']}: {max(0,round(item['due']-time.time()))} seconds remaining / {item['id']}" for item in timers),'timer',timers=timers)
         if call.name=='observatory':

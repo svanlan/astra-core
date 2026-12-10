@@ -22,10 +22,10 @@ ScrollView {
         core.watchHome(watchingHome)
     }
     onNeedsHomeChanged: if (deck.ready) syncHome()
-    readonly property real heroHeight: Math.max(300, (height - edit.height - Theme.gap) * 0.66)
+    readonly property real heroHeight: Math.max(300, (height - 4) * 0.66)
     readonly property var modules: DashboardRegistry.ordered(terminalId)
     contentWidth: availableWidth
-    contentHeight: deck.height + edit.implicitHeight + Theme.gap + 4
+    contentHeight: deck.height + 4
     background: Rectangle { color: Theme.background }
     clip: true
     Component.onCompleted: {
@@ -47,21 +47,14 @@ ScrollView {
         target: screen.core
         function onConnectionChanged() { screen.refreshVisible() }
     }
-    TerminalButton {
-        id: edit
-        x: 2; y: 2
-        text: "Customize COMMAND"
-        glyphName: "settings"
-        onClicked: screen.editRequested()
-    }
     Item {
         id: deck
         property bool ready: false
-        x: 2; y: edit.y + edit.height + Theme.gap
+        x: 2; y: 2
         width: screen.availableWidth-4
         readonly property real gap: 14
         readonly property real hero: screen.heroHeight
-        readonly property real bottomHeight: Math.max(140,screen.height-hero-gap-edit.height-Theme.gap-4)
+        readonly property real bottomHeight: Math.max(140,screen.height-hero-gap-4)
         readonly property real baseHeight: hero+gap+bottomHeight
         function stackedHeight(key) { return (key==="observatory"?340:key==="ai"?230:key==="audio"?240:210)*Theme.textScale }
         readonly property bool featuredFirst: screen.modules[0]?.key === "observatory"

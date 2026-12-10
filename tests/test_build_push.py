@@ -49,6 +49,22 @@ def test_upload_failure_prevents_activation(tmp_path, monkeypatch):
     assert not list((tmp_path / 'build/automatic-deploy').glob('*.tar.gz'))
 
 
+def test_archive_and_deployer_include_every_nexus_script(tmp_path):
+    import re
+    tool = load_tool()
+    web = tool.ROOT / 'astra_core/nexus_web'
+    scripts = set(re.findall(r'src="/nexus/(nexus[^"?]*\.js)', (web / 'index.html').read_text()))
+    assert len(scripts) > 4
+    archive = tmp_path / 'runtime.tar.gz'
+    tool.package(archive)
+    with tarfile.open(archive) as source:
+        names = set(source.getnames())
+    deployer = (tool.ROOT / 'deployment/ubuntu/deploy.sh').read_text()
+    for script in scripts:
+        assert 'astra_core/nexus_web/' + script in names
+        assert script in deployer
+
+
 def test_deployment_orders_upload_before_checked_remote_activation(tmp_path, monkeypatch):
     tool = load_tool()
     monkeypatch.setattr(tool, 'ROOT', tmp_path)
@@ -99,3 +115,24 @@ def test_apk_publishes_only_after_health_checks():
     assert 'deploy.sh' not in command
     with pytest.raises(ValueError):
         tool.remote_command(name, False, artifact=('42;false', artifact[1]))
+
+
+def test_apk_metadata_requires_verified_single_signer(tmp_path, monkeypatch):
+    tool = load_tool()
+    sdk = tmp_path / 'sdk'; binaries = sdk / 'build-tools' / '37.0.0'; binaries.mkdir(parents=True)
+    (binaries / 'aapt').touch(); (binaries / 'apksigner').touch()
+    monkeypatch.setenv('ANDROID_SDK_ROOT', str(sdk))
+    apk = tmp_path / 'test.apk'; apk.write_bytes(b'fixture')
+    def output(args, **kwargs):
+        if str(args[0]).endswith('aapt'):
+            return "package: name='org.astra.terminal' versionCode='94' versionName='0.8.5'\nsdkVersion:'28'\nnative-code: 'arm64-v8a'\n"
+        return 'V2 Signer: certificate SHA-256 digest: ' + 'a'*64
+    monkeypatch.setattr(tool.subprocess, 'check_output', output)
+    result = tool.apk_metadata(apk)
+    assert result['signature_verified'] and result['signer_sha256'] == 'a'*64
+    assert result['min_sdk'] == 28 and result['abis'] == ['arm64-v8a']
+    def rejected(args, **kwargs):
+        if str(args[0]).endswith('apksigner'): raise subprocess.CalledProcessError(1, args)
+        return output(args, **kwargs)
+    monkeypatch.setattr(tool.subprocess, 'check_output', rejected)
+    with pytest.raises(subprocess.CalledProcessError): tool.apk_metadata(apk)

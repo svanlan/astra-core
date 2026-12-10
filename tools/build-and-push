@@ -31,7 +31,10 @@ def package(destination):
                 continue
             relative = path.relative_to(ROOT)
             web_asset = relative.parent == Path('astra_core/nexus_web') and path.name in {
-                'index.html', 'nexus.css', 'nexus.js', 'Rajdhani.ttf',
+                'index.html', 'nexus.css', 'nexus.js', 'nexus_admin_views.js', 'Rajdhani.ttf',
+                'nexus_actions.js', 'nexus_home.js', 'nexus_direct.js', 'nexus_platform.js',
+                'nexus_ops.js', 'nexus_infra.js', 'nexus_knowledge.js', 'nexus_exec.js', 'nexus_life.js', 'nexus_ioc.js',
+                'nexus_reliability.js',
             }
             if any(part.startswith('.') or part == '__pycache__' for part in relative.parts) or (
                     path.suffix not in ('.py', '.txt', '.sh') and not web_asset):
@@ -80,15 +83,25 @@ def apk_metadata(apk):
     match = re.match(r"package: name='org\.astra\.terminal' versionCode='([1-9][0-9]{0,8})' versionName='([^']+)'", output)
     if match is None:
         raise ValueError("Expected a versioned org.astra.terminal APK.")
+    apksigner = aapt.with_name("apksigner")
+    signed = subprocess.check_output([str(apksigner), "verify", "--print-certs", str(apk)], text=True)
+    certificate = sorted(set(re.findall(r"(?:Signer #\d+|V\d+ Signer):? certificate SHA-256 digest: ([0-9a-fA-F]{64})", signed)))
+    if len(certificate) != 1:
+        raise ValueError("Expected exactly one verified APK signing identity.")
     with apk.open("rb") as stream:
         checksum = hashlib.sha256()
         for block in iter(lambda: stream.read(1024 * 1024), b""):
             checksum.update(block)
         digest = checksum.hexdigest()
+    minimum = re.search(r"^sdkVersion:'(\d+)'", output, re.MULTILINE)
+    native = re.search(r"^native-code: (.+)$", output, re.MULTILINE)
     revision = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD"],
                               capture_output=True, text=True).stdout.strip()
     return {"package": "org.astra.terminal", "build": match[1], "version": match[2],
-            "sha256": digest, "source_revision": revision or None,
+            "min_sdk": int(minimum[1]) if minimum else 1,
+            "abis": re.findall(r"'([^']+)'", native[1]) if native else [],
+            "sha256": digest, "signer_sha256": certificate[0].lower(), "signature_verified": True,
+            "source_revision": revision or None,
             "published_at": datetime.now(timezone.utc).isoformat()}
 
 

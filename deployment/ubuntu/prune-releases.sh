@@ -20,7 +20,7 @@ prune_releases() {
         path="$root/$name"
         [[ -f $path/dependency-profile && -f $path/dependencies.txt && -x $path/.venv/bin/python ]] || continue
         recent=$((recent + 1))
-        if (( recent > keep )) && [[ $path != "$active" && $path != "$prior" ]]; then
+        if (( recent > keep )) && [[ $path != "$active" && $path != "$prior" && ! -e $path/.recovery-pin ]]; then
             candidates+=("$path")
         fi
     done <<< "$entries"

@@ -13,7 +13,8 @@ public:
  void setBusy(bool busy);
  void cancel();
  void finish();
- void startFollowUp();
+ void startFollowUp(int timeoutSeconds=8);
+ void setBargeIn(bool enabled){m_bargeIn=enabled;if(m_fallback)m_fallback->setBargeIn(enabled);}
  bool capturing()const{return m_capturing||(m_fallback&&m_fallback->capturing());}
  size_t retainedSamples()const{return m_ring.size()+m_audio.size()+(m_fallback?m_fallback->retainedSamples():0);}
 private:
@@ -30,5 +31,6 @@ private:
  long long m_lastGateVoice=-16000;
  bool m_decoding=false;
  int m_commandVoice=0;
- bool m_busy=false,m_capturing=false,m_finish=false;
+ bool m_busy=false,m_capturing=false,m_finish=false,m_bargeIn=false;
+ int m_initialSpeechSamples=16000*8,m_bargeSpeech=0;
 };

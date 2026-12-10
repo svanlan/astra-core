@@ -66,9 +66,10 @@ def prepare_speech(text):
     text = re.sub(r"(?<!\w)\*([^*\n]+)\*(?!\w)", r"\1", text)
     text = re.sub(r"\b(?=[\w.-]{32,}\b)(?=[\w.-]*[0-9_])[\w.-]+", " ", text)
     units = {"km": "kilometre", "cm": "centimetre", "mm": "millimetre", "kg": "kilogram",
-             "ms": "millisecond", "GB": "gigabyte", "MB": "megabyte"}
-    text = re.sub(r"\b(\d+(?:\.\d+)?)\s*(km|cm|mm|kg|ms|GB|MB)(?!\w)",
-                  lambda m: m[1] + " " + units[m[2]] + ("" if float(m[1]) == 1 else "s"), text)
+             "ms": "millisecond", "GB": "gigabyte", "MB": "megabyte",
+             "GHz": "gigahertz", "MHz": "megahertz", "kHz": "kilohertz"}
+    text = re.sub(r"\b(\d+(?:\.\d+)?)\s*(km|cm|mm|kg|ms|GB|MB|GHz|MHz|kHz)(?!\w)",
+                  lambda m: m[1] + " " + units[m[2]] + ("" if float(m[1]) == 1 or m[2].endswith("Hz") else "s"), text)
     return re.sub(r"\s+", " ", text).strip()
 
 
@@ -143,9 +144,20 @@ def create_app(config=None, recognizer=None, synthesizer=None, router=None, ligh
     async def lifespan(app):
         lighting.start()
         monitor_task = asyncio.create_task(app.state.infrastructure.poll())
+        for handler in list(app.router.on_startup):
+            result = handler()
+            if asyncio.iscoroutine(result):
+                await result
         try:
             yield
         finally:
+            for handler in list(app.router.on_shutdown):
+                try:
+                    result = handler()
+                    if asyncio.iscoroutine(result):
+                        await result
+                except Exception:
+                    pass
             monitor_task.cancel()
             await asyncio.gather(monitor_task, return_exceptions=True)
             await lighting.close()
@@ -202,7 +214,7 @@ def create_app(config=None, recognizer=None, synthesizer=None, router=None, ligh
     from .nexus_vault import Vault
     app.state.vault = Vault(admin)
     app.state.infrastructure = Monitor(admin, app.state.vault)
-    app.state.performance = deque(maxlen=60)
+    app.state.performance = deque(maxlen=500)
 
     claim_terminal, identity = install_routes(
         app, router, authenticate, read_json, ApiError, tools, observatory, media_sources,
@@ -346,6 +358,10 @@ def create_app(config=None, recognizer=None, synthesizer=None, router=None, ligh
     async def audition(text):
         return await render_speech(Speech(text=text))
 
-    install_admin_routes(app, admin, config, router, nexus_allowed, nexus_headers, read_json, ApiError, audition, terminals, identity, lighting)
+    install_admin_routes(app, admin, config, router, nexus_allowed, nexus_headers, read_json, ApiError, audition, terminals, identity, lighting, recognizer=recognizer, speech_gate=speech_gate)
 
+    from .mobile_read import install as install_mobile_read
+    install_mobile_read(app)
+    from .mobile_terminal import install as install_mobile_terminal
+    install_mobile_terminal(app, lighting, router, admin)
     return app

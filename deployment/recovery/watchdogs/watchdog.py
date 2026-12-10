@@ -53,7 +53,7 @@ def observe(role):
         result["speech"] = activity(unit("astra-kokoro.service"))
         if status:
             for row in status.get("infrastructure", []):
-                if row["id"] in {"sonarr", "radarr", "prowlarr", "qbittorrent", "music-assistant", "plex"}:
+                if row["id"] in {"sonarr", "radarr", "prowlarr", "qbittorrent", "music-assistant", "plex", "flaresolverr", "adguard-dns", "gluetun"}:
                     result[row["id"]] = row["status"]
             for row in status.get("terminals", []):
                 if row["name"] in {"ATLAS", "SOVEREIGN"}:

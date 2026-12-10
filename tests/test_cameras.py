@@ -203,3 +203,229 @@ def test_normalize_video_packet_repairs_missing_and_non_monotonic_timestamps():
 
     flush = SimpleNamespace(size=0, is_keyframe=False, pts=None, dts=None)
     assert not normalize_video_packet(flush, state, 3600)
+
+
+def test_inventory_reports_observed_camera_and_sound_health(monkeypatch):
+    from astra_core.home import cameras
+    from astra_core.home.client import HomeError
+
+    clock = [100.0]
+    monkeypatch.setattr(cameras, "time", SimpleNamespace(monotonic=lambda: clock[0]))
+    entity = cameras.BEDROOM
+    sensor = cameras.SOUND_TRIGGERS[entity]
+    monkeypatch.setattr(cameras, "load_sources", lambda: {
+        entity: {"address": "192.168.68.77", "username": "fixture", "password": "private"}})
+    sensor_state = ["off"]
+
+    async def states():
+        if sensor_state[0] is None:
+            raise HomeError("ha_offline", "Offline", 503)
+        return [{"entity_id": sensor, "state": sensor_state[0]}]
+
+    async def registry():
+        pass
+
+    async def identity(request):
+        return "tablet"
+
+    relay = object.__new__(cameras.TapoRelay)
+
+    async def start_relay(relays, selected):
+        relays[selected] = relay
+        return relay
+
+    monkeypatch.setattr(cameras, "start_relay", start_relay)
+    lighting = SimpleNamespace(client=SimpleNamespace(states=states), registry=registry,
+                               config=SimpleNamespace(enabled=True), live=True, devices={}, entities={})
+    app = FastAPI()
+    cameras.install_camera_routes(app, lighting, identity)
+    with TestClient(app) as client:
+        def row():
+            return client.get("/v1/cameras").json()["cameras"][0]
+
+        initial = row()
+        assert initial["health"]["configured"] and initial["online"] and initial["stream"]
+        assert initial["health"]["reachability"]["status"] == initial["health"]["video"]["status"] == "unknown"
+        assert initial["health"]["sound"]["status"] == "available"
+        assert client.post("/v1/cameras/play/" + entity).status_code == 200
+        relay.reachability = "reachable", 100
+        relay.video = "operational", 100
+        assert row()["health"]["reachability"]["status"] == "reachable"
+        assert row()["health"]["video"]["status"] == "operational"
+        lighting.live = False
+        assert row()["health"]["sound"]["status"] == "unavailable"
+        lighting.live = True
+        sensor_state[0] = "unavailable"
+        relay.reachability = relay.video = "unavailable", 100
+        failed = row()
+        assert not failed["online"] and failed["stream"] and failed["sound"]
+        assert [failed["health"][key]["status"] for key in ("reachability", "video", "sound")] == ["unavailable"] * 3
+        assert client.post("/v1/cameras/play/" + entity).status_code == 200
+        clock[0] += 31
+        sensor_state[0] = None
+        old = row()
+        assert old["online"] and old["sound"]
+        assert [old["health"][key]["status"] for key in ("reachability", "video", "sound")] == ["stale"] * 3
+
+
+def test_core_capacity_and_graceful_camera_listener_shutdown():
+    import asyncio
+    import socket
+    from contextlib import AsyncExitStack
+    import uvicorn
+    from fastapi.responses import StreamingResponse
+    from astra_core.__main__ import CONCURRENCY_LIMIT, CoreServer
+    from astra_core.home.cameras import BEDROOM
+
+    async def scenario():
+        app = FastAPI()
+        listening = asyncio.Event()
+        calls = 0
+        release = asyncio.Event()
+
+        async def identity(request):
+            nonlocal calls
+            calls += 1
+            if calls == 2:
+                listening.set()
+            return request.headers["x-astra-terminal"]
+
+        lighting = SimpleNamespace(client=None, config=SimpleNamespace(enabled=True))
+        install_camera_routes(app, lighting, identity)
+
+        @app.get("/stream")
+        async def stream():
+            async def data():
+                yield b"ready"
+                await release.wait()
+            return StreamingResponse(data())
+
+        @app.get("/ready")
+        async def ready():
+            return {"status": "ok"}
+
+        with socket.socket() as bound:
+            bound.bind(("127.0.0.1", 0))
+            port = bound.getsockname()[1]
+            server = CoreServer(uvicorn.Config(app, limit_concurrency=CONCURRENCY_LIMIT,
+                                              log_level="error", timeout_graceful_shutdown=2))
+            serving = asyncio.create_task(server.serve(sockets=[bound]))
+            polls = []
+            try:
+                while not server.started:
+                    await asyncio.sleep(0.01)
+                async with httpx.AsyncClient(base_url=f"http://127.0.0.1:{port}") as http:
+                    async with AsyncExitStack() as streams:
+                        for _ in range(17):
+                            reply = await streams.enter_async_context(http.stream("GET", "/stream"))
+                            assert reply.status_code == 200
+                        polls = [asyncio.create_task(http.get("/v1/cameras/listen/" + BEDROOM,
+                                                            headers={"x-astra-terminal": str(i)}))
+                                 for i in range(2)]
+                        await asyncio.wait_for(listening.wait(), 2)
+                        response = await asyncio.wait_for(http.get("/ready"), 2)
+                        assert response.json() == {"status": "ok"}
+                        assert not any(poll.done() for poll in polls)
+                        server.should_exit = True
+                        for reply in await asyncio.wait_for(asyncio.gather(*polls), 1):
+                            assert reply.json() == {"activity": False}
+                        release.set()
+            finally:
+                release.set()
+                server.should_exit = True
+                await asyncio.gather(*polls, return_exceptions=True)
+                await asyncio.wait_for(serving, 4)
+
+    asyncio.run(asyncio.wait_for(scenario(), 12))
+
+
+def test_buffered_camera_wire_contract(monkeypatch):
+    import asyncio
+    from astra_core.home import cameras
+
+    now = [100.0]
+    monkeypatch.setattr(cameras, "time", SimpleNamespace(monotonic=lambda: now[0]))
+    monkeypatch.setattr(cameras, "load_sources", dict)
+    sensor = cameras.SOUND_TRIGGERS[cameras.BEDROOM]
+    path = "/v1/cameras/listen/" + cameras.BEDROOM
+
+    async def identity(request):
+        return request.headers["x-astra-terminal"]
+
+    async def states():
+        return []
+
+    async def registry():
+        pass
+
+    def setup():
+        app = FastAPI()
+        lighting = SimpleNamespace(client=SimpleNamespace(states=states), registry=registry,
+                                   config=SimpleNamespace(enabled=True), devices={}, entities={})
+        cameras.install_camera_routes(app, lighting, identity)
+        return app, lighting
+
+    def emit(lighting, timestamp):
+        lighting.camera_activity({"entity_id": sensor, "old_state": {"state": "off"},
+                                  "new_state": {"state": "on", "last_changed": timestamp}})
+
+    async def scenario():
+        app, lighting = setup()
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as http:
+            async def poll(terminal, arm=None, session="", ack="0"):
+                params = {} if arm is None else {"arm": arm, "core_session": session, "ack": ack}
+                response = await http.get(path, params=params, headers={"x-astra-terminal": terminal})
+                assert response.status_code == 200
+                return response.json()
+
+            emit(lighting, "before-arm")
+            a, b, c = "a"*32, "b"*32, "c"*32
+            first = await poll("atlas", a)
+            session = first["core_session"]
+            assert first == {"activity": False, "core_session": session, "cursor": "1"}
+            assert (await poll("fire", b))["cursor"] == "1"
+
+            active = asyncio.create_task(poll("atlas", a, session))
+            legacy = asyncio.create_task(poll("legacy"))
+            await asyncio.sleep(0)
+            assert not active.done() and not legacy.done()
+            emit(lighting, "active")
+            assert (await active)["event_id"] == "2"
+            assert await legacy == {"activity": True}
+            assert (await poll("fire", b, session))["event_id"] == "2"
+            assert (await poll("atlas", a, session))["event_id"] == "2"
+
+            emit(lighting, "gap")
+            emit(lighting, "active")  # Duplicate arriving after a different event.
+            assert (await poll("atlas", a, session, "2"))["event_id"] == "3"
+            assert (await poll("fire", b, session, "2"))["event_id"] == "3"
+            assert (await poll("atlas", c))["cursor"] == "3"
+            # A late request for the old arm cannot move the new arm floor.
+            assert (await poll("atlas", a))["cursor"] == "2"
+            assert (await poll("atlas", c))["cursor"] == "3"
+
+            now[0] += 31
+            pending = asyncio.create_task(poll("atlas", c, session))
+            await asyncio.sleep(0)
+            assert not pending.done()
+            emit(lighting, "fresh")
+            assert (await pending)["event_id"] == "4"
+            for i in range(65):
+                emit(lighting, f"overflow-{i}")
+            overflow = await poll("atlas", c, session, "4")
+            assert overflow["event_id"] == "6"
+            status = (await http.get("/v1/cameras", headers={"x-astra-terminal": "atlas"})).json()
+            assert status["event_delivery"] == {"received": 70, "delivered": 3, "buffered_retrieved": 4,
+                                                "duplicates_suppressed": 1, "expired": 3, "overflows": 2}
+            app.state.close_camera_listeners()
+
+        restarted, new_lighting = setup()
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=restarted), base_url="http://test") as http:
+            emit(new_lighting, "new-core-before-handshake")
+            reset = await poll("atlas", c, session, "6")
+            assert reset["core_session"] != session and reset["cursor"] == "1" and not reset["activity"]
+            emit(new_lighting, "new-core-after-handshake")
+            assert (await poll("atlas", c, reset["core_session"], "1"))["event_id"] == "2"
+            restarted.state.close_camera_listeners()
+
+    asyncio.run(asyncio.wait_for(scenario(), 3))

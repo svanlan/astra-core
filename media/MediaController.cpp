@@ -526,3 +526,50 @@ bool MediaController::acquireVoiceFocus() {
     return true;
 #endif
 }
+
+QVariantMap MediaController::captureSentinelState() const {
+    return {
+        {"id", m_current.value("id")},
+        {"engine", m_current.value("engine")},
+        {"wasPlaying", playing()},
+        {"position", position()},
+        {"live", m_current.value("live").toBool()},
+        {"outputIndex", outputIndex()},
+        {"shuffle", m_shuffle},
+        {"repeat", m_repeat},
+        {"current", m_current},
+        {"queue", m_queue},
+    };
+}
+
+void MediaController::suspendForSentinel() {
+    if (playing())
+        pause();
+}
+
+void MediaController::restoreFromSentinel(const QVariantMap &snapshot) {
+    if (snapshot.isEmpty())
+        return;
+    const int savedOut = snapshot.value("outputIndex", -1).toInt();
+    if (savedOut >= 0 && savedOut != outputIndex())
+        selectOutput(savedOut);
+    if (snapshot.contains("shuffle"))
+        setShuffle(snapshot.value("shuffle").toBool());
+    if (snapshot.contains("repeat"))
+        setRepeat(snapshot.value("repeat").toString());
+
+    const QString savedId = snapshot.value("id").toString();
+    if (savedId.isEmpty() || !snapshot.value("wasPlaying").toBool())
+        return;
+    if (m_current.isEmpty() || m_current.value("id").toString() != savedId)
+        return;
+
+    const qint64 savedPos = qMax<qint64>(0, snapshot.value("position").toLongLong());
+    const bool isLive = snapshot.value("live").toBool() || m_current.value("engine").toString() == "radio";
+    if (!isLive && savedPos > 0)
+        m_resumePosition = savedPos;
+
+    if (m_player.source().isEmpty() && m_current.value("engine").toString() == "music" && !isLive)
+        m_current.remove("stream_url");
+    resume();
+}

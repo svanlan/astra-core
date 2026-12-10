@@ -3,6 +3,7 @@
 #include "MicrophoneCapture.h"
 #include "HandsFreeController.h"
 #include "CoreClient.h"
+#include "RelayClient.h"
 #include "MediaController.h"
 
 #include <QAudioOutput>
@@ -28,6 +29,7 @@ class VoiceController final : public QObject
     Q_PROPERTY(HandsFreeController *handsFree READ handsFree CONSTANT)
     Q_PROPERTY(MediaController *media READ media CONSTANT)
     Q_PROPERTY(CoreClient *core READ core CONSTANT)
+    Q_PROPERTY(RelayClient *relay READ relay CONSTANT)
     Q_PROPERTY(bool retryAvailable READ retryAvailable NOTIFY statusChanged)
     Q_PROPERTY(bool busy READ busy NOTIFY statusChanged)
     Q_PROPERTY(QVariantList history READ history NOTIFY historyChanged)
@@ -35,6 +37,9 @@ class VoiceController final : public QObject
     Q_PROPERTY(int outputIndex READ outputIndex NOTIFY devicesChanged)
     Q_PROPERTY(int speechVolume READ speechVolume WRITE setSpeechVolume NOTIFY preferencesChanged)
     Q_PROPERTY(qreal speechRate READ speechRate WRITE setSpeechRate NOTIFY preferencesChanged)
+    Q_PROPERTY(int conversationTimeout READ conversationTimeout WRITE setConversationTimeout NOTIFY preferencesChanged)
+    Q_PROPERTY(bool bargeInEnabled READ bargeInEnabled WRITE setBargeInEnabled NOTIFY preferencesChanged)
+    Q_PROPERTY(bool monitoringPriority READ monitoringPriority WRITE setMonitoringPriority NOTIFY statusChanged)
     Q_PROPERTY(State state READ state NOTIFY statusChanged)
     Q_PROPERTY(QString stateLabel READ stateLabel NOTIFY statusChanged)
     Q_PROPERTY(bool recording READ recording NOTIFY statusChanged)
@@ -61,6 +66,9 @@ public:
     HandsFreeController *handsFree() { return &m_handsFree; }
     MediaController *media() { return &m_media; }
     CoreClient *core() { return &m_core; }
+    RelayClient *relay() { return &m_relay; }
+    Q_INVOKABLE void continueConversation();
+    Q_INVOKABLE void pauseForHandoff();
     bool busy() const { return m_state == Activated || m_state == Finalizing || m_state == Transcribing || m_state == Review ||
         m_state == Thinking || m_state == Speaking; }
     QVariantList history() const;
@@ -71,6 +79,12 @@ public:
     qreal speechRate() const { return m_rate; }
     void setSpeechVolume(int volume);
     void setSpeechRate(qreal rate);
+    int conversationTimeout() const { return m_conversationTimeout; }
+    bool bargeInEnabled() const { return m_bargeInEnabled; }
+    bool monitoringPriority() const { return m_monitoringPriority; }
+    void setMonitoringPriority(bool active);
+    void setConversationTimeout(int seconds);
+    void setBargeInEnabled(bool enabled);
 
     State state() const { return m_state; }
     QString stateLabel() const;
@@ -94,6 +108,8 @@ public:
     Q_INVOKABLE void confirmAction(const QString &id, bool accepted);
     Q_INVOKABLE void completeNavigation(const QString &id, bool success);
     Q_INVOKABLE void speakResponse(const QString &text);
+    Q_INVOKABLE bool acceptCortexTurn(const QVariantMap &turn);
+    Q_INVOKABLE void cancelCortexAction();
     Q_INVOKABLE void cancel();
     Q_INVOKABLE void selectInput(int index);
     Q_INVOKABLE void selectOutput(int index);
@@ -101,6 +117,7 @@ public:
     Q_INVOKABLE void completeCinemaAction(const QString &id, const QString &outcome);
 
 signals:
+    void responseSpeechFinished(bool success);
     void displayCommand(const QString &action, int value);
     void statusChanged();
     void devicesChanged();
@@ -111,6 +128,7 @@ signals:
     void observatoryRequested(const QString &category, const QString &id);
 
 private:
+    QSet<QString> m_cortexActions;
     QAudioDevice selected() const;
     void begin();
     void playback(const QByteArray &wav);
@@ -121,6 +139,10 @@ private:
     void receiveTurn(const QVariantMap &turn);
     void nextSpeech();
     void startFollowUp(bool automatic);
+    QTimer m_followUpGuard;
+    int m_conversationTimeout=12,m_followUpAttempts=0;
+    bool m_bargeInEnabled=true,m_monitoringPriority=false;
+    bool priorityBlocked() const { return m_monitoringPriority || m_relay.active(); }
     void transcribeWake(const QByteArray &wav);
     bool cloudPermitted() const;
     void processAction();
@@ -136,12 +158,13 @@ private:
     HandsFreeController m_handsFree;
     bool m_wakeCapture=false,m_wakeGranted=false,m_streaming=false,m_receivedChunks=false,m_ttsPending=false;
     bool m_confirmedCapture = false, m_followUpIdleAllowed = false;
-    QString m_wakeEvent,m_liveResponse,m_liveProvider;
+    QString m_wakeEvent,m_liveResponse,m_liveProvider,m_interruptedResponse;
     QString m_recognizedCommand, m_reviewLanguage;
     QElapsedTimer m_transcriptionClock;
     QByteArray m_pendingWakeAudio;
     QElapsedTimer m_turnClock;
     CoreClient m_core;
+    RelayClient m_relay;
     MediaController m_media;
     QMediaDevices m_devices;
     QBuffer m_playback;

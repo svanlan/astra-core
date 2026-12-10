@@ -1,0 +1,23 @@
+# SENTINEL: operator-led diagnosis and build-91 startup repair
+
+Diagnostic-only procedure; not registered for unattended execution.
+
+Detection: SOVEREIGN build 91 exits on launch. Logcat reports `Main.qml: Type AgendaScreen unavailable` and `AgendaScreen.qml: Cannot assign to non-existent property "title"`. An online Core or stored NEXUS terminal report does not establish current terminal playback or detection.
+
+Diagnostics: verify the installed version with `adb shell dumpsys package org.astra.terminal`; inspect only the current app PID's QML/camera logs. Compare terminal camera selection and armed state with the dated NEXUS report and centralized overrides. Check HA noise detection availability, history, baby-cry sensitivity and microphone mute independently. The legacy camera ID can be a valid private RTSP relay even when absent from HA's camera inventory.
+
+Verified code correction: use ScreenPage's `heading` property in AgendaScreen. Build 92 also raises automatic camera presentation above the contextual overlay and inactivity clock, hides contextual responses while monitoring, and historically requested maximum media volume with prior-volume restoration. That historical volume behavior is permanently superseded by build 93: preserve current media volume and system mute, and never restore an earlier volume. Preserve terminal identity, package signing and application data.
+
+Permissions and bounds: existing SSH/ADB access; normal release deployment requires interactive sudo authentication. Use the checked build-and-push workflow, then `adb install -r` on one terminal first. One failed launch should lead to log inspection, not repeated restarts. Do not reset application data, credentials, camera integration or DNS. No security policy changes or additional services are required.
+
+Verification: check launch, Core registration and camera subscription restoration. A labeled synthetic HA event tests delivery and actual terminal playback but does not prove physical detection. Confirm unmuted playback and preservation of the user-selected media volume through Android diagnostics, then obtain human confirmation of audible sound and a qualifying physical camera event. Check Home, another ordinary screen, overlay priority, repeated events, disarm/rearm and restart persistence. Restore original arming assignments after temporary tests.
+
+Rollback: retain build 90, build 91 and the known-good build 88 APK; retain the prior Core release and database backup. Use the established rollback workflow; never uninstall to downgrade or erase data. Build 91's known startup defect makes it unsuitable as a functional monitoring fallback. No unattended corrective action is authorized by this document.
+
+## Physical detection failure: ignored TCP setting
+
+After the build-92 terminal repairs, a physical sound test still failed before HA ingestion. The Noise state had not changed since 2026-12-06. This sensor is the integration's FFmpeg threshold detector, independent of the camera's baby-cry setting. Saved integration data specified `rtsp_transport=tcp`, but the running noise FFmpeg command omitted that input option. Its I/O counters did not change over three seconds; a fresh TCP stream2 probe decoded 49 audio frames in five seconds. The integration title retained an old address; effective integration data and Core's direct source both correctly used 192.168.68.107, so the title alone must not drive a configuration change.
+
+`sentinel/repair-noise-transport.py` defaults to compatibility diagnosis. An operator may use `--apply` only after confirming this specific defect. It checks the original source anchors, backs up `binary_sensor.py` as `binary_sensor.py.sentinel-pre-tcp.bak`, honors the already selected TCP transport for RTSP input, preserves other source types, and removes the raw authenticated stream URL from this debug message. No credentials or camera settings change. Five regression cases check executable start-method behavior, URL quoting, other source types, idempotence and rejection of unknown source versions.
+
+One Home Assistant restart is required to load changed Python code; this is activation after diagnosis, not a blind recovery loop. Verify the new FFmpeg command contains `-rtsp_transport tcp` and that I/O counters advance. Then verify a real sound produces a genuine HA Noise transition, Core delivery and terminal activation. If activation fails, stop and diagnose rather than repeatedly restarting. A future Tapo integration update may replace this local source repair; recheck compatibility before reapplying. To roll back, restore the preserved source and restart HA once. Do not alter the integration's credential storage. No unattended patching or restart is authorized.

@@ -85,19 +85,25 @@ class Store(Memory):
                 FROM message m JOIN conversation c ON c.id=m.conversation_id
                 WHERE c.terminal_id=? AND m.content LIKE ? ESCAPE '\\' ORDER BY m.timestamp DESC LIMIT 30''',(terminal,pattern))]
 
-    def timers(self, terminal, *, label=None, seconds=None, request_id=None, cancel=None, acknowledge=None):
+    def timers(self, terminal, *, label=None, seconds=None, request_id=None, cancel=None, acknowledge=None,
+               pause=None, resume=None, add=None, extra_seconds=0):
         now=time.time()
         with closing(self.connect()) as db,db:
             db.execute("UPDATE assistant_timer SET state='due' WHERE terminal_id=? AND state='active' AND due<=?",(terminal,now))
             if seconds is not None:
-                if db.execute("SELECT COUNT(*) FROM assistant_timer WHERE terminal_id=? AND state IN ('active','due')",(terminal,)).fetchone()[0]>=32:
+                if db.execute("SELECT COUNT(*) FROM assistant_timer WHERE terminal_id=? AND state IN ('active','paused','due')",(terminal,)).fetchone()[0]>=32:
                     raise ProviderError('timer_limit','At most 32 outstanding timers per terminal.',409,False)
-                db.execute("INSERT OR IGNORE INTO assistant_timer VALUES (?,?,?,?,'active',?)",(str(uuid4()),terminal,label,now+seconds,request_id))
+                db.execute("INSERT OR IGNORE INTO assistant_timer(id,terminal_id,label,due,state,request_id) VALUES (?,?,?,?,'active',?)",(str(uuid4()),terminal,label,now+seconds,request_id))
+            if pause:db.execute("UPDATE assistant_timer SET remaining=MAX(0,due-?),state='paused' WHERE terminal_id=? AND id=? AND state='active'",(now,terminal,pause))
+            if resume:db.execute("UPDATE assistant_timer SET due=?+remaining,remaining=0,state='active' WHERE terminal_id=? AND id=? AND state='paused'",(now,terminal,resume))
+            if add:
+                if type(extra_seconds) is not int or not 1<=extra_seconds<=86400:raise ValueError('Add between 1 second and 24 hours.')
+                db.execute("UPDATE assistant_timer SET due=MAX(due,?)+?,remaining=CASE WHEN state='paused' THEN remaining+? ELSE remaining END,state=CASE WHEN state='due' THEN 'active' ELSE state END WHERE terminal_id=? AND id=? AND state IN ('active','paused','due')",(now,extra_seconds,extra_seconds,terminal,add))
             if cancel:
-                db.execute("UPDATE assistant_timer SET state='cancelled' WHERE terminal_id=? AND id=? AND state IN ('active','due')",(terminal,cancel))
+                db.execute("UPDATE assistant_timer SET state='cancelled' WHERE terminal_id=? AND id=? AND state IN ('active','paused','due')",(terminal,cancel))
             if acknowledge:
                 db.execute("UPDATE assistant_timer SET state='acknowledged' WHERE terminal_id=? AND id=? AND state='due'",(terminal,acknowledge))
-            return [dict(row) for row in db.execute("SELECT id,label,due,state FROM assistant_timer WHERE terminal_id=? AND state IN ('active','due') ORDER BY due LIMIT 32",(terminal,))]
+            return [dict(row) for row in db.execute("SELECT id,label,due,state,remaining FROM assistant_timer WHERE terminal_id=? AND state IN ('active','paused','due') ORDER BY due LIMIT 32",(terminal,))]
 
     def acknowledge_terminal_action(self, terminal, request_id, action_id, success, message, outcome=None):
         with closing(self.connect()) as db,db:

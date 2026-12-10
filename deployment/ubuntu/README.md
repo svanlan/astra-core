@@ -280,3 +280,46 @@ It packages the APK and deploys matching Core to `dadmin@192.168.68.85` automati
 using the release checks described below. Initial installation and migration remain
 separate administration tasks.
 
+
+## Production release rollback
+
+From trusted repository source on CORE, copy `rollback-release.sh` and
+`common.sh` together. Check the exact target without changing the service:
+
+```sh
+bash deployment/ubuntu/rollback-release.sh --check 20261202T170545Z-c0dw1y
+```
+
+Compare database schema and migration changes between the active and target
+releases. Confirm the target supports the current persistent data and that
+a verified encrypted backup is available. If compatibility is uncertain,
+use the separate offline recovery procedure in [the backup guide](nexus-backup/README.md).
+Record the active release, then, only during approved downtime, run:
+
+```sh
+sudo bash deployment/ubuntu/rollback-release.sh --apply 20261202T170545Z-c0dw1y
+curl -fsS http://127.0.0.1:8765/ready
+systemctl status astra-core --no-pager
+```
+
+Apply shares the deployment lock, takes the existing offline SQLite backup
+with Core stopped, checks target configuration, switches the pointer and
+starts Core. If activation fails, it selects the previous release and tries
+to recover readiness. The script never replaces live database files. Check
+NEXUS from ASTRA-2 and confirm terminal heartbeats and SENTINEL behavior.
+NEXUS web assets follow the CORE pointer.
+
+The updated pruning scripts honor an empty root-owned `.recovery-pin` in a
+specific release or APK directory. Maintain pins under the corresponding
+update or publication lock and use the updated scripts for future deploys
+and APK publication. The normal five-artifact window still applies to
+unpinned older artifacts. See the [production baseline](../../DEPLOYMENT_STATUS.md)
+for exact candidates.
+
+For a tablet already on build 85, verify its published APK with the adjacent
+`SHA256SUMS` and signer, then reinstall in place only when needed with
+`adb -s SERIAL install -r ASTRA-build-85.apk`. Preserve package identity and
+data. For an installed version above the desired version, plan a signed
+forward-version recovery build from the verified source and validate data
+compatibility before installation. Android may reject in-place downgrades.
+Never uninstall or clear tablet data to force a downgrade.

@@ -67,3 +67,33 @@ macOS CMake generation were checked. The generated Android Ninja graph puts the
 backend hook after the APK output dependency. The live upload/deployment was not run
 during implementation; authentication and an actual Ubuntu release remain to be
 verified when the user invokes the workflow.
+
+## OTA deployment (December 9, 2026)
+
+Use NEXUS → ASTRA Workspace → Deployment Center for this rollout. Core retains
+approved releases under `/opt/astra/releases/apk`; downloads require an unlocked
+NEXUS administrator to issue a terminal/build-scoped, one-hour authorization.
+HTTP Range supports resuming downloads. Do not distribute the Core API credential.
+The release host verifies APK signatures with `apksigner` and package/version/ABI
+with `aapt`; publishing requires the pinned signing certificate and SHA-256.
+The one-time `deployment/ubuntu/prepare-ota.sh` bootstraps trust from independently
+verified retained builds 93/94. Normal publishing never replaces the trust pin.
+
+Request fresh terminal health, then stage one terminal at a time. Armed/active
+SENTINEL blocks deployment; choose a maintenance window rather than disabling it
+through the deployer. Paired Android 11+ wireless ADB supports in-place installation
+and automatic relaunch. Pair directly with Core in Deployment Center; pairing and
+connection ports differ. After Wi-Fi/reboot port changes, reconnect using the current
+connection address. Never enable legacy TCP debugging or copy existing ADB keys.
+
+Fire OS/Android 9 uses the normal Android installer: open the authorized Core link,
+choose Update, then Open. It requires on-screen approval and cannot promise unattended
+relaunch. A download is not a verified installation: refresh terminal health/status
+until a fresh heartbeat and expected build appear. An unavailable terminal, failed
+install or interrupted Core operation requires inspection and an explicit retry;
+there is no unbounded installation retry or data-clearing fallback.
+
+Build 93 is recovery-pinned. Android may reject a lower versionCode: never uninstall,
+clear data, change signing identity or bypass downgrade restrictions. Repair the same
+build in place, or publish known-good code with a higher build number using the same
+keystore. See `deployment/recovery/ota.md`.

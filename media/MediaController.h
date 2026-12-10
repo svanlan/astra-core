@@ -67,6 +67,9 @@ public:
     Q_INVOKABLE void favorite(const QVariantMap &source);
     Q_INVOKABLE void selectOutput(int index);
     Q_INVOKABLE bool handleVoiceCommand(const QString &text);
+    Q_INVOKABLE QVariantMap captureSentinelState() const;
+    Q_INVOKABLE void suspendForSentinel();
+    Q_INVOKABLE void restoreFromSentinel(const QVariantMap &snapshot);
     void setVolume(int volume);
     void setSpeed(qreal speed);
     void setShuffle(bool enabled);

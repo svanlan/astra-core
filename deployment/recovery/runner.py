@@ -30,7 +30,7 @@ PROBES = {
     "ollama": (http(OLLAMA + "/api/version"), None),
     "backup-status": (("/usr/bin/systemctl", "show", "astra-nas-backup.service", "-p", "Result", "--value"), "success"),
 }
-MEDIA = {"sonarr", "radarr", "prowlarr", "qbittorrent", "music-assistant"}
+MEDIA = {"sonarr", "radarr", "prowlarr", "qbittorrent", "music-assistant", "flaresolverr"}
 STATUS = {
     "gpu-preferred": ("intelligence", "node", "primary"),
     "atlas-online": ("terminals", "ATLAS", True),
@@ -75,7 +75,7 @@ def load(path=HERE / "procedures.json"):
                 not set(item["failure"]) <= set(checks) or
                 not all(value in {"pass", "fail"} for value in item["failure"].values()) or
                 action not in (None, "nexus-restart", "files-watchdog") or
-                (action == "files-watchdog" and (item["id"] != "qbittorrent" or item["verify"] != "qbittorrent")) or
+                (action == "files-watchdog" and (item["id"] not in {"qbittorrent", "flaresolverr", "music-assistant", "prowlarr"} or item["verify"] != item["id"])) or
                 (action == "nexus-restart" and (item["id"] != "nexus" or
                  item["failure"] != {"core-ready": "pass", "nexus-route": "fail"} or item["verify"] != "nexus-route")) or
                 (action is None and (item["attempts"] != 0 or item["verify"] is not None or item["auto"])) or

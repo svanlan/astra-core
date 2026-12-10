@@ -126,13 +126,17 @@ void HandsFreeController::cancelCapture(){
  },Qt::QueuedConnection);
  reconcile();
 }
-bool HandsFreeController::startFollowUp(){
+void HandsFreeController::setBargeIn(bool enabled){
+ const bool allowed=enabled&&m_echo;
+ QMetaObject::invokeMethod(m_worker,[this,allowed]{if(m_worker->engine)m_worker->engine->setBargeIn(allowed);},Qt::QueuedConnection);
+}
+bool HandsFreeController::startFollowUp(int timeoutSeconds){
  if(!m_enabled || !m_active || m_suspended)return false;
  m_capturing=true;
  const auto epoch=++m_captureEpoch;
- QMetaObject::invokeMethod(m_worker,[this,epoch]{
+ QMetaObject::invokeMethod(m_worker,[this,epoch,timeoutSeconds]{
   m_worker->captureEpoch=epoch;
-  if(m_worker->engine)m_worker->engine->startFollowUp();
+  if(m_worker->engine)m_worker->engine->startFollowUp(timeoutSeconds);
  },Qt::QueuedConnection);
  emit changed();
  return true;

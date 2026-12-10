@@ -6,6 +6,7 @@ import Astra
 
 ScreenPage {
     id: screen
+    signal customizeRequested
     heading: lightOpen ? (selectedLight?.name || "Light unavailable") : detailOpen ? (allLights ? "All Lights" : room?.name || "Room unavailable") : ""
     description: ""
     readonly property var core: VoiceController.core
@@ -225,6 +226,12 @@ ScreenPage {
                     text: "All Lights"
                     glyphName: "light"
                     onClicked: screen.openRoom("__all")
+                }
+                TerminalButton {
+                    text: "Customize"
+                    glyphName: "settings"
+                    Accessible.name: "Customize dashboard layout"
+                    onClicked: screen.customizeRequested()
                 }
                 IconControl {
                     glyphName: "refresh"

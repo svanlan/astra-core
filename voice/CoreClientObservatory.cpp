@@ -446,11 +446,15 @@ void CoreClient::setHomeCamera(const QString &entity)
 void CoreClient::refreshCameras()
 {
     if (!connected() || m_cameraInventory) return;
+    const auto origin = m_base;
+    const auto selected = monitoredCamera();
     m_cameraInventory = send("/v1/cameras", {}, {}, 15000, 128 * 1024,
-        [this](const QByteArray &body, const QString &error) {
+        [this, origin, selected](const QByteArray &body, const QString &error) {
             m_cameraInventory = nullptr;
+            if (origin != m_base || !connected()) return;
             m_cameras = error.isEmpty() ? QJsonDocument::fromJson(body).object().toVariantMap()
                                         : QVariantMap{{"error", tr("Could not load Home Assistant cameras.")}};
+            if (error.isEmpty() && selected == monitoredCamera()) captureCameraHealth();
             emit camerasChanged();
         });
 }
@@ -463,17 +467,15 @@ void CoreClient::fetchCameraSnapshot(const QString &entity)
                       [this, entity](const QString &url) { emit cameraSnapshotReady(entity, url); });
 }
 
-void CoreClient::prepareCamera(const QString &entity)
+quint64 CoreClient::prepareCamera(const QString &entity)
 {
     static const QRegularExpression id("^camera\\.[a-z0-9_]{1,200}$");
     static const QRegularExpression route("^/v1/cameras/hls/[A-Za-z0-9_-]{32}/(?:master_)?playlist\\.m3u8$");
-    if (!connected() || !id.match(entity).hasMatch()) {
-        emit cameraReady(entity, QUrl{});
-        return;
-    }
+    if (!connected() || !id.match(entity).hasMatch()) return 0;
+    const auto requestId = ++m_cameraPlaybackRequest;
     const auto origin = m_base;
     send("/v1/cameras/play/" + entity, "{}", "application/json", 22000, 8192,
-         [this, entity, origin](const QByteArray &body, const QString &error) {
+         [this, entity, origin, requestId](const QByteArray &body, const QString &error) {
         if (origin != m_base) return;
         const auto path = QJsonDocument::fromJson(body).object().value("path").toString();
         QUrl url;
@@ -481,8 +483,9 @@ void CoreClient::prepareCamera(const QString &entity)
             url = origin;
             url.setPath(path);
         }
-        emit cameraReady(entity, url);
+        emit cameraReady(requestId, entity, url);
     });
+    return requestId;
 }
 
 QString CoreClient::featuredMode() const
@@ -541,7 +544,7 @@ void CoreClient::controlTorrent(const QString &hash, const QString &action)
 {
     static const QRegularExpression validHash("^[a-fA-F0-9]{32,64}$");
     if (!connected() || !validHash.match(hash).hasMatch()
-            || !(action == "pause" || action == "resume" || action == "recheck" || action == "delete")) {
+            || !(action == "pause" || action == "resume" || action == "start" || action == "stop" || action == "recheck")) {
         emit downloadActionReady(false, tr("Invalid transfer request."));
         return;
     }
@@ -636,12 +639,37 @@ void CoreClient::fetchMusicStatus()
         return;
     }
     const auto origin = address();
-    send("/v1/music/status", {}, {}, 10000, 256 * 1024,
+    send("/v1/music/status", {}, {}, 15000, 512 * 1024,
          [this, origin](const QByteArray &body, const QString &error) {
         if (origin != address()) return;
         emit musicStatusReady(error.isEmpty()
             ? QJsonDocument::fromJson(body).object().toVariantMap()
             : QVariantMap{{"status", "unavailable"}, {"message", error}, {"players", QVariantList{}}});
+    });
+}
+
+void CoreClient::syncMusic()
+{
+    if (!connected()) {
+        emit musicSyncReady(false, tr("ASTRA Core offline."));
+        return;
+    }
+    const auto origin = address();
+    send("/v1/music/sync", "{}", "application/json", 20000, 16384,
+         [this, origin](const QByteArray &body, const QString &error) {
+        if (origin != address()) return;
+        const auto obj = QJsonDocument::fromJson(body).object();
+        const bool ok = error.isEmpty() && obj.value("ok").toBool();
+        const QString msg = obj.value("message").toString().isEmpty()
+            ? (ok ? tr("Music Assistant sync started.") : error)
+            : obj.value("message").toString();
+        emit musicSyncReady(ok, msg);
+        if (ok) {
+            fetchMusicStatus();
+            QTimer::singleShot(4000, this, [this, origin] {
+                if (connected() && address() == origin) fetchMusicStatus();
+            });
+        }
     });
 }
 

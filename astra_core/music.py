@@ -780,17 +780,57 @@ def install_music_routes(app, identity, vault=None):
         except httpx.HTTPError:
             return Response(status_code=404)
 
+    async def _browse_ytmusic_playlists(client, url, token):
+        found = []
+        try:
+            roots = await _ma_command(client, url, token, "music/browse", {})
+        except (httpx.HTTPError, ValueError, KeyError, TypeError):
+            return found
+        yt_roots = [
+            str(r.get("path") or "")
+            for r in (roots if isinstance(roots, list) else [])
+            if isinstance(r, dict) and r.get("path") and (
+                "ytmusic" in str(r.get("path", "")).lower()
+                or "youtube" in str(r.get("name", "")).lower()
+            )
+        ]
+        for root_path in yt_roots[:3]:
+            try:
+                children = await _ma_command(client, url, token, "music/browse", {"path": root_path})
+            except (httpx.HTTPError, ValueError, KeyError, TypeError):
+                continue
+            pl_paths = [
+                str(c.get("path") or "")
+                for c in (children if isinstance(children, list) else [])
+                if isinstance(c, dict) and c.get("path") and "playlist" in (
+                    str(c.get("name", "")) + " " + str(c.get("path", ""))
+                ).lower()
+            ]
+            for pl_path in pl_paths[:3]:
+                try:
+                    items = await _ma_command(client, url, token, "music/browse", {"path": pl_path})
+                except (httpx.HTTPError, ValueError, KeyError, TypeError):
+                    continue
+                for row in (items if isinstance(items, list) else []):
+                    if isinstance(row, dict) and row.get("uri") and (
+                        row.get("media_type") == "playlist" or "://playlist/" in str(row.get("uri"))
+                    ):
+                        found.append(row)
+        return found
+
     @app.get("/v1/music/status")
     async def music_status(request: Request):
         await identity(request)
         url, token, error = await _ma_config(vault)
         if error:
-            return JSONResponse({"status": "unconfigured", "message": error, "players": [], "playlists": []})
+            return JSONResponse({"status": "unconfigured", "message": error, "players": [], "playlists": [], "recommendations": []})
         try:
-            async with httpx.AsyncClient(timeout=10, follow_redirects=False, trust_env=False) as client:
-                players_raw, playlists_raw = await asyncio.gather(
+            async with httpx.AsyncClient(timeout=12, follow_redirects=False, trust_env=False) as client:
+                players_raw, playlists_raw, recs_raw, browsed_playlists = await asyncio.gather(
                     _ma_command(client, url, token, "players/all"),
-                    _ma_command(client, url, token, "music/playlists/library_items", {"limit": 50}),
+                    _ma_command(client, url, token, "music/playlists/library_items", {"limit": 100}),
+                    _ma_command(client, url, token, "music/recommendations"),
+                    _browse_ytmusic_playlists(client, url, token),
                     return_exceptions=True,
                 )
                 if isinstance(players_raw, Exception):
@@ -807,25 +847,100 @@ def install_music_routes(app, identity, vault=None):
                         "volume": int(p.get("volume_level") or 0),
                     })
                 playlists = []
+                seen_uris = set()
+                merged_rows = []
+                if isinstance(browsed_playlists, list):
+                    merged_rows.extend(browsed_playlists)
                 if isinstance(playlists_raw, list):
-                    for row in playlists_raw[:50]:
-                        if not isinstance(row, dict) or not row.get("uri"):
+                    merged_rows.extend(playlists_raw)
+                # Put provider playlists (e.g. YouTube Music) before MA built-in dynamic playlists.
+                merged_rows.sort(key=lambda r: (
+                    1 if (isinstance(r, dict) and (
+                        str(r.get("provider", "")) == "builtin"
+                        or str(r.get("uri", "")).startswith("builtin://")
+                    )) else 0
+                ))
+                for row in merged_rows:
+                    if not isinstance(row, dict) or not row.get("uri"):
+                        continue
+                    uri = str(row["uri"])
+                    if uri in seen_uris:
+                        continue
+                    seen_uris.add(uri)
+                    playlists.append({
+                        "uri": uri,
+                        "item_id": str(row.get("item_id", "")),
+                        "provider": str(row.get("provider", "")),
+                        "title": str(row.get("name", ""))[:200],
+                        "owner": str(row.get("owner") or "")[:120],
+                        "media_type": "playlist",
+                        "artwork_key": _artwork_for_row(row, url),
+                    })
+                    if len(playlists) >= 100:
+                        break
+                recommendations = []
+                seen_rec_uris = set()
+                if isinstance(recs_raw, list):
+                    for folder in recs_raw:
+                        if not isinstance(folder, dict):
                             continue
-                        playlists.append({
-                            "uri": str(row["uri"]),
-                            "item_id": str(row.get("item_id", "")),
-                            "provider": str(row.get("provider", "")),
-                            "title": str(row.get("name", ""))[:200],
-                            "owner": str(row.get("owner") or "")[:120],
-                            "media_type": "playlist",
-                            "artwork_key": _artwork_for_row(row, url),
-                        })
+                        section_name = str(folder.get("name") or folder.get("translation_key") or "Recommended")[:80]
+                        for row in (folder.get("items") or []):
+                            if not isinstance(row, dict) or not row.get("uri"):
+                                continue
+                            uri = str(row["uri"])
+                            mtype = str(row.get("media_type") or "")
+                            if mtype not in ("playlist", "album", "track"):
+                                continue
+                            if uri in seen_rec_uris:
+                                continue
+                            seen_rec_uris.add(uri)
+                            artists = ", ".join(
+                                a.get("name", "") for a in (row.get("artists") or [])
+                                if isinstance(a, dict) and a.get("name")
+                            )
+                            recommendations.append({
+                                "uri": uri,
+                                "item_id": str(row.get("item_id", "")),
+                                "provider": str(row.get("provider", "")),
+                                "media_type": mtype,
+                                "title": str(row.get("name", ""))[:200],
+                                "artist": (artists or str(row.get("owner") or "") or section_name)[:200],
+                                "section": section_name,
+                                "artwork_key": _artwork_for_row(row, url),
+                            })
+                            if len(recommendations) >= 30:
+                                break
+                        if len(recommendations) >= 30:
+                            break
                 return JSONResponse(
-                    {"status": "connected", "players": players, "playlists": playlists},
+                    {"status": "connected", "players": players, "playlists": playlists, "recommendations": recommendations},
                     headers={"Cache-Control": "no-store"},
                 )
         except (httpx.HTTPError, ValueError, KeyError, TypeError):
-            return JSONResponse({"status": "unavailable", "message": "Music Assistant is unreachable.", "players": [], "playlists": []})
+            return JSONResponse({"status": "unavailable", "message": "Music Assistant is unreachable.", "players": [], "playlists": [], "recommendations": []})
+
+    @app.post("/v1/music/sync")
+    async def music_sync(request: Request):
+        await identity(request)
+        url, token, error = await _ma_config(vault)
+        if error:
+            return JSONResponse({"ok": False, "message": error}, status_code=502)
+        try:
+            async with httpx.AsyncClient(timeout=15, follow_redirects=False, trust_env=False) as client:
+                await _ma_command(client, url, token, "music/sync", {
+                    "media_types": ["playlist", "album", "artist", "track"],
+                })
+            return JSONResponse({"ok": True, "message": "Music Assistant sync started."}, headers={"Cache-Control": "no-store"})
+        except httpx.HTTPStatusError as exc:
+            if exc.response.status_code in (401, 403):
+                return JSONResponse(
+                    {"ok": False, "message": "Music Assistant token lacks sync permission. Use an Admin token in NEXUS Vault or sync in Music Assistant."},
+                    status_code=403,
+                )
+            return JSONResponse({"ok": False, "message": f"Music Assistant sync failed (HTTP {exc.response.status_code})."}, status_code=502)
+        except (httpx.HTTPError, ValueError, KeyError, TypeError):
+            return JSONResponse({"ok": False, "message": "Could not trigger Music Assistant sync."}, status_code=502)
 
     @app.get("/v1/music/search")
     async def music_search(request: Request, q: str = ""):

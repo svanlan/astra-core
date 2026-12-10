@@ -7,6 +7,10 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.os.BatteryManager;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
+import android.media.AudioManager;
+import android.media.ToneGenerator;
 import android.os.PowerManager;
 import android.view.WindowManager;
 
@@ -16,6 +20,19 @@ import java.util.Locale;
 
 /** OS battery and wall-clock events for the ASTRA command bar. */
 public final class TabletStatus {
+    public static void soundMonitoringWarning() {
+        Handler main = new Handler(Looper.getMainLooper());
+        main.post(() -> {
+            try {
+                ToneGenerator tone = new ToneGenerator(AudioManager.STREAM_NOTIFICATION, 65);
+                tone.startTone(ToneGenerator.TONE_PROP_NACK, 300);
+                main.postDelayed(tone::release, 400);
+            } catch (RuntimeException ignored) {
+                // The visible warning remains available when audio is unavailable.
+            }
+        });
+    }
+
     private static boolean registered;
 
     private TabletStatus() {}

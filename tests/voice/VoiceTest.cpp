@@ -1,11 +1,15 @@
 #include "VoiceController.h"
 #include <QtTest>
+#include "WakeWordEngine.h"
+#include <QDir>
+#include <QFileInfo>
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QTemporaryDir>
 #include <QJsonDocument>
 #include <QJsonArray>
 #include <QUuid>
+#include <QDateTime>
 
 class Server : public QTcpServer {
 public:
@@ -73,6 +77,58 @@ private slots:
         QSettings::setPath(QSettings::IniFormat,QSettings::UserScope,settings.path());
     }
     void init(){QSettings().clear();}
+    void followUpTimeoutUsesConfiguredWindow(){
+        const auto path=QDir(QFileInfo(QString::fromUtf8(__FILE__)).absolutePath()).absoluteFilePath("../../assets/wake");
+        WakeWordEngine engine(path.toStdString());QVERIFY(engine.valid());
+        float silence[512]{};
+        engine.startFollowUp(2);
+        for(int i=0;i<60;++i)QVERIFY(engine.feed(silence,512).empty());
+        bool expired=false;
+        for(int i=0;i<5;++i)for(const auto &event:engine.feed(silence,512))expired|=event.type==WakeWordEngine::Event::Timeout;
+        QVERIFY(expired);
+        engine.startFollowUp(5);
+        for(int i=0;i<125;++i)QVERIFY(engine.feed(silence,512).empty());
+        expired=false;
+        for(int i=0;i<35;++i)for(const auto &event:engine.feed(silence,512))expired|=event.type==WakeWordEngine::Event::Timeout;
+        QVERIFY(expired);
+    }
+    void echoSettingsPersistAndMonitoringWins(){
+        {VoiceController voice;voice.setConversationTimeout(90);QCOMPARE(voice.conversationTimeout(),60);
+         voice.setBargeInEnabled(false);voice.setMonitoringPriority(true);
+         voice.speakResponse("Must not interrupt monitoring.");QCOMPARE(voice.state(),VoiceController::Idle);}
+        VoiceController restored;QCOMPARE(restored.conversationTimeout(),60);QVERIFY(!restored.bargeInEnabled());
+        restored.setConversationTimeout(-1);QCOMPARE(restored.conversationTimeout(),0);
+    }
+    void cortexUsesExistingActionPathWithoutSpeechAndMonitoringPreempts(){
+        Server server;VoiceController voice;
+        voice.core()->configure(server.url(),"Fixture","Command","only-for-testing");
+        QTRY_VERIFY(voice.core()->connected());
+        QTRY_VERIFY(!voice.core()->aiBusy());
+        QSignalSpy navigation(&voice,&VoiceController::observatoryRequested);
+        const auto id=QUuid::createUuid().toString(QUuid::WithoutBraces);
+        const QVariantMap action{{"id",id},{"action","open_observatory"},{"state","pending"},
+            {"expires",QDateTime::currentSecsSinceEpoch()+60},{"arguments",QVariantMap{{"category","Earth"}}}};
+        const QVariantMap turn{{"id",id},{"heard","show earth"},{"tool",QVariantMap{{"terminal_action",action}}}};
+        QVERIFY(voice.acceptCortexTurn(turn));QCOMPARE(navigation.count(),1);
+        QVERIFY(!voice.acceptCortexTurn(turn));QCOMPARE(server.speech,0);
+        voice.setMonitoringPriority(true);
+        QVERIFY(!voice.acceptCortexTurn(turn));QCOMPARE(server.speech,0);
+    }
+    void spokenSentenceStartsBeforeGenerationCompletes(){
+        Server server;server.transcript="ASTRA, explain black holes.";VoiceController voice;
+        voice.core()->configure(server.url(),"Fixture","Command","only-for-testing");
+        QTRY_VERIFY(voice.core()->connected());
+        emit voice.handsFree()->activated(-20);QTRY_COMPARE(server.claims,1);
+        emit voice.handsFree()->commandReady("synthetic-wav");QTRY_COMPARE(server.turns,1);
+        const auto id=server.payload.value("id").toString();const auto stream=server.pending;
+        stream->write("HTTP/1.1 200 OK\r\nContent-Type: application/x-ndjson\r\nConnection: close\r\n\r\n");
+        stream->write(QJsonDocument(QJsonObject{{"type","delta"},{"id",id},{"text","First complete sentence. "},{"provider","ollama"}}).toJson(QJsonDocument::Compact)+"\n");stream->flush();
+        QTRY_COMPARE(server.speech,1);QVERIFY(voice.busy());
+        voice.cancel();QCOMPARE(voice.state(),VoiceController::Idle);
+        emit voice.core()->conversationChunk(id,"Obsolete sentence.","ollama");
+        QTest::qWait(30);QCOMPARE(server.speech,1);
+    }
+
     void ambiguousWakeWaitsForExplicitTranscriptApproval(){
         Server server;server.transcript="The master volume is low.";VoiceController voice;
         QVERIFY(voice.core()->configure(server.url(),"Fixture","Command","only-for-testing").isEmpty());

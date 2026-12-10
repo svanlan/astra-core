@@ -48,3 +48,7 @@ def test_vault_authenticated_write_only_and_isolated_restore(tmp_path, monkeypat
         app.state.infrastructure.configure("sonarr", Settings(enabled=False, interval=180))
         assert client.delete(path + "/sonarr", headers=owner).status_code == 200
         assert app.state.vault.resolve("sonarr") is None
+        assert client.put(path + "/custom-nas", headers=owner, json={"kind": "login", "username": "u", "password": "p"}).status_code == 200
+        assert app.state.vault.resolve("custom-nas")["username"] == "u"
+        assert client.delete(path + "/custom-nas", headers=owner).status_code == 200
+        assert app.state.vault.resolve("custom-nas") is None

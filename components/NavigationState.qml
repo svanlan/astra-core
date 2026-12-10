@@ -8,6 +8,8 @@ QtObject {
         {key:"intelligence",label:"Intelligence",icon:"voice",routes:["voice"]},
         {key:"entertainment",label:"Entertainment",icon:"media",routes:["cinema"]},
         {key:"audio",label:"Music",icon:"audio",routes:["audio"]},
+        {key:"agenda",label:"Agenda",icon:"orbit",routes:["agenda"]},
+        {key:"clock",label:"Clock",icon:"clock",routes:["clock"]},
         {key:"downloads",label:"Downloads",icon:"queue",routes:["downloads"]}
     ].concat(adultEnabled ? [{key:"adult",label:"Adult",icon:"media",routes:["adult"]}] : [])
      .concat([
@@ -31,7 +33,9 @@ QtObject {
         {key:"cameras",label:"Cameras",icon:"camera"},
         {key:"devices",label:"Terminals",icon:"devices"},
         {key:"settings",label:"Settings",icon:"settings"},
-        {key:"adult",label:"Adult",icon:"media"}
+        {key:"adult",label:"Adult",icon:"media"},
+        {key:"agenda",label:"Agenda",icon:"orbit"},
+        {key:"clock",label:"Clock",icon:"clock"}
     ]
     property int currentIndex: 0
     property var history: []

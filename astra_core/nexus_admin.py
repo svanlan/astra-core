@@ -163,6 +163,28 @@ class AdminStore:
                 CREATE TABLE IF NOT EXISTS adult_browser_devices(id TEXT PRIMARY KEY);
                 CREATE TABLE IF NOT EXISTS adult_browser_catalog(
                     id INTEGER PRIMARY KEY CHECK(id=1), revision INTEGER NOT NULL, sites TEXT NOT NULL);
+                CREATE TABLE IF NOT EXISTS incidents(
+                  incident_id TEXT PRIMARY KEY, dedup_key TEXT NOT NULL, component_id TEXT NOT NULL,
+                  host TEXT NOT NULL, category TEXT NOT NULL, severity TEXT NOT NULL, state TEXT NOT NULL,
+                  first_detected_at TEXT NOT NULL, last_observed_at TEXT NOT NULL, resolved_at TEXT,
+                  occurrence_count INTEGER NOT NULL DEFAULT 1, event_seq INTEGER NOT NULL DEFAULT 1,
+                  latest_event_id TEXT NOT NULL, payload TEXT NOT NULL);
+                CREATE INDEX IF NOT EXISTS incidents_state_idx ON incidents(state, last_observed_at);
+                CREATE INDEX IF NOT EXISTS incidents_dedup_idx ON incidents(dedup_key, state);
+                CREATE TABLE IF NOT EXISTS incident_events(
+                  seq INTEGER PRIMARY KEY AUTOINCREMENT, event_id TEXT UNIQUE NOT NULL,
+                  incident_id TEXT NOT NULL, event_type TEXT NOT NULL, from_state TEXT,
+                  to_state TEXT NOT NULL, severity TEXT NOT NULL, created_at TEXT NOT NULL, payload TEXT NOT NULL);
+                CREATE INDEX IF NOT EXISTS incident_events_inc_idx ON incident_events(incident_id, seq);
+                CREATE TABLE IF NOT EXISTS mobile_feed_meta(
+                  id INTEGER PRIMARY KEY CHECK(id=1), instance TEXT NOT NULL);
+                INSERT OR IGNORE INTO mobile_feed_meta VALUES(1,lower(hex(randomblob(16))));
+                CREATE TABLE IF NOT EXISTS autonomy_snapshots(
+                  snapshot_id TEXT PRIMARY KEY, service TEXT NOT NULL, kind TEXT NOT NULL,
+                  created_at TEXT NOT NULL, rolled_back_at TEXT, payload TEXT NOT NULL);
+                CREATE TABLE IF NOT EXISTS autonomy_exceptions(
+                  service TEXT NOT NULL, media_id INTEGER NOT NULL, title TEXT NOT NULL,
+                  profile_name TEXT NOT NULL, created_at TEXT NOT NULL, PRIMARY KEY(service, media_id));
             """
 
     @contextmanager
@@ -293,9 +315,11 @@ class AdminStore:
             db.execute("INSERT INTO audit(action,target,modified) VALUES(?,?,?)", (action, identifier, now))
         return committed
 
-    def audit(self):
+    def audit(self, limit=20):
         with self.connection() as db:
-            return [dict(row) for row in db.execute("SELECT action,target,modified FROM audit ORDER BY id DESC LIMIT 20")]
+            return [dict(row) for row in db.execute(
+                "SELECT action,target,modified FROM audit ORDER BY id DESC LIMIT ?", (max(1, min(int(limit), 100)),)
+            )]
 
     def reference(self, text, profile, settings=None):
         settings = settings or self.settings()[1]
@@ -372,7 +396,7 @@ async def terminal_unlocked(request):
     return status == 200 and data["unlocked"]
 
 
-def install_admin_routes(app, store, config, router, allowed, headers, read_json, ApiError, synthesize, terminals, identity, lighting=None):
+def install_admin_routes(app, store, config, router, allowed, headers, read_json, ApiError, synthesize, terminals, identity, lighting=None, recognizer=None, speech_gate=None):
     import asyncio
 
     def check_origin(request):
@@ -446,8 +470,18 @@ def install_admin_routes(app, store, config, router, allowed, headers, read_json
     from .nexus_recovery import install as install_recovery
     install_recovery(app, store, require, response, read_json, ApiError)
 
+    from .incidents import install as install_incidents
+    install_incidents(app, store, app.state.infrastructure, require, response, ApiError)
+    app.state.infrastructure.on_snapshot = app.state.incidents.sync
+
+    from .media_autonomy import install as install_autonomy
+    install_autonomy(app, store, app.state.infrastructure, app.state.vault, require, response, ApiError)
+    app.state.infrastructure.on_autonomy = app.state.media_autonomy.audit_and_remediate
+
     from .nexus_media import MediaManager, install as install_media
-    install_media(app, MediaManager(app.state.vault, store), require, response, read_json, ApiError)
+    media_mgr = MediaManager(app.state.vault, store)
+    app.state.media_manager = media_mgr
+    install_media(app, media_mgr, require, response, read_json, ApiError)
 
     from .adult_browser import install
     install(app, store, terminals, identity, require, commit, response, read_json, ApiError, Form)
@@ -551,3 +585,97 @@ def install_admin_routes(app, store, config, router, allowed, headers, read_json
         form = await read_json(request, Revision)
         await commit(store.write_document, identifier, form.revision)
         return response({"id": identifier})
+
+    from .nexus_actions import install_nexus_actions
+    install_nexus_actions(
+        app, store, config, router, allowed, headers, read_json, ApiError,
+        synthesize, lighting, require, check_origin, recognizer=recognizer, speech_gate=speech_gate,
+    )
+
+    from .nexus_registry import install_nexus_platform
+    install_nexus_platform(
+        app, store, router, headers, ApiError, check_origin, require,
+        lighting, terminals, app.state.infrastructure,
+    )
+    from .nexus_media_ops import install_nexus_media_ops
+    install_nexus_media_ops(
+        app, media_mgr, headers, ApiError, check_origin, require,
+        lighting, app.state.infrastructure, app.state.vault,
+    )
+    from .nexus_infra_ops import install_nexus_infra_ops
+    install_nexus_infra_ops(
+        app, store, router, headers, ApiError, check_origin, require,
+        app.state.infrastructure, media_mgr, terminals,
+    )
+    from .relay import install_relay
+    from .memory_ext import Store as RelayMemory
+    install_relay(app, store, terminals, store, RelayMemory(router.config.db), identity, read_json, ApiError,
+                  check_origin, require, config.household_timezone)
+
+    from .ota import install_ota
+    install_ota(app, store, terminals, check_origin, require, ApiError)
+
+    from .nexus_knowledge import install_nexus_knowledge
+    ks = install_nexus_knowledge(
+        app, store, headers, read_json, ApiError, check_origin, require,
+    )
+    from .nexus_memory_jobs import install_nexus_memory_jobs
+    install_nexus_memory_jobs(
+        app, store, ks, headers, read_json, ApiError, check_origin, require,
+    )
+    from .nexus_calendar import install_nexus_calendar
+    install_nexus_calendar(
+        app, store, app.state.vault, headers, read_json, ApiError, check_origin, require,
+        default_tz=config.household_timezone,
+    )
+    from .nexus_school import install_nexus_school
+    install_nexus_school(
+        app, store, headers, read_json, ApiError, check_origin, require,
+        default_tz=config.household_timezone,
+    )
+    from .nexus_briefing import install_nexus_briefing
+    install_nexus_briefing(
+        app, store, headers, read_json, ApiError, check_origin, require,
+        default_tz=config.household_timezone,
+    )
+    from .nexus_exec import install_nexus_exec
+    install_nexus_exec(
+        app, store, headers, read_json, ApiError, check_origin, require,
+        identity, app.state.infrastructure,
+    )
+    from .nexus_brokers import install_nexus_brokers
+    from .cortex import install_cortex
+    install_cortex(app, store, store, router, identity, read_json, ApiError, check_origin, require)
+    from .clock import install_clock
+    install_clock(app, router, identity, read_json, ApiError, config.household_timezone, check_origin, require)
+    install_nexus_brokers(
+        app, store, headers, read_json, ApiError, check_origin, require,
+        app.state.infrastructure,
+    )
+    from .nexus_sentinel import install_nexus_sentinel
+    install_nexus_sentinel(
+        app, store, lighting, terminals, headers, read_json, ApiError, check_origin, require,
+    )
+    from .nexus_ioc import install_nexus_ioc
+    install_nexus_ioc(
+        app, store, app.state.infrastructure, terminals, router, headers, read_json, ApiError, check_origin, require,
+    )
+    from .nexus_autonomy_ops import install_nexus_autonomy_ops
+    install_nexus_autonomy_ops(
+        app, store, app.state.infrastructure, media_mgr, headers, read_json, ApiError, check_origin, require,
+    )
+    from .nexus_reliability import install_nexus_reliability
+    install_nexus_reliability(
+        app, store, app.state.infrastructure, headers, read_json, ApiError, check_origin, require,
+    )
+
+    @app.get("/nexus-admin/audit")
+    async def audit_log(request: Request, limit: int = 80, q: str = "", category: str = "", target: str = "", risk_tier: str = "", status: str = "", date_from: str = "", date_to: str = ""):
+        await require(request)
+        rows = await asyncio.to_thread(
+            app.state.nexus_audit.query_audit,
+            q=q[:120], category=category[:40], target=target[:120],
+            risk_tier=risk_tier[:24], status=status[:24],
+            date_from=date_from[:32], date_to=date_to[:32], limit=limit,
+        )
+        return response({"items": rows})

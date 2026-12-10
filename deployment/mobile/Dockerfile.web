@@ -1,0 +1,5 @@
+FROM python:3.12-slim
+COPY web_server.py /app/web_server.py
+COPY web /app/web
+USER 65532:65532
+ENTRYPOINT ["python", "-B", "/app/web_server.py"]

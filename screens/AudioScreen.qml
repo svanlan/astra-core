@@ -13,8 +13,10 @@ Item {
     property string maFeedback: ""
     property var maPlayers: []
     property var maPlaylists: []
+    property var maRecommendations: []
     property var musicResults: []
     property bool musicSearching: false
+    property bool musicSyncing: false
     property var activePlaylist: null
     property var playlistTracks: []
     property bool playlistLoading: false
@@ -86,7 +88,12 @@ Item {
             root.maStatus = data?.status || "unavailable"
             root.maPlayers = data?.players || []
             root.maPlaylists = data?.playlists || []
+            root.maRecommendations = data?.recommendations || []
             if (data?.message && root.maStatus !== "connected") root.maFeedback = data.message
+        }
+        function onMusicSyncReady(ok, msg) {
+            root.musicSyncing = false
+            root.maFeedback = msg || (ok ? "Sync started." : "Sync failed.")
         }
         function onMusicSearchReady(data) {
             root.musicSearching = false
@@ -258,6 +265,15 @@ Item {
                         IconControl { glyphName: "previous"; Accessible.name: "Speaker previous"; onClicked: root.core.controlMusicPlayer(root.activePlayer.player_id, "previous") }
                         IconControl { glyphName: "play"; Accessible.name: "Speaker play or pause"; onClicked: root.core.controlMusicPlayer(root.activePlayer.player_id, "play_pause") }
                         IconControl { glyphName: "next"; Accessible.name: "Speaker next"; onClicked: root.core.controlMusicPlayer(root.activePlayer.player_id, "next") }
+                    }
+                    TerminalButton {
+                        text: root.musicSyncing ? "Syncing…" : "Sync Now"
+                        enabled: root.core.connected && root.maStatus === "connected" && !root.musicSyncing
+                        onClicked: {
+                            root.musicSyncing = true
+                            root.maFeedback = ""
+                            root.core.syncMusic()
+                        }
                     }
                 }
                 TerminalText {
@@ -592,6 +608,82 @@ Item {
                                 anchors.rightMargin: 165
                                 cursorShape: Qt.PointingHandCursor
                                 onClicked: root.openPlaylist(plRow.modelData)
+                            }
+                        }
+                    }
+                    Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.border; visible: root.maRecommendations.length > 0 }
+                    TerminalText {
+                        micro: true
+                        text: "RECOMMENDED (" + root.maRecommendations.length + ")"
+                        visible: root.maRecommendations.length > 0
+                    }
+                    Repeater {
+                        model: root.maRecommendations
+                        delegate: RowLayout {
+                            id: recRow
+                            required property var modelData
+                            Layout.fillWidth: true
+                            spacing: Theme.small
+                            MusicArt {
+                                Layout.preferredWidth: 44
+                                Layout.preferredHeight: 44
+                                core: root.core
+                                artKey: recRow.modelData.artwork_key || ""
+                                decodeWidth: 128
+                            }
+                            Item {
+                                Layout.fillWidth: true
+                                implicitHeight: recInfo.implicitHeight
+                                ColumnLayout {
+                                    id: recInfo
+                                    anchors.left: parent.left
+                                    anchors.right: parent.right
+                                    spacing: 1
+                                    TerminalText {
+                                        Layout.fillWidth: true
+                                        text: recRow.modelData.title
+                                        font.family: Theme.display
+                                        font.weight: Font.Medium
+                                        elide: Text.ElideRight
+                                    }
+                                    TerminalText {
+                                        Layout.fillWidth: true
+                                        text: (recRow.modelData.artist || recRow.modelData.section || "YouTube Music") + "  ·  " + (recRow.modelData.media_type || "playlist").toUpperCase()
+                                        color: Theme.muted
+                                        micro: true
+                                        elide: Text.ElideRight
+                                    }
+                                }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    enabled: recRow.modelData.media_type === "playlist" || recRow.modelData.media_type === "album"
+                                    cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                                    onClicked: root.openPlaylist(recRow.modelData)
+                                }
+                            }
+                            TerminalButton {
+                                text: "Shuffle"
+                                visible: recRow.modelData.media_type === "playlist" || recRow.modelData.media_type === "album"
+                                onClicked: root.core.playMusic(
+                                    recRow.modelData.uri,
+                                    recRow.modelData.title,
+                                    recRow.modelData.artist || "",
+                                    root.activePlayer.player_id,
+                                    true,
+                                    0
+                                )
+                            }
+                            TerminalButton {
+                                text: "Play"
+                                primary: true
+                                onClicked: root.core.playMusic(
+                                    recRow.modelData.uri,
+                                    recRow.modelData.title,
+                                    recRow.modelData.artist || "",
+                                    root.activePlayer.player_id,
+                                    false,
+                                    0
+                                )
                             }
                         }
                     }

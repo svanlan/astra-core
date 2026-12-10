@@ -44,7 +44,7 @@ Item {
         }
     }
     RowLayout {
-        anchors.left: parent.left; anchors.leftMargin: header.brandWidth+18
+        anchors.left: parent.left; anchors.leftMargin: header.brandWidth+32
         anchors.right: parent.right; anchors.rightMargin: header.compact ? 8 : 18
         anchors.top: parent.top; anchors.bottom: parent.bottom
         spacing: header.compact ? 4 : 12

@@ -19,6 +19,7 @@ StateDirectoryMode=0700
 UMask=0077
 ExecStartPre=/opt/astra/current/.venv/bin/python -m astra_core --check-config
 ExecStart=/opt/astra/current/.venv/bin/python -m astra_core
+LimitNOFILE=65536
 Restart=on-failure
 RestartPreventExitStatus=2
 RestartSec=5s

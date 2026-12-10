@@ -1,0 +1,139 @@
+# Centralized ASTRA-CORE Docker Compose Stack
+# Deployed at /opt/astra/docker/docker-compose.yml on ASTRA-CORE (192.168.68.85)
+# No Docker socket exposure, no privileged containers, bounded logs, conservative resource caps.
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  flaresolverr:
+    image: ghcr.io/flaresolverr/flaresolverr:latest
+    container_name: flaresolverr
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8191:8191"
+      - "192.168.68.85:8191:8191"
+    environment:
+      - LOG_LEVEL=info
+      - TZ=America/Chicago
+    mem_limit: 512m
+    cpus: 1.5
+    logging: *default-logging
+
+  maintainerr:
+    image: ghcr.io/maintainerr/maintainerr:latest
+    container_name: maintainerr
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:6246:6246"
+      - "192.168.68.85:6246:6246"
+    environment:
+      - TZ=America/Chicago
+    volumes:
+      - /var/lib/astra/maintainerr:/opt/data
+    mem_limit: 512m
+    cpus: 1.0
+    logging: *default-logging
+
+  mosquitto:
+    image: eclipse-mosquitto:2
+    container_name: mosquitto
+    restart: unless-stopped
+    command: ["/usr/sbin/mosquitto", "-c", "/mosquitto/config/mosquitto.conf"]
+    ports:
+      - "127.0.0.1:1883:1883"
+      - "192.168.68.85:1883:1883"
+    volumes:
+      - /var/lib/astra/mosquitto/config:/mosquitto/config:ro
+      - /var/lib/astra/mosquitto/data:/mosquitto/data:rw
+      - /var/lib/astra/mosquitto/log:/mosquitto/log:rw
+    mem_limit: 128m
+    cpus: 0.5
+    healthcheck:
+      test: ["CMD-SHELL", "pidof mosquitto >/dev/null 2>&1 || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    logging: *default-logging
+
+  matter-server:
+    image: ghcr.io/matter-js/matterjs-server:stable
+    container_name: matter-server
+    restart: unless-stopped
+    network_mode: host
+    user: "1000:1000"
+    environment:
+      - PRIMARY_INTERFACE=wlp2s0
+      - TZ=America/Chicago
+      - LOG_LEVEL=info
+      - STORAGE_PATH=/data
+    volumes:
+      - /var/lib/astra/matter-server/data:/data
+    mem_limit: 256m
+    cpus: 0.5
+    logging: *default-logging
+
+  govee2mqtt:
+    image: ghcr.io/wez/govee2mqtt:latest
+    container_name: govee2mqtt
+    restart: unless-stopped
+    network_mode: host
+    depends_on:
+      - mosquitto
+    env_file:
+      - /etc/astra/govee2mqtt.env
+    volumes:
+      - /var/lib/astra/govee2mqtt/data:/data:rw
+    mem_limit: 128m
+    cpus: 0.5
+    logging: *default-logging
+
+  homeassistant:
+    image: ghcr.io/home-assistant/home-assistant:stable
+    container_name: homeassistant
+    restart: unless-stopped
+    network_mode: host
+    depends_on:
+      - mosquitto
+      - matter-server
+    environment:
+      - TZ=America/Chicago
+    volumes:
+      - /var/lib/astra/homeassistant/config:/config:rw
+      - /etc/localtime:/etc/localtime:ro
+    mem_limit: 2048m
+    cpus: 2.0
+    logging: *default-logging
+
+  adguardhome:
+    image: adguard/adguardhome:latest
+    container_name: adguardhome
+    restart: unless-stopped
+    ports:
+      - "192.168.68.85:53:53/tcp"
+      - "192.168.68.85:53:53/udp"
+      - "127.0.0.1:8082:80/tcp"
+      - "192.168.68.85:8082:80/tcp"
+    volumes:
+      - /var/lib/astra/adguardhome/conf:/opt/adguardhome/conf:rw
+      - /var/lib/astra/adguardhome/work:/opt/adguardhome/work:rw
+    mem_limit: 256m
+    cpus: 0.5
+    logging: *default-logging
+
+  adguardhome-sync:
+    image: ghcr.io/bakito/adguardhome-sync:latest
+    container_name: adguardhome-sync
+    restart: unless-stopped
+    depends_on:
+      - adguardhome
+    ports:
+      - "127.0.0.1:8084:8080/tcp"
+    env_file:
+      - /etc/astra/adguard-sync.env
+    mem_limit: 64m
+    cpus: 0.25
+    logging: *default-logging

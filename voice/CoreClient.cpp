@@ -83,6 +83,9 @@ CoreClient::CoreClient(QObject *parent) : QObject(parent)
     m_profile = m_settings.value("terminal/profile", profiles.first()).toString();
     m_voice = m_settings.value("voice/coreVoice").toString();
     m_status = m_credentialsBlocked ? m_authenticationStatus : tr("Core not configured");
+    m_cameraHealthClock.start();
+    m_cameraHealthTimer.setInterval(1000);
+    connect(&m_cameraHealthTimer, &QTimer::timeout, this, &CoreClient::updateCameraMonitoringHealth);
     m_cameraListenerRetry.setSingleShot(true);
     connect(&m_cameraListenerRetry, &QTimer::timeout, this, &CoreClient::listenForCameraSound);
     connect(this, &CoreClient::connectionChanged, this, &CoreClient::restartCameraListener);
@@ -95,7 +98,10 @@ CoreClient::CoreClient(QObject *parent) : QObject(parent)
     }
     m_retry.setSingleShot(true);
     connect(&m_retry, &QTimer::timeout, this, &CoreClient::reconnect);
-    QTimer::singleShot(0, this, &CoreClient::reconnect);
+    QTimer::singleShot(0, this, [this] {
+        restartCameraListener();
+        reconnect();
+    });
     m_observatoryPoll.setInterval(600000);
     connect(&m_observatoryPoll, &QTimer::timeout, this, &CoreClient::refreshObservatory);
     m_homePoll.setInterval(5000);
@@ -132,6 +138,7 @@ QString CoreClient::configure(const QString &address, const QString &name, const
     stop(m_memoryRequest);
     stop(m_timerRequest);
     m_memory.clear(); m_timers.clear(); m_timerAckQueue.clear();
+    m_clockState.clear();m_clockQueue.clear();syncClockAlerts(true,false);emit clockChanged();
     emit memoryChanged(); emit timersChanged();
     stop(m_homeRead);
     stop(m_homeAction);
@@ -179,6 +186,7 @@ QString CoreClient::configure(const QString &address, const QString &name, const
     resetAdultBrowser();
     ++m_connectionEpoch;
     m_network.clearConnectionCache();
+    if (m_base != url) resetCameraDelivery();
     m_base = url;
     if (changedCore)
         loadObservatoryCache();
@@ -244,6 +252,7 @@ QString CoreClient::forgetCredentials()
     stop(m_memoryRequest);
     stop(m_timerRequest);
     m_memory.clear(); m_timers.clear(); m_timerAckQueue.clear();
+    m_clockState.clear();m_clockQueue.clear();syncClockAlerts(true,false);emit clockChanged();
     emit memoryChanged(); emit timersChanged();
     stop(m_homeRead);
     stop(m_homeAction);
@@ -306,6 +315,7 @@ void CoreClient::connectionFailed(const QString &message)
     connection(false, message);
     if (wasConnected) {
         resetAdultBrowser();
+        stopRemoteCommandPolling();
         stop(m_registration);
         invalidateInterruptedRequests();
         qInfo() << "ASTRA_CORE connection_lost";
@@ -339,6 +349,7 @@ void CoreClient::reconnect()
         connection(true, tr("Connected to ASTRA Core"));
         refreshVoices();
         refreshAdultBrowser();
+        startRemoteCommandPolling();
         if (!wasConnected) {
             qInfo() << "ASTRA_CORE registered";
             aiRequest(QStringLiteral("/v1/ai/state"));
@@ -525,11 +536,13 @@ void CoreClient::releaseWake()
     if(m_wakeClaim.isEmpty())return;const auto claim=m_wakeClaim;m_wakeClaim.clear();
     send("/v1/voice/release",json({{"claim",claim}}),"application/json",5000,8192,[](const QByteArray&,const QString&){});
 }
-void CoreClient::converse(const QString &id,const QString &text,const QString &language,bool allowCloud,const QString &confirmation,bool confirmed)
+void CoreClient::converse(const QString &id,const QString &text,const QString &language,bool allowCloud,const QString &confirmation,bool confirmed,const QString &interruptedResponse)
 {
     if(!m_connected){emit speechFailed(tr("Connect to ASTRA Core before sending a message."));return;}
     cancelSpeech();
     QJsonObject payload{{"id",id},{"text",text},{"language",language},{"allow_cloud",allowCloud}};
+    if(!m_visualContext.isEmpty())payload.insert("visual_context",m_visualContext.left(2000));
+    if(!interruptedResponse.isEmpty())payload.insert("interrupted_response",interruptedResponse.left(1200));
     if(!confirmation.isEmpty()){payload.insert("confirmation",confirmation);payload.insert("confirmed",confirmed);}
     if(!m_wakeClaim.isEmpty())payload.insert("wake_claim",m_wakeClaim);
     auto url=m_base;url.setPath("/v1/ai/turn/stream");QNetworkRequest request(url);
@@ -740,9 +753,9 @@ void CoreClient::refreshTimers(const QString &acknowledge)
     if(!m_connected || !m_ai.contains("capabilities")) return;
     if(m_timerRequest){if(!acknowledge.isEmpty() && !m_timerAckQueue.contains(acknowledge))m_timerAckQueue.append(acknowledge);return;}
     const QJsonObject data=acknowledge.isEmpty()?QJsonObject{}:QJsonObject{{"action","acknowledge"},{"id",acknowledge}};
-    m_timerRequest=send(QStringLiteral("/v1/ai/timers"),data.isEmpty()?QByteArray{}:json(data),data.isEmpty()?QByteArray{}:QByteArray("application/json"),12000,64*1024,[this](const QByteArray &body,const QString &error){
+    m_timerRequest=send(QStringLiteral("/v1/ai/timers"),data.isEmpty()?QByteArray{}:json(data),data.isEmpty()?QByteArray{}:QByteArray("application/json"),12000,64*1024,[this,acknowledge](const QByteArray &body,const QString &error){
         m_timerRequest=nullptr;
-        if(error.isEmpty()) {m_timers=QJsonDocument::fromJson(body).object().value("timers").toArray().toVariantList();emit timersChanged();}
+        if(error.isEmpty()) {m_timers=QJsonDocument::fromJson(body).object().value("timers").toArray().toVariantList();emit timersChanged();if(!acknowledge.isEmpty())QTimer::singleShot(0,this,[this]{refreshClock();});}
         if(!m_timerAckQueue.isEmpty()){const auto next=m_timerAckQueue.takeFirst();QTimer::singleShot(0,this,[this,next]{refreshTimers(next);});}
     });
 }
@@ -773,6 +786,7 @@ void CoreClient::setMonitoredCamera(const QString &entity)
     if ((!entity.isEmpty() && !cameraId.match(entity).hasMatch()) || entity == monitoredCamera()) return;
     m_settings.setValue("camera/monitorEntity/" + address(), entity);
     if (entity.isEmpty()) m_settings.setValue("camera/monitorEnabled/" + address(), false);
+    resetCameraDelivery();
     emit cameraMonitoringChanged();
     restartCameraListener();
 }
@@ -786,17 +800,91 @@ void CoreClient::setCameraMonitoring(bool enabled)
 {
     if ((enabled && monitoredCamera().isEmpty()) || enabled == cameraMonitoring()) return;
     m_settings.setValue("camera/monitorEnabled/" + address(), enabled);
+    resetCameraDelivery();
     emit cameraMonitoringChanged();
     restartCameraListener();
 }
 
 QString CoreClient::cameraMonitoringStatus() const
 {
-    if (!cameraMonitoring())
-        return tr("Off");
-    if (!m_connected)
-        return tr("Armed · Core offline");
-    return m_cameraListenerReady ? tr("Listening for sound") : tr("Armed · connecting");
+    using State = SentinelHealth::State;
+    switch (m_cameraHealthState) {
+    case State::Disarmed: return tr("Disarmed");
+    case State::Listening: return tr("Armed · listening");
+    case State::Reconnecting: return tr("Reconnecting");
+    case State::Degraded: return tr("Monitoring degraded · verify camera video");
+    case State::Unavailable:
+        return connected() ? tr("Monitoring unavailable · detection source") : tr("Monitoring unavailable · Core offline");
+    case State::Unknown: return tr("Monitoring health unknown or stale");
+    }
+    return {};
+}
+
+bool CoreClient::cameraMonitoringWarning() const
+{
+    return m_cameraHealthState != SentinelHealth::State::Disarmed
+        && m_cameraHealthState != SentinelHealth::State::Listening;
+}
+
+void CoreClient::captureCameraHealth()
+{
+    if (!cameraMonitoring() || !m_cameras.contains("cameras")) return;
+    const auto now = m_cameraHealthClock.elapsed();
+    m_cameraSound = SentinelHealth::Source::Unavailable;
+    m_cameraSoundAt = now;
+    for (const auto &item : m_cameras.value("cameras").toList()) {
+        const auto row = item.toMap();
+        if (row.value("id").toString() != monitoredCamera()) continue;
+        const auto health = row.value("health").toMap();
+        const auto sound = health.value("sound").toMap();
+        const auto status = sound.value("status").toString();
+        if (status == "available") m_cameraSound = SentinelHealth::Source::Available;
+        else if (status != "unavailable" && status != "not_configured")
+            m_cameraSound = SentinelHealth::Source::Unknown;
+        m_cameraSoundAt = now - qint64(sound.value("age_seconds").toDouble() * 1000);
+        const auto video = health.value("video").toMap();
+        const auto videoStatus = video.value("status").toString();
+        const auto reachability = health.value("reachability").toMap().value("status").toString();
+        if (videoStatus == "unavailable" || reachability == "unavailable")
+            m_cameraVideoFailed = true;
+        else if (videoStatus == "operational")
+            m_cameraVideoFailed = false;
+        break;
+    }
+    updateCameraMonitoringHealth();
+}
+
+void CoreClient::updateCameraMonitoringHealth()
+{
+    const auto now = m_cameraHealthClock.elapsed();
+    const bool armed = cameraMonitoring();
+    const auto sound = m_cameraSoundAt != -1 && SentinelHealth::fresh(now - m_cameraSoundAt, 30000)
+        ? m_cameraSound : SentinelHealth::Source::Unknown;
+    const bool listener = m_cameraListenerReady && SentinelHealth::fresh(now - m_cameraListenerAt, 25000);
+    const auto state = SentinelHealth::classify(armed, connected(), listener, sound, m_cameraVideoFailed);
+    if (state != m_cameraHealthState) {
+        m_cameraHealthState = state;
+        emit cameraMonitoringStatusChanged();
+    }
+    if (m_cameraHealth.shouldNotify(state, now, m_cameraWarningMuted)) {
+#ifdef Q_OS_ANDROID
+        QJniObject::callStaticMethod<void>("org/astra/terminal/TabletStatus", "soundMonitoringWarning", "()V");
+#endif
+    }
+    if (armed && connected() && (m_cameraHealthRequestedAt < 0 || now - m_cameraHealthRequestedAt >= 10000)) {
+        m_cameraHealthRequestedAt = now;
+        refreshCameras();
+    }
+}
+
+void CoreClient::resetCameraDelivery()
+{
+    m_cameraArm.clear();
+    m_cameraCoreSession.clear();
+    m_cameraCursor = 0;
+    m_cameraSoundAt = m_cameraHealthRequestedAt = m_cameraListenerAt = -1;
+    m_cameraVideoFailed = false;
+    m_cameraHealth = {};
 }
 
 void CoreClient::restartCameraListener()
@@ -805,7 +893,13 @@ void CoreClient::restartCameraListener()
     stop(m_cameraListener);
     m_cameraListenerDelay = 1000;
     m_cameraListenerReady = false;
-    emit cameraMonitoringStatusChanged();
+    if (!connected()) {
+        m_cameraSoundAt = m_cameraHealthRequestedAt = -1;
+        stop(m_cameraInventory);
+    }
+    if (cameraMonitoring()) m_cameraHealthTimer.start();
+    else m_cameraHealthTimer.stop();
+    updateCameraMonitoringHealth();
     m_cameraListenerRetry.start(250);
 }
 
@@ -813,31 +907,52 @@ void CoreClient::listenForCameraSound()
 {
     if (m_cameraListener || !connected() || !cameraMonitoring()) return;
     const auto entity = monitoredCamera();
-    m_cameraListener = send("/v1/cameras/listen/" + entity, {}, {}, 24000, 4096,
-        [this, entity](const QByteArray &body, const QString &error) {
+    if (m_cameraArm.isEmpty())
+        m_cameraArm = QUuid::createUuid().toString(QUuid::Id128);
+    const auto arm = m_cameraArm;
+    const auto path = "/v1/cameras/listen/" + entity + "?arm=" + arm
+        + "&core_session=" + m_cameraCoreSession + "&ack=" + QString::number(m_cameraCursor);
+    m_cameraListener = send(path, {}, {}, 24000, 4096,
+        [this, entity, arm](const QByteArray &body, const QString &error) {
             m_cameraListener = nullptr;
-            if (!connected() || !cameraMonitoring() || entity != monitoredCamera()) return;
-            const auto activity = QJsonDocument::fromJson(body).object().value("activity");
-            const bool listening = error.isEmpty() && activity.isBool();
+            if (!connected() || !cameraMonitoring() || entity != monitoredCamera() || arm != m_cameraArm) return;
+            const auto result = QJsonDocument::fromJson(body).object();
+            const auto activity = result.value("activity");
+            const bool legacy = !result.contains("core_session") && !result.contains("cursor")
+                && !result.contains("event_id");
+            const auto session = result.value("core_session").toString();
+            bool cursorOk = false, eventOk = false;
+            const auto cursor = result.value("cursor").toString().toLongLong(&cursorOk);
+            const auto event = result.value("event_id").toString().toLongLong(&eventOk);
+            static const QRegularExpression sessionId("^[0-9a-f]{32}$");
+            const bool listening = error.isEmpty() && activity.isBool() &&
+                (legacy || (sessionId.match(session).hasMatch() && cursorOk && cursor >= 0 &&
+                            (!activity.toBool() || (session == m_cameraCoreSession && eventOk && event > cursor))));
+            if (listening) m_cameraListenerAt = m_cameraHealthClock.elapsed();
             if (m_cameraListenerReady != listening) {
                 m_cameraListenerReady = listening;
-                emit cameraMonitoringStatusChanged();
                 if (listening)
                     qInfo() << "ASTRA_CORE camera_subscription_restored";
             }
+            updateCameraMonitoringHealth();
             if (listening) {
                 m_cameraListenerDelay = 1000;
-                m_cameraListenerRetry.start(0);
-                if (activity.toBool())
+                if (!legacy && session != m_cameraCoreSession) {
+                    m_cameraCoreSession = session;
+                    m_cameraCursor = cursor;
+                }
+                if (activity.toBool() && (legacy || event > m_cameraCursor)) {
                     emit cameraSoundDetected(entity);
+                    // QML processes the signal synchronously. Acknowledgement
+                    // says nothing about playback, speakers or physical alerts.
+                    if (arm != m_cameraArm) return;
+                    if (!legacy)
+                        m_cameraCursor = event;
+                }
+                m_cameraListenerRetry.start(0);
             } else {
                 m_cameraListenerRetry.start(m_cameraListenerDelay);
                 m_cameraListenerDelay = std::min(m_cameraListenerDelay * 2, 30000);
             }
         });
-}
-
-void CoreClient::setMonitorVolume(bool active)
-{
-    Q_UNUSED(active)
 }

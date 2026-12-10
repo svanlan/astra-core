@@ -11,10 +11,46 @@
 #include <utility>
 
 VoiceController::VoiceController(QObject *parent)
-    : QObject(parent), m_inputs(QMediaDevices::audioInputs()),
+    : QObject(parent), m_relay(&m_core), m_inputs(QMediaDevices::audioInputs()),
       m_message(tr("Ready for push to talk."))
 {
+    connect(&m_relay,&RelayClient::changed,this,[this]{
+        const bool active=m_relay.active();
+        if(active!=property("relayWasActive").toBool()){
+            setProperty("relayWasActive",active);
+            if(active){cancel();m_media.suspendForVoice();}
+            else if(!m_monitoringPriority)m_media.resumeAfterVoice();
+            m_handsFree.setSuspended(priorityBlocked());
+        }
+    });
+    m_conversationTimeout=std::clamp(QSettings().value("voice/conversationTimeout",12).toInt(),0,60);
+    m_bargeInEnabled=QSettings().value("voice/bargeInEnabled",true).toBool();
+    m_followUpGuard.setSingleShot(true);
+    connect(&m_followUpGuard,&QTimer::timeout,this,[this]{
+        if(priorityBlocked() || m_state!=Idle || m_conversationTimeout<=0 || !m_handsFree.enabled()){
+            if(!priorityBlocked()&&m_state==Idle)m_media.resumeAfterVoice();
+            return;
+        }
+        m_handsFree.setSuspended(false);
+        if(!m_handsFree.active()){
+            if(++m_followUpAttempts<20)m_followUpGuard.start(100);
+            else m_media.resumeAfterVoice();
+            return;
+        }
+        startFollowUp(true);
+    });
     connect(&m_handsFree, &HandsFreeController::activated, this, [this](float db) {
+        const bool interrupt=busy() && m_bargeInEnabled && m_handsFree.echoCancellation() && m_spoken;
+        if(interrupt){
+            m_interruptedResponse=m_liveResponse.left(1200);
+            m_core.cancelSpeech();m_core.releaseWake();stopPlayback();m_ttsPending=false;m_streaming=false;
+            m_remainingSpeech.clear();m_turnId.clear();m_action.clear();m_actionDeadline.stop();
+            m_wakeEvent=QUuid::createUuid().toString(QUuid::WithoutBraces);
+            m_wakeCapture=true;m_wakeGranted=true;m_confirmedCapture=true;
+            m_captureClock.start();m_turnClock.start();
+            transition(Listening,tr("Listening to your interruption."));return;
+        }
+
         if (recording() || busy()) {
             m_handsFree.cancelCapture();
             return;
@@ -92,6 +128,7 @@ VoiceController::VoiceController(QObject *parent)
         if (!m_receivedChunks)
             qInfo().noquote() << "ASTRA_VOICE first_reply session=" << m_wakeEvent << "elapsed_ms=" << m_turnClock.elapsed();
         m_liveResponse+=text;m_liveProvider=provider;m_receivedChunks=true;emit historyChanged();
+        if(m_spoken){m_remainingSpeech+=text;if(!m_playback.isOpen()&&!m_ttsPending)nextSpeech();}
     });
     m_media.attach(&m_core);
     m_actionDeadline.setSingleShot(true);
@@ -101,7 +138,7 @@ VoiceController::VoiceController(QObject *parent)
     connect(&m_media,&MediaController::voiceFocusLost,this,[this]{if(busy())cancel();});
     m_timerPoll.setInterval(5000);
     connect(&m_timerPoll,&QTimer::timeout,this,[this]{
-        if(qGuiApp->applicationState()==Qt::ApplicationActive)m_core.refreshTimers();
+        if(qGuiApp->applicationState()==Qt::ApplicationActive)m_core.refreshClock();
     });
     m_timerPoll.start();
     m_outputs = QMediaDevices::audioOutputs();
@@ -284,6 +321,7 @@ void VoiceController::pushToTalk()
 
 void VoiceController::begin()
 {
+    if(priorityBlocked())return;
     const auto device = selected();
     if (device.isNull()) {
         fail(tr("No microphone is available."));
@@ -377,7 +415,7 @@ void VoiceController::startFollowUp(bool automatic)
     m_turnClock.start();
     transition(automatic ? FollowUp : Listening,
                automatic ? tr("Listening for a follow-up.") : tr("Listening again."));
-    if (!m_handsFree.startFollowUp()) {
+    if (!m_handsFree.startFollowUp(automatic ? m_conversationTimeout : 8)) {
         m_wakeCapture = false;
         if (automatic) transition(Idle, tr("Response complete."));
         else fail(tr("The hands-free microphone is unavailable. Try push to talk."));
@@ -395,13 +433,17 @@ void VoiceController::transition(State state, const QString &message)
 {
     if (state == Listening || state == FollowUp || state == Speaking)
         m_media.suspendForVoice();
-    if (state == Idle || state == Error)
+    if ((state == Idle || state == Error) && !priorityBlocked() && !m_followUpGuard.isActive())
         m_media.resumeAfterVoice();
+    if(state!=Idle)m_followUpGuard.stop();
     m_state = state;
+    m_handsFree.setBargeIn(!priorityBlocked() && m_bargeInEnabled && m_spoken && (state==Speaking||state==Thinking));
+    if(priorityBlocked() || (state==Speaking && !m_handsFree.echoCancellation()))m_handsFree.setSuspended(true);
+    else if(state!=Speaking)m_handsFree.setSuspended(priorityBlocked() || (state==Idle&&m_followUpGuard.isActive()));
     m_handsFree.setBusy(state == Speaking || state == Review ||
                         ((state == Thinking || state == Transcribing) && m_spoken));
     if (state == Idle || state == Error || state == Cancelled) {
-        m_handsFree.setSuspended(false);
+        m_handsFree.setSuspended(priorityBlocked() || (state==Idle&&m_followUpGuard.isActive()));
         m_core.releaseWake();
         if (!m_wakeEvent.isEmpty())
             qInfo().noquote() << "ASTRA_VOICE interaction_state session=" << m_wakeEvent << "state=" << stateLabel();
@@ -417,7 +459,7 @@ void VoiceController::sendText(const QString &text, bool allowCloud)
     command.remove(QRegularExpression("^astra[, :]*"));
     command.remove(QRegularExpression("[.!?]+$"));
     if(command=="stop talking" || command=="stop speaking" || command=="cancel response" || command=="shut up") {cancel();return;}
-    if (recording() || busy() || m_requesting || m_core.aiBusy() || text.trimmed().isEmpty()) return;
+    if (priorityBlocked() || recording() || busy() || m_requesting || m_core.aiBusy() || text.trimmed().isEmpty()) return;
     submitTurn(text.trimmed(), {}, allowCloud || cloudPermitted(), false);
 }
 
@@ -461,7 +503,7 @@ void VoiceController::sendTurn()
     m_lastError.clear();
     transition(Thinking, m_allowCloud ? tr("Generating a reply. Cloud processing is allowed for this message.")
                                      : tr("Generating a local reply."));
-    m_core.converse(m_turnId, m_turnText, m_turnLanguage, m_allowCloud, m_confirmation, m_confirmed);
+    m_core.converse(m_turnId, m_turnText, m_turnLanguage, m_allowCloud, m_confirmation, m_confirmed, m_interruptedResponse);
 }
 
 void VoiceController::receiveTurn(const QVariantMap &turn)
@@ -502,12 +544,12 @@ void VoiceController::receiveTurn(const QVariantMap &turn)
     if(!confirmation.value("id").toString().isEmpty()){
         m_pendingConfirmation=confirmation.value("id").toString();m_confirmationClock.start();
     }
-    m_streaming=false;m_liveResponse.clear();
+    m_streaming=false;m_liveResponse.clear();m_interruptedResponse.clear();
     m_turnId.clear();
     m_turnText.clear();
     if (m_spoken) {
         m_speechText = turn.value("response").toString();
-        m_remainingSpeech=m_speechText;
+        if(!m_receivedChunks)m_remainingSpeech=m_speechText;
         if(!confirmation.isEmpty())m_remainingSpeech+=tr(" Say ASTRA, confirm action, or ASTRA, cancel action.");
         if(!m_playback.isOpen()&&!m_ttsPending)nextSpeech();
     } else {
@@ -517,7 +559,7 @@ void VoiceController::receiveTurn(const QVariantMap &turn)
 
 void VoiceController::speakResponse(const QString &text)
 {
-    if (recording() || busy() || m_requesting || m_core.aiBusy() || text.trimmed().isEmpty())
+    if (priorityBlocked() || recording() || busy() || m_requesting || m_core.aiBusy() || text.trimmed().isEmpty())
         return;
     m_turnId.clear();
     m_turnText.clear();
@@ -527,17 +569,43 @@ void VoiceController::speakResponse(const QString &text)
     nextSpeech();
 }
 
+bool VoiceController::acceptCortexTurn(const QVariantMap &turn)
+{
+    const auto id=turn.value("id").toString();
+    if(id.isEmpty() || !m_core.connected() || priorityBlocked() || busy() || recording() || m_requesting || m_core.aiBusy()
+       || m_cortexActions.contains(id)
+       || turn.value("tool").toMap().value("terminal_action").toMap().value("state")!="pending")return false;
+    if(m_cortexActions.size()>=128)m_cortexActions.clear();
+    m_cortexActions.insert(id);
+    m_turnId=id;m_turnText=turn.value("heard").toString();m_spoken=false;m_streaming=false;m_turnClock.start();
+    transition(Thinking,tr("Executing reviewed task action."));
+    receiveTurn(turn);
+    return true;
+}
+
+void VoiceController::cancelCortexAction()
+{
+    if(m_cortexActions.contains(m_turnId))cancel();
+}
+
 void VoiceController::nextSpeech()
 {
     m_remainingSpeech = m_remainingSpeech.trimmed();
     if (m_remainingSpeech.isEmpty()) {
         if(m_streaming)return;
         m_speechText.clear();
+        if(!priorityBlocked() && m_spoken && m_conversationTimeout>0 && m_handsFree.enabled()){
+            m_followUpAttempts=0;m_followUpGuard.start(700);
+        }
         transition(Idle, tr("Response complete."));
+        emit responseSpeechFinished(true);
         return;
     }
-    if (m_streaming) return;
     int count = std::min<int>(950, m_remainingSpeech.size());
+    static const QRegularExpression sentence(R"rx([.!?]["’”)]*\s+|[.!?]$)rx");
+    const auto boundary=sentence.match(m_remainingSpeech);
+    if(boundary.hasMatch() && boundary.capturedEnd()<=count)count=boundary.capturedEnd();
+    else if(m_streaming)return;
     if (count < m_remainingSpeech.size()) {
         const auto space = m_remainingSpeech.lastIndexOf(' ', count);
         if (space > 100)
@@ -604,6 +672,8 @@ void VoiceController::stopPlayback()
 
 void VoiceController::cancel()
 {
+    emit responseSpeechFinished(false);
+    m_followUpGuard.stop();
     m_startAfterPermission = false;m_ttsPending=false;
     m_handsFree.cancelCapture();m_wakeCapture=false;m_pendingWakeAudio.clear();m_streaming=false;m_liveResponse.clear();
     if (!recording() && !busy() && m_state != Error)
@@ -627,6 +697,7 @@ void VoiceController::cancel()
 
 void VoiceController::fail(const QString &message)
 {
+    emit responseSpeechFinished(false);
     m_ttsPending=false;m_handsFree.cancelCapture();m_wakeCapture=false;m_streaming=false;m_pendingWakeAudio.clear();
     m_meter.stop();
     m_capture.discard();
@@ -832,3 +903,30 @@ QVariantList VoiceController::history() const
         result.append(QVariantMap{{"id",m_turnId},{"heard",m_turnText},{"response",m_liveResponse},{"provider",m_liveProvider},{"pending",m_streaming}});
     return result;
 }
+
+void VoiceController::setConversationTimeout(int seconds){
+    m_conversationTimeout=std::clamp(seconds,0,60);
+    QSettings().setValue("voice/conversationTimeout",m_conversationTimeout);
+    if(!m_conversationTimeout){m_followUpGuard.stop();if(m_state==FollowUp)cancel();else if(m_state==Idle&&!priorityBlocked()){m_handsFree.setSuspended(false);m_media.resumeAfterVoice();}}
+    emit preferencesChanged();
+}
+void VoiceController::setBargeInEnabled(bool enabled){
+    m_bargeInEnabled=enabled;QSettings().setValue("voice/bargeInEnabled",enabled);
+    m_handsFree.setBargeIn(enabled&&m_spoken&&(m_state==Speaking||m_state==Thinking));
+    emit preferencesChanged();
+}
+
+void VoiceController::setMonitoringPriority(bool active){
+    if(m_monitoringPriority==active)return;
+    m_monitoringPriority=active;
+    if(active)cancel();
+    m_handsFree.setSuspended(priorityBlocked());
+    if(!priorityBlocked())m_media.resumeAfterVoice();
+    emit statusChanged();
+}
+
+void VoiceController::continueConversation(){
+    if(priorityBlocked())return;
+    cancel();m_spoken=true;m_followUpAttempts=0;m_followUpGuard.start(700);
+}
+void VoiceController::pauseForHandoff(){cancel();m_media.cancelVoiceResume();m_media.pause();}

@@ -31,3 +31,7 @@ def test_dependency_and_unknown_procedures_are_never_corrected():
     assert module.decision("astra-2", "nexus-tunnel", {}, procedures, {"nexus"}, False)["result"] == "dependency-unavailable"
     assert module.decision("core", "radarr", {}, procedures, {"radarr"}, False)["result"] == "diagnostic-only"
     assert module.decision("core", "unregistered", {}, procedures, set(), False)["result"] == "unmatched"
+    blocked = module.decision("core", "qbittorrent", {"gluetun": "offline"}, procedures, {"qbittorrent"}, False)
+    assert blocked["result"] == "dependency-unavailable" and blocked["blocked_by"] == ["gluetun"]
+    arr_blocked = module.decision("core", "sonarr", {"prowlarr": "degraded"}, procedures, set(), False)
+    assert arr_blocked["result"] == "dependency-unavailable" and arr_blocked["blocked_by"] == ["prowlarr"]

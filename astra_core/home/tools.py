@@ -320,6 +320,9 @@ class LightingTools:
                     reply.tool = confirmation
                     return reply
             result = await self.lighting.control(terminal, command)
-            return answer(result_text(result), [item.entity_id for item in result.results if item.accepted is not False])
+            reply = answer(result_text(result), [item.entity_id for item in result.results if item.accepted is not False])
+            reply.tool = {'name': 'lighting', 'status': result.status,
+                          'verification': result.model_dump(mode='json')}
+            return reply
         except HomeError as error:
             return answer(error.message)

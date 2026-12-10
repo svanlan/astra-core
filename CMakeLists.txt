@@ -18,7 +18,7 @@ qt_add_executable(appAstra
     main.cpp
 )
 
-set_source_files_properties(theme/Theme.qml theme/MockState.qml theme/DashboardRegistry.qml
+set_source_files_properties(theme/Theme.qml theme/MockState.qml theme/DashboardRegistry.qml theme/ClockPreferences.qml
     PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 
 qt_add_qml_module(appAstra
@@ -27,10 +27,10 @@ qt_add_qml_module(appAstra
         ui/AppearanceSettings.cpp ui/AppearanceSettings.h
         media/MediaController.cpp media/MediaController.h
         media/EmbeddedVideo.cpp media/EmbeddedVideo.h
-        voice/CoreClient.cpp voice/CoreClient.h voice/CoreClientObservatory.cpp voice/CoreClientAdult.cpp
+        voice/CoreClient.cpp voice/CoreClient.h voice/CoreClientObservatory.cpp voice/CoreClientAdult.cpp voice/CoreClientRemote.cpp
         voice/PcmWav.cpp voice/PcmWav.h
         voice/MicrophoneCapture.cpp voice/MicrophoneCapture.h
-        voice/VoiceController.cpp voice/VoiceController.h
+        voice/RelayClient.cpp voice/RelayClient.h voice/VoiceController.cpp voice/VoiceController.h
         voice/WakeWordEngine.cpp voice/WakeWordEngine.h
         voice/HandsFreeController.cpp voice/HandsFreeController.h
     QML_FILES
@@ -41,6 +41,12 @@ qt_add_qml_module(appAstra
         components/TerminalDialog.qml
         components/HandsFreeOverlay.qml
         components/CaptureOverlay.qml
+        components/RecipeViewer.qml
+        components/VisualResponseOverlay.qml
+        components/RelayPanel.qml
+        components/CortexPanel.qml
+        screens/ClockScreen.qml
+        widgets/ClockWidget.qml
         components/SourceStrip.qml
         components/IconControl.qml
         components/ConsoleHeader.qml
@@ -62,6 +68,7 @@ qt_add_qml_module(appAstra
         screens/CinemaDetail.qml
         screens/CinemaPlayback.qml
         theme/MockState.qml
+        theme/ClockPreferences.qml
         theme/Theme.qml
         components/SignalSpectrum.qml
         components/MediaControls.qml
@@ -97,6 +104,7 @@ qt_add_qml_module(appAstra
         components/LiveCameraView.qml
         screens/CamerasScreen.qml
         screens/DownloadsScreen.qml
+        screens/AgendaScreen.qml
         screens/CommandScreen.qml
         widgets/CommandShortcutsWidget.qml
         screens/DevicesScreen.qml
@@ -133,14 +141,15 @@ target_link_libraries(appAstra
 )
 
 target_include_directories(appAstra PRIVATE voice media ui)
-target_compile_definitions(appAstra PRIVATE ASTRA_VERSION="${PROJECT_VERSION}")
+set(ASTRA_BUILD_CODE 100)
+target_compile_definitions(appAstra PRIVATE ASTRA_VERSION="${PROJECT_VERSION}" ASTRA_BUILD_CODE=${ASTRA_BUILD_CODE})
 
 if(ANDROID)
     set_target_properties(appAstra PROPERTIES
         QT_ANDROID_MIN_SDK_VERSION 28
         QT_ANDROID_PACKAGE_NAME org.astra.terminal
         QT_ANDROID_APP_NAME ASTRA
-        QT_ANDROID_VERSION_CODE 84
+        QT_ANDROID_VERSION_CODE ${ASTRA_BUILD_CODE}
         QT_ANDROID_VERSION_NAME "${PROJECT_VERSION}"
         QT_ANDROID_PACKAGE_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/android"
     )

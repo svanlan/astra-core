@@ -113,7 +113,7 @@ ApplicationWindow {
     NavigationState { id: navigation; adultEnabled: VoiceController.core.adultBrowserEnabled === true }
     readonly property var sections: navigation.sections
     readonly property list<Component> pages: [
-        commandPage, voicePage, mediaPage, audioPage, cinemaPage, downloadsPage, lightingPage, camerasPage, devicesPage, settingsPage, adultPage
+        commandPage, voicePage, mediaPage, audioPage, cinemaPage, downloadsPage, lightingPage, camerasPage, devicesPage, settingsPage, adultPage, agendaPage, clockPage
     ]
     property alias sectionIndex: navigation.currentIndex
     readonly property string sectionKey: sections[sectionIndex].key
@@ -129,6 +129,13 @@ ApplicationWindow {
     readonly property var currentPage: sectionKey === "cinema" ? cinemaLoader.item : pageLoader.item
     property string liveCameraName: ""
     property bool automaticCamera: false
+    onAutomaticCameraChanged: {
+        VoiceController.relay.presence(automaticCamera, VoiceController.busy || VoiceController.recording || VoiceController.relay.active, window.sectionKey)
+        VoiceController.core.syncClockAlerts(automaticCamera || VoiceController.relay.active, ClockPreferences.alertsEnabled)
+        timerAlert.reconcile()
+    }
+    Binding { target: VoiceController; property: "monitoringPriority"; value: window.automaticCamera }
+    property var sentinelSnapshot: null
     Connections {
         target: Qt.application
         function onStateChanged() {
@@ -183,8 +190,24 @@ ApplicationWindow {
             }
             if (!securityPrefs.autoOpenOnSound || window.automaticCamera) return
             const camera = (VoiceController.core.cameras?.cameras || []).find(row => row.id === entity)
-            if (cinemaLoader.item?.playbackOpen) cinemaLoader.item.closePlayback()
-            if (mediaPrefs.pauseOnAlert) VoiceController.media.pause()
+            try {
+                if (!window.sentinelSnapshot) {
+                    let cinemaSnap = null
+                    if (cinemaLoader.item?.playbackOpen)
+                        cinemaSnap = cinemaLoader.item.suspendForSentinel()
+                    const mediaSnap = VoiceController.media.captureSentinelState()
+                    if (mediaPrefs.pauseOnAlert)
+                        VoiceController.media.suspendForSentinel()
+                    window.sentinelSnapshot = {
+                        sectionKey: window.sectionKey,
+                        mediaExpanded: window.mediaExpanded,
+                        cinema: cinemaSnap,
+                        media: mediaSnap
+                    }
+                }
+            } catch (err) {
+                // Entertainment capture must never delay or block SENTINEL monitoring activation.
+            }
             compactAi.close()
             globalSearch.close()
             commandEditor.close()
@@ -207,6 +230,402 @@ ApplicationWindow {
             window.liveCameraEntity = entity
             window.liveCameraName = name
             window.openPreview("camera")
+        }
+        function onRemoteSettingsReceived(settings, revision) {
+            const applied = window.applyRemoteSettingsMap(settings)
+            VoiceController.core.reportTerminalState(window.collectTerminalState(), revision)
+            return applied
+        }
+        function onRemoteCommandReceived(id, command, args) {
+            window.executeRemoteCommand(id, command, args || {})
+        }
+        function onConversationReady(turn) {
+            if (turn?.tool?.name === "cortex" && !window.automaticCamera) {
+                window.cortexId = String(turn.tool.plan_id)
+                VoiceController.core.cortexRequest("state", window.cortexId)
+                cortexPanel.open()
+            }
+            if (turn && turn.visual_response && !window.automaticCamera) {
+                window.leaveClock()
+                visualOverlay.show(turn.visual_response)
+            }
+        }
+    }
+
+    function collectTerminalState() {
+        const diag = VoiceController.core.deviceDiagnostics()
+        diag.section = window.sectionKey
+        diag.clock_mode = window.clockMode
+        diag.display = {
+            adaptive: display.adaptive,
+            normalBrightness: display.normalBrightness,
+            awake: display.awake,
+            minutes: display.minutes,
+            clockBrightness: display.clockBrightness,
+            extraDim: display.extraDim,
+            nightSchedule: display.nightSchedule,
+            clockShowDate: display.clockShowDate,
+            showBattery: display.showBattery
+        }
+        diag.general = {
+            startupSection: generalPrefs.startupSection,
+            clock24h: generalPrefs.clock24h,
+            kioskLock: generalPrefs.kioskLock
+        }
+        diag.clock = { clock24h: ClockPreferences.clock24h, alertsEnabled: ClockPreferences.alertsEnabled, snoozeMinutes: ClockPreferences.snoozeMinutes, background: VoiceController.core.clockBackgroundStatus() }
+        diag.echo = {
+            conversationTimeout: VoiceController.conversationTimeout,
+            handsFreeEnabled: VoiceController.handsFree.enabled,
+            microphoneMode: VoiceController.handsFree.microphoneMode,
+            bargeInEnabled: VoiceController.bargeInEnabled,
+            acousticEchoCancellation: VoiceController.handsFree.active && VoiceController.handsFree.echoCancellation,
+            phase: VoiceController.stateLabel,
+            microphoneStatus: VoiceController.handsFree.status
+        }
+        diag.appearance = {
+            reducedMotion: AppearanceSettings.reducedMotion,
+            largeText: AppearanceSettings.largeText,
+            decorations: AppearanceSettings.decorations
+        }
+        diag.media = {
+            quality: mediaPrefs.quality,
+            autoNext: mediaPrefs.autoNext,
+            subtitles: mediaPrefs.subtitles,
+            showDock: mediaPrefs.showDock,
+            pauseOnAlert: mediaPrefs.pauseOnAlert,
+            playing: VoiceController.media.playing,
+            current: VoiceController.media.current
+        }
+        diag.security = {
+            snapshotRefreshSeconds: securityPrefs.snapshotRefreshSeconds,
+            startMuted: securityPrefs.startMuted,
+            wakeClockOnSound: securityPrefs.wakeClockOnSound,
+            autoOpenOnSound: securityPrefs.autoOpenOnSound,
+            sentinelArmed: VoiceController.core.cameraMonitoring,
+            sentinelActive: window.automaticCamera,
+            sentinelAudioActive: window.automaticCamera && fullscreenPreview.item?.liveAudio === true,
+            sentinelCamera: VoiceController.core.monitoredCamera,
+            sentinelStatus: VoiceController.core.cameraMonitoringStatus
+        }
+        diag.battery_percent = tabletStatus.batteryPercent
+        diag.charging = tabletStatus.charging
+        diag.thermal_status = tabletStatus.thermalStatus
+        return diag
+    }
+
+    function applyRemoteSettingsMap(s) {
+        const applied = {}
+        if (!s) return applied
+        if (s.normalBrightness !== undefined) { display.adaptive = false; display.normalBrightness = Math.max(1, Math.min(100, Number(s.normalBrightness))); applied.normalBrightness = display.normalBrightness }
+        if (s.adaptive !== undefined) { display.adaptive = Boolean(s.adaptive); applied.adaptive = display.adaptive }
+        if (s.awake !== undefined) { display.awake = Boolean(s.awake); applied.awake = display.awake }
+        if (s.minutes !== undefined) { display.minutes = Math.max(0, Math.min(240, Number(s.minutes))); applied.minutes = display.minutes }
+        if (s.clockBrightness !== undefined) { display.clockBrightness = Math.max(1, Math.min(100, Number(s.clockBrightness))); applied.clockBrightness = display.clockBrightness }
+        if (s.extraDim !== undefined) { display.extraDim = Boolean(s.extraDim); applied.extraDim = display.extraDim }
+        if (s.nightSchedule !== undefined) { display.nightSchedule = Boolean(s.nightSchedule); applied.nightSchedule = display.nightSchedule }
+        if (s.clockShowDate !== undefined) { display.clockShowDate = Boolean(s.clockShowDate); applied.clockShowDate = display.clockShowDate }
+        if (s.showBattery !== undefined) { display.showBattery = Boolean(s.showBattery); applied.showBattery = display.showBattery }
+        if (s.startupSection !== undefined) { generalPrefs.startupSection = String(s.startupSection); applied.startupSection = generalPrefs.startupSection }
+        if (s.clock24h !== undefined) { ClockPreferences.clock24h = Boolean(s.clock24h); applied.clock24h = ClockPreferences.clock24h }
+        if (s.clockAlertsEnabled !== undefined) { ClockPreferences.alertsEnabled = Boolean(s.clockAlertsEnabled); applied.clockAlertsEnabled = ClockPreferences.alertsEnabled }
+        if (s.clockSnoozeMinutes !== undefined) { ClockPreferences.snoozeMinutes = Math.max(1, Math.min(30, Number(s.clockSnoozeMinutes))); applied.clockSnoozeMinutes = ClockPreferences.snoozeMinutes }
+        if (s.kioskLock !== undefined) { generalPrefs.kioskLock = Boolean(s.kioskLock); applied.kioskLock = generalPrefs.kioskLock }
+        if (s.reducedMotion !== undefined) { AppearanceSettings.reducedMotion = Boolean(s.reducedMotion); applied.reducedMotion = AppearanceSettings.reducedMotion }
+        if (s.largeText !== undefined) { AppearanceSettings.largeText = Boolean(s.largeText); applied.largeText = AppearanceSettings.largeText }
+        if (s.decorations !== undefined) { AppearanceSettings.decorations = Boolean(s.decorations); applied.decorations = AppearanceSettings.decorations }
+        if (s.quality !== undefined) { mediaPrefs.quality = String(s.quality); applied.quality = mediaPrefs.quality }
+        if (s.autoNext !== undefined) { mediaPrefs.autoNext = Boolean(s.autoNext); applied.autoNext = mediaPrefs.autoNext }
+        if (s.showDock !== undefined) { mediaPrefs.showDock = Boolean(s.showDock); applied.showDock = mediaPrefs.showDock }
+        if (s.pauseOnAlert !== undefined) { mediaPrefs.pauseOnAlert = Boolean(s.pauseOnAlert); applied.pauseOnAlert = mediaPrefs.pauseOnAlert }
+        if (s.snapshotRefreshSeconds !== undefined) { securityPrefs.snapshotRefreshSeconds = Math.max(5, Math.min(120, Number(s.snapshotRefreshSeconds))); applied.snapshotRefreshSeconds = securityPrefs.snapshotRefreshSeconds }
+        if (s.startMuted !== undefined) { securityPrefs.startMuted = Boolean(s.startMuted); applied.startMuted = securityPrefs.startMuted }
+        if (s.volume !== undefined) { applied.volume = VoiceController.core.setAudioVolume(Number(s.volume)) }
+        if (s.conversationTimeout !== undefined) { VoiceController.conversationTimeout = Number(s.conversationTimeout); applied.conversationTimeout = VoiceController.conversationTimeout }
+        if (s.bargeInEnabled !== undefined) { VoiceController.bargeInEnabled = Boolean(s.bargeInEnabled); applied.bargeInEnabled = VoiceController.bargeInEnabled }
+        if (s.voiceMicrophoneMode !== undefined) { VoiceController.handsFree.microphoneMode = Number(s.voiceMicrophoneMode); applied.voiceMicrophoneMode = VoiceController.handsFree.microphoneMode }
+        if (s.handsFreeEnabled !== undefined) { VoiceController.handsFree.enabled = Boolean(s.handsFreeEnabled); applied.handsFreeEnabled = VoiceController.handsFree.enabled }
+        if (s.voice !== undefined) { VoiceController.core.chooseVoice(String(s.voice)); applied.voice = VoiceController.core.selectedVoice }
+        updateDisplay()
+        return applied
+    }
+
+    property string relayAnnouncementPending: ""
+    property string cortexId: ""
+    Timer {
+        interval: 1000; repeat: true
+        running: VoiceController.core.connected && (cortexPanel.opened || ["running","awaiting_admin","awaiting_confirmation"].includes(VoiceController.core.cortexState.plan?.status))
+        onTriggered: VoiceController.core.cortexRequest("state", window.cortexId)
+    }
+    Connections {
+        target: VoiceController.core
+        function onCortexChanged() {
+            const plan = VoiceController.core.cortexState.plan
+            if (plan?.id) window.cortexId = plan.id
+            if (plan?.status === "cancelled" || plan?.status === "interrupted") VoiceController.cancelCortexAction()
+            if (plan?.pending_turn && plan.status === "running" && !VoiceController.core.cortexBusy && !VoiceController.core.cortexState.error && !window.automaticCamera) VoiceController.acceptCortexTurn(plan.pending_turn)
+        }
+    }
+    CortexPanel {
+        id: cortexPanel
+        parent: Overlay.overlay
+        sentinel: window.automaticCamera
+        onViewResult: visual => { cortexPanel.close(); visualOverlay.show(visual) }
+    }
+    property var relayPlaybackPending: null
+    function applyRelay(data) {
+        const id = data.id
+        if (window.automaticCamera) { VoiceController.relay.control(id, "failed"); return }
+        try {
+            if (data.kind === "conversation") {
+                window.leaveClock()
+                window.route("voice")
+                VoiceController.continueConversation()
+                VoiceController.relay.control(id, "completed")
+            } else if (data.kind === "content") {
+                window.leaveClock()
+                visualOverlay.show(data.payload.visual)
+                VoiceController.relay.control(id, "completed")
+            } else if (data.kind === "announcement") {
+                if (VoiceController.busy || VoiceController.recording || VoiceController.relay.active) { VoiceController.relay.control(id, "failed"); return }
+                relayAnnouncementPending = id
+                VoiceController.speakResponse(data.text)
+            } else if (data.kind === "playback") {
+                VoiceController.pauseForHandoff()
+                const payload = data.payload
+                if (payload.engine === "plex") {
+                    window.route("cinema")
+                    Qt.callLater(() => cinemaLoader.item?.resumeItem(Object.assign({}, payload.item, {position: payload.position})))
+                } else VoiceController.media.play(Object.assign({}, payload.item, {engine: "music", stream_url: ""}))
+                relayPlaybackPending = {id, engine: payload.engine, item: payload.item, position: payload.position, tries: 0}
+                relayPlaybackCheck.start()
+            }
+        } catch (error) { VoiceController.relay.control(id, "failed") }
+    }
+    Timer {
+        id: relayPlaybackCheck
+        interval: 150; repeat: true
+        onTriggered: {
+            const pending = window.relayPlaybackPending
+            if (!pending) { stop(); return }
+            if (window.automaticCamera || ++pending.tries > 100) {
+                if (pending.engine === "plex") cinemaLoader.item?.closePlayback()
+                else VoiceController.media.stop()
+                VoiceController.relay.control(pending.id, "failed"); window.relayPlaybackPending = null; stop(); return
+            }
+            const ready = pending.engine === "plex"
+                ? cinemaLoader.item?.isPlaying && String(cinemaLoader.item.playbackId) === String(pending.item.id) && cinemaLoader.item.resumePosition === 0
+                : VoiceController.media.playing && String(VoiceController.media.current.id) === String(pending.item.id)
+            if (!ready) return
+            if (pending.engine === "music" && pending.position > 0) {
+                if (!VoiceController.media.seekable) return
+                if (!pending.seekIssued) { VoiceController.media.seek(pending.position); pending.seekIssued = true; return }
+                if (Math.abs(VoiceController.media.position - pending.position) > 3000) return
+            }
+            VoiceController.relay.control(pending.id, "completed")
+            window.relayPlaybackPending = null; stop()
+        }
+    }
+    Timer {
+        interval: 1000; repeat: true; running: VoiceController.core.connected
+        onTriggered: VoiceController.relay.presence(window.automaticCamera, VoiceController.busy || VoiceController.recording || VoiceController.relay.active,
+            visualOverlay.open ? "Display available" : cinemaLoader.item?.playbackOpen ? "Plex selected" : (window.sectionKey === "audio" || VoiceController.media.playing) && VoiceController.media.current.engine === "music" ? "Music selected" : window.sectionKey)
+    }
+    Connections {
+        target: VoiceController.relay
+        function onDelivery(data) { window.applyRelay(data) }
+        function onChanged() { cinemaLoader.item?.setVoiceActive(VoiceController.relay.active || window.voiceActive); VoiceController.core.syncClockAlerts(window.automaticCamera || VoiceController.relay.active, ClockPreferences.alertsEnabled); timerAlert.reconcile() }
+    }
+    RelayPanel {
+        id: relayPanel
+        parent: Overlay.overlay
+        sentinel: window.automaticCamera
+        onAcceptRequest: id => {
+            VoiceController.cancel()
+            VoiceController.relay.control(id, "accept")
+        }
+    }
+
+    function executeRemoteCommand(id, command, args) {
+        try {
+            if (command === "clock_settings") {
+                const clockOnly = {}
+                for (const key of ["clock24h", "clockAlertsEnabled", "clockSnoozeMinutes"]) if (args[key] !== undefined) clockOnly[key] = args[key]
+                const applied = window.applyRemoteSettingsMap(clockOnly)
+                VoiceController.core.ackRemoteCommand(id, "succeeded", "Clock preferences applied.", applied)
+                VoiceController.core.reportTerminalState(window.collectTerminalState())
+                return
+            }
+            if (command === "relay_apply") {
+                VoiceController.relay.fetch(String(args.id))
+                VoiceController.core.ackRemoteCommand(id, "succeeded", "RELAY delivery requested; completion is tracked separately.", {})
+                return
+            }
+            if (command === "relay_stop") {
+                VoiceController.cancel()
+                VoiceController.core.ackRemoteCommand(id, "succeeded", "Conversation handed off.", {})
+                return
+            }
+            if (command === "relay_prepare") {
+                if (window.automaticCamera) throw new Error("SENTINEL has priority")
+                let payload = null
+                if (args.kind === "content") {
+                    if (!visualOverlay.open) throw new Error("No supported visual response is displayed")
+                    payload = {visual: visualOverlay.payload}
+                } else {
+                    if (cinemaLoader.item?.playbackOpen && cinemaLoader.item?.playingEntry?.source !== "youtube") {
+                        VoiceController.pauseForHandoff()
+                        const snap = cinemaLoader.item.suspendForSentinel()
+                        payload = {engine: "plex", paused: !cinemaLoader.item.isPlaying, position: snap.position,
+                            item: {id: String(snap.entry.id), title: snap.entry.title || snap.entry.name || "Plex"}}
+                    } else {
+                        const current = VoiceController.media.current
+                        if (current.engine !== "music" || current.live || (VoiceController.media.position > 0 && !VoiceController.media.seekable)) throw new Error("Only seekable on-demand music and Plex support playback handoff")
+                        VoiceController.pauseForHandoff()
+                        payload = {engine: "music", paused: !VoiceController.media.playing, position: VoiceController.media.position,
+                            item: {id: String(current.id), title: current.title || "Music", source_name: current.source_name || ""}}
+                    }
+                }
+                VoiceController.relay.prepared(String(args.id), payload)
+                VoiceController.core.ackRemoteCommand(id, "succeeded", "RELAY source prepared; playback remains paused until destination verification.", {})
+                return
+            }
+            if (command === "navigate") {
+                const raw = String(args.route || args.destination || "command").toLowerCase()
+                const aliases = {
+                    home: "command", command: "command",
+                    "home-control": "lighting", lighting: "lighting", lights: "lighting",
+                    cinema: "cinema", plex: "cinema",
+                    music: "audio", audio: "audio",
+                    cameras: "cameras", security: "cameras",
+                    downloads: "downloads",
+                    observatory: "media", media: "media",
+                    assistant: "voice", voice: "voice",
+                    terminals: "devices", devices: "devices",
+                    settings: "settings", adult: "adult", agenda: "agenda", calendar: "agenda"
+                }
+                const target = aliases[raw] || ""
+                if (!target) {
+                    VoiceController.core.ackRemoteCommand(id, "failed", "Unsupported navigation destination: " + raw, {})
+                    return
+                }
+                if (target === "adult" && !navigation.adultEnabled) {
+                    VoiceController.core.ackRemoteCommand(id, "failed", "Adult destination is disabled by policy on this terminal.", {})
+                    return
+                }
+                window.leaveClock()
+                if (window.previewKind !== "") window.closePreview()
+                window.route(target)
+                Qt.callLater(() => {
+                    const ok = window.sectionKey === target
+                    const st = window.collectTerminalState()
+                    VoiceController.core.reportTerminalState(st)
+                    VoiceController.core.ackRemoteCommand(id, ok ? "succeeded" : "failed",
+                        ok ? ("Navigated to " + target) : ("Navigation did not reach " + target), st)
+                })
+                return
+            }
+            if (command === "refresh_config") {
+                VoiceController.core.fetchRemoteSettings()
+                const st = window.collectTerminalState()
+                VoiceController.core.reportTerminalState(st)
+                VoiceController.core.ackRemoteCommand(id, "succeeded", "Configuration refreshed.", st)
+                return
+            }
+            if (command === "apply_settings") {
+                const applied = window.applyRemoteSettingsMap(args.settings || args)
+                const st = window.collectTerminalState()
+                VoiceController.core.reportTerminalState(st)
+                VoiceController.core.ackRemoteCommand(id, "succeeded", "Applied settings.", { applied: applied, state: st })
+                return
+            }
+            if (command === "set_volume") {
+                const lvl = Number(args.level ?? args.volume ?? 50)
+                const actual = VoiceController.core.setAudioVolume(lvl)
+                const ok = actual >= 0
+                VoiceController.core.ackRemoteCommand(id, ok ? "succeeded" : "failed",
+                    ok ? ("Audio volume set to " + actual + "%") : "AudioManager unavailable on this platform.",
+                    { volume: actual })
+                return
+            }
+            if (command === "set_mute") {
+                const muted = Boolean(args.muted)
+                const ok = VoiceController.core.setAudioMuted(muted)
+                VoiceController.core.ackRemoteCommand(id, ok ? "succeeded" : "failed",
+                    ok ? (muted ? "Audio muted" : "Audio unmuted") : "Mute control unsupported on this platform.",
+                    { muted: muted, volume: VoiceController.core.currentAudioVolume() })
+                return
+            }
+            if (command === "set_brightness") {
+                if (args.adaptive === true) {
+                    display.adaptive = true
+                } else {
+                    display.adaptive = false
+                    display.normalBrightness = Math.max(1, Math.min(100, Number(args.level ?? args.brightness ?? 65)))
+                }
+                updateDisplay()
+                const st = window.collectTerminalState()
+                VoiceController.core.reportTerminalState(st)
+                VoiceController.core.ackRemoteCommand(id, "succeeded",
+                    display.adaptive ? "Adaptive brightness enabled" : ("Brightness set to " + display.normalBrightness + "%"),
+                    { adaptive: display.adaptive, normalBrightness: display.normalBrightness })
+                return
+            }
+            if (command === "set_orientation") {
+                VoiceController.core.ackRemoteCommand(id, "failed",
+                    "Fire OS / Android manifest locks ASTRA to landscape orientation; dynamic rotation is not supported.",
+                    { orientation: "landscape_locked" })
+                return
+            }
+            if (command === "get_state" || command === "get_diagnostics" || command === "get_logs" || command === "sentinel_state") {
+                const st = window.collectTerminalState()
+                VoiceController.core.reportTerminalState(st)
+                VoiceController.core.ackRemoteCommand(id, "succeeded", "Terminal state & diagnostics reported.", st)
+                return
+            }
+            if (command === "sentinel_config") {
+                if (args.camera !== undefined) VoiceController.core.monitoredCamera = String(args.camera)
+                if (args.armed !== undefined) VoiceController.core.cameraMonitoring = Boolean(args.armed)
+                const st = window.collectTerminalState()
+                VoiceController.core.reportTerminalState(st)
+                VoiceController.core.ackRemoteCommand(id, "succeeded", "SENTINEL configuration updated.", st.security)
+                return
+            }
+            if (command === "media_control") {
+                const act = String(args.action || "").toLowerCase()
+                if (act === "play") VoiceController.media.play()
+                else if (act === "pause") VoiceController.media.pause()
+                else if (act === "stop") VoiceController.media.stop()
+                else {
+                    VoiceController.core.ackRemoteCommand(id, "failed", "Unsupported media_control action: " + act, {})
+                    return
+                }
+                VoiceController.core.ackRemoteCommand(id, "succeeded", "Media control executed: " + act,
+                    { playing: VoiceController.media.playing, current: VoiceController.media.current })
+                return
+            }
+            if (command === "capture_screenshot") {
+                if (Qt.application.state !== Qt.ApplicationActive) {
+                    VoiceController.core.ackRemoteCommand(id, "failed", "Cannot capture screenshot while ASTRA is backgrounded.", {})
+                    return
+                }
+                const ok = window.contentItem.grabToImage(function(res) {
+                    VoiceController.core.ackRemoteCommand(id, "succeeded",
+                        "Captured authorized UI frame (" + window.width + "x" + window.height + ", section=" + window.sectionKey + ")",
+                        { section: window.sectionKey, width: window.width, height: window.height, captured: true })
+                }, Qt.size(640, 400))
+                if (!ok) VoiceController.core.ackRemoteCommand(id, "failed", "Qt grabToImage could not start.", {})
+                return
+            }
+            if (command === "restart_app") {
+                VoiceController.core.ackRemoteCommand(id, "acknowledged", "Restarting ASTRA application…", { build_code: 90 })
+                const ok = VoiceController.core.restartApplication()
+                if (!ok) VoiceController.core.ackRemoteCommand(id, "failed", "App restart is only supported on Android.", {})
+                return
+            }
+            VoiceController.core.ackRemoteCommand(id, "failed", "Unsupported remote command: " + command, {})
+        } catch (err) {
+            if (command === "relay_prepare") VoiceController.relay.control(String(args.id), "failed")
+            VoiceController.core.ackRemoteCommand(id, "failed", "Execution error: " + String(err), {})
         }
     }
 
@@ -274,8 +693,8 @@ ApplicationWindow {
     function closePreview(): void {
         if (mediaExpanded) { mediaExpanded = false; return }
         automaticCameraTimeout.stop()
+        const wasAutomatic = automaticCamera
         if (automaticCamera) {
-            VoiceController.core.setMonitorVolume(false)
             automaticCamera = false
         }
         const restoreFocus = previewKind === "observatory" ? observationFocus : null
@@ -283,6 +702,24 @@ ApplicationWindow {
         if (restoreFocus) Qt.callLater(() => restoreFocus.forceActiveFocus())
         if (!previewWasFullscreen)
             showNormal()
+        if (wasAutomatic && window.sentinelSnapshot) {
+            const snap = window.sentinelSnapshot
+            window.sentinelSnapshot = null
+            Qt.callLater(() => {
+                try {
+                    if (snap.sectionKey && snap.sectionKey !== window.sectionKey)
+                        window.route(snap.sectionKey)
+                    if (snap.mediaExpanded)
+                        window.mediaExpanded = true
+                    if (snap.cinema && cinemaLoader.item)
+                        cinemaLoader.item.restoreFromSentinel(snap.cinema)
+                    if (snap.media)
+                        VoiceController.media.restoreFromSentinel(snap.media)
+                } catch (err) {
+                    // Never allow entertainment restoration failures to affect SENTINEL.
+                }
+            })
+        }
     }
 
     Shortcut {
@@ -313,6 +750,13 @@ ApplicationWindow {
             compactAi.close()
             window.route("media")
             Qt.callLater(() => VoiceController.completeNavigation(id, window.sectionKey === "media"))
+        }
+        function onResponseSpeechFinished(success) {
+            if (window.relayAnnouncementPending) {
+                const id = window.relayAnnouncementPending
+                window.relayAnnouncementPending = ""
+                VoiceController.relay.control(id, success ? "completed" : "failed")
+            }
         }
         function onStatusChanged() { window.contentItem.Accessible.announce(VoiceController.stateLabel, Accessible.Polite) }
     }
@@ -351,6 +795,10 @@ ApplicationWindow {
                 compact: window.width < 720
                 currentIndex: navigation.groupIndex
                 sections: navigation.groups
+                relayActive: VoiceController.relay.active
+                relayEnabled: !window.automaticCamera
+                onRelayRequested: { window.leaveClock(); relayPanel.open() }
+                onCortexRequested: { window.leaveClock(); VoiceController.core.cortexRequest("state", window.cortexId); cortexPanel.open() }
                 onNavigate: index => {
                     const destination = navigation.groups[index]?.routes[0]
                     if (destination) window.route(destination)
@@ -413,7 +861,11 @@ ApplicationWindow {
     }
 
     Loader {
+        id: fullscreenPreview
+        objectName: "fullscreenPreview"
         anchors.fill: parent
+        // Monitoring must cover contextual responses and the inactivity clock.
+        z: window.automaticCamera ? 95 : 0
         active: window.previewKind !== ""
         sourceComponent: window.previewKind === "observatory" ? observationPage : window.previewKind === "camera" ? cameraPreview : previewPage
     }
@@ -422,6 +874,35 @@ ApplicationWindow {
         anchors.fill: parent
         active: window.mediaExpanded
         sourceComponent: Component { UnifiedPlayer { media: VoiceController.media; core: VoiceController.core; onClosed: window.mediaExpanded = false } }
+    }
+
+    Binding {
+        target: VoiceController.core
+        property: "cameraWarningMuted"
+        value: window.previewKind === "camera"
+    }
+    Rectangle {
+        anchors.top: parent.top
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.topMargin: Theme.padding
+        width: Math.min(parent.width - 2 * Theme.padding, sentinelWarning.implicitWidth + 2 * Theme.padding)
+        height: sentinelWarning.implicitHeight + Theme.padding
+        z: 100
+        visible: VoiceController.core.cameraMonitoringWarning
+        color: Theme.panel
+        border.color: Theme.warning
+        radius: 6
+        Accessible.role: Accessible.StaticText
+        Accessible.name: sentinelWarning.text
+        TerminalText {
+            id: sentinelWarning
+            width: parent.width - 2 * Theme.padding
+            anchors.centerIn: parent
+            horizontalAlignment: Text.AlignHCenter
+            wrapMode: Text.WordWrap
+            text: qsTr("SENTINEL · %1").arg(VoiceController.core.cameraMonitoringStatus)
+            color: Theme.warning
+        }
     }
 
     GlobalSearch {
@@ -490,14 +971,29 @@ ApplicationWindow {
         id: timerAlert
         anchors.centerIn: Overlay.overlay
         modal: false
-        title: "Timer due"
+        title: "Clock alert"
         property var dueTimers: VoiceController.core.timers ? VoiceController.core.timers.filter(timer => timer.state === "due") : []
-        onDueTimersChanged: { if(dueTimers.length > 0) open(); else close() }
+        property var dueAlarms: (VoiceController.core.clockState.alarms || []).filter(alarm => alarm.due_event > 0)
+        function reconcile() { if((dueTimers.length || dueAlarms.length) && !window.automaticCamera && !VoiceController.relay.active && ClockPreferences.alertsEnabled) open(); else close() }
+        onDueTimersChanged: reconcile()
+        onDueAlarmsChanged: reconcile()
         standardButtons: Dialog.Ok
-        TerminalText { width: Math.min(window.width-100,450); text: timerAlert.dueTimers.map(timer => timer.label).join("\n"); wrapMode: Text.Wrap }
-        onAccepted: timerAlert.dueTimers.forEach(timer => VoiceController.core.refreshTimers(timer.id))
+        ColumnLayout {
+            TerminalText { Layout.maximumWidth: Math.min(window.width-100,450); text: timerAlert.dueTimers.concat(timerAlert.dueAlarms).map(item => item.label).join("\n"); wrapMode: Text.Wrap }
+            TerminalButton { text: "Snooze alarms " + ClockPreferences.snoozeMinutes + " min"; visible: timerAlert.dueAlarms.length > 0; onClicked: { timerAlert.dueAlarms.forEach(alarm => VoiceController.core.clockCommand("alarm_snooze", {id:alarm.id,occurrence:alarm.due_event,seconds:ClockPreferences.snoozeMinutes*60})); timerAlert.close() } }
+        }
+        onAccepted: { timerAlert.dueTimers.forEach(timer => VoiceController.core.refreshTimers(timer.id)); timerAlert.dueAlarms.forEach(alarm => VoiceController.core.clockCommand("alarm_dismiss",{id:alarm.id,occurrence:alarm.due_event})) }
     }
 
+    Binding { target: generalPrefs; property: "clock24h"; value: ClockPreferences.clock24h }
+    Connections {
+        target: VoiceController.core
+        function onClockChanged() { if (!VoiceController.core.clockBusy) VoiceController.core.syncClockAlerts(window.automaticCamera || VoiceController.relay.active, ClockPreferences.alertsEnabled) }
+    }
+    Connections {
+        target: ClockPreferences
+        function onAlertsEnabledChanged() { VoiceController.core.syncClockAlerts(window.automaticCamera || VoiceController.relay.active, ClockPreferences.alertsEnabled); timerAlert.reconcile() }
+    }
     Component { id: commandPage; CommandScreen { onEditRequested: commandEditor.open(); onNavigate: section => window.route(section); onExpandRequested: window.mediaExpanded = true } }
     Component {
         id: mediaPage
@@ -529,7 +1025,7 @@ ApplicationWindow {
         ObservationViewer { observation: window.observation; onClosed: window.closePreview() }
     }
     Component { id: camerasPage; CamerasScreen {} }
-    Component { id: lightingPage; LightingScreen {} }
+    Component { id: lightingPage; LightingScreen { onCustomizeRequested: commandEditor.open() } }
     Component { id: audioPage; AudioScreen { onExpandRequested: window.mediaExpanded = true } }
     Component {
         id: voicePage
@@ -542,6 +1038,21 @@ ApplicationWindow {
         }
     }
     Component { id: adultPage; AdultBrowserScreen { onQuickHideRequested: window.route("command") } }
+    Component { id: agendaPage; AgendaScreen {} }
+    Component { id: clockPage; ClockScreen {} }
+    Binding {
+        target: VoiceController.core
+        property: "visualContext"
+        value: window.automaticCamera || window.previewKind === "camera" ? "" :
+            JSON.stringify({screen: window.sectionKey, visual: visualOverlay.open ? visualOverlay.payload : null,
+                            observation: window.previewKind === "observatory" ? window.observation : null}).slice(0,2000)
+    }
+    VisualResponseOverlay {
+        id: visualOverlay
+        objectName: "visualResponseOverlay"
+        anchors.fill: parent
+        visible: open && !window.automaticCamera
+    }
     Component { id: cinemaPage; CinemaScreen { onAudioRequested: window.route("audio") } }
     Component { id: downloadsPage; DownloadsScreen {} }
     Component { id: devicesPage; DevicesScreen {} }
@@ -556,6 +1067,9 @@ ApplicationWindow {
             onClockRequested: window.enterClock()
             onFullscreenRequested: window.toggleFullscreen()
             onOpenTerminals: window.route("devices")
+            onClockDestinationRequested: window.route("clock")
+            onRelayRequested: relayPanel.open()
+            onCortexRequested: { VoiceController.core.cortexRequest("state", window.cortexId); cortexPanel.open() }
         }
     }
 
@@ -596,12 +1110,13 @@ ApplicationWindow {
     Component {
         id: cameraPreview
         Item {
+            readonly property bool liveAudio: liveCamera.liveAudio
             LiveCameraView {
+                id: liveCamera
                 anchors.fill: parent
                 initialEntity: window.liveCameraEntity
                 initialName: window.liveCameraName
                 automaticMonitor: window.automaticCamera
-                onLiveAudioChanged: if (automaticMonitor) VoiceController.core.setMonitorVolume(liveAudio)
                 onClosed: window.closePreview()
             }
             MouseArea {

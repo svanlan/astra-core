@@ -1,0 +1,150 @@
+@font-face {
+  font-family: "Rajdhani";
+  src: url("/fonts/Rajdhani-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Rajdhani";
+  src: url("/fonts/Rajdhani-Medium.ttf") format("truetype");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Rajdhani";
+  src: url("/fonts/Rajdhani-SemiBold.ttf") format("truetype");
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  /* TERMINAL Build 89 Backgrounds & Surfaces (Theme.qml, InstrumentFrame.qml, LightingScreen.qml) */
+  --bg-void: #030708;
+  --bg-rail: #070D10;
+  --bg-rail-frame: #071014;
+  --bg-panel: #09141A;
+  --bg-panel-deep: #020609;
+  --bg-surface: #132229;
+  --bg-card-alt: #08131A;
+  --bg-field: #101D26;
+  --bg-field-focus: #14232C;
+  --bg-pill-idle: #0E1C24;
+  --bg-pill-pressed: #1C323E;
+  --bg-voice-card: #172630;
+  --bg-overlay: rgba(9, 14, 20, 0.90);
+
+  /* Typography & Ink */
+  --font-sans: "Rajdhani", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-display: "Rajdhani", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: "Menlo", ui-monospace, SFMono-Regular, monospace;
+  --text-primary: #E7EEF1;
+  --text-muted: #ACBEC7;
+  --text-illuminated: #FFF4DE;
+
+  /* Primary & Secondary Accents */
+  --accent-amber: #FFAC45;
+  --accent-edge: #C98543;
+  --accent-edge-lit: #B57731;
+  --accent-fill: #38200D;
+  --secondary-slate: #55768D;
+  --cyan: #57DDDA;
+  --cyan-surface: #0C2736;
+  --cyan-surface-active: #0E2D3D;
+  --cyan-surface-pressed: #18303D;
+
+  /* Borders & Dividers */
+  --border-default: #354A52;
+  --border-control: #70869A;
+  --border-header: #47606F;
+  --border-card: #223E4B;
+  --border-field: #476170;
+  --border-divider: #1A303B;
+  --border-divider-alt: #1C3542;
+  --border-inner: #101D24;
+  --border-rim-light: #78919B;
+  --border-specular: rgba(140, 171, 178, 0.28);
+
+  /* Status Indicators (ConsoleHeader.qml & Theme.qml) */
+  --status-online-bg: #06301D;
+  --status-online-border: #20C86D;
+  --status-online-ink: #39F59A;
+  --status-offline-bg: #3A240B;
+  --status-offline-border: #DB9E4B;
+  --status-success: #89D6B4;
+  --status-warning: #FFCB7D;
+  --status-warning-strong: #FF9E42;
+  --status-danger: #FF9E9E;
+  --status-critical-ink: #FF505F;
+
+  /* Gradients & Illumination */
+  --grad-header: linear-gradient(180deg, #20313B 0%, #0D171D 8%, #03080C 50%, #081218 100%);
+  --grad-panel: linear-gradient(165deg, #152833 0%, #09141A 16%, #050C10 70%, #020609 100%);
+  --grad-btn-idle: linear-gradient(180deg, #16262F 0%, #0A141A 18%, #040C11 100%);
+  --grad-btn-lit: linear-gradient(180deg, #793D17 0%, #53240A 17%, #44200D 75%, #9D4C12 100%);
+  --btn-lit-border: #E29C45;
+  --btn-lit-inner: #7F491C;
+  --btn-lit-shine: linear-gradient(90deg, #4F2D11 0%, #FFE0A4 50%, #4F2D11 100%);
+  --glow-amber-halo: 0 0 0 1px #BE7E31, 0 0 8px rgba(190, 126, 49, 0.35);
+  --scanline-pattern: repeating-linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 0.043) 0px,
+    rgba(0, 0, 0, 0.043) 1px,
+    transparent 1px,
+    transparent 4px
+  );
+
+  /* Radii, Touch & Motion */
+  --radius-panel: 13px;
+  --radius-header: 11px;
+  --radius-control: 6px;
+  --radius-pill: 9px;
+  --touch-min: 48px;
+  --motion-fast: 120ms;
+  --motion-transition: 190ms;
+}
+
+/* NEXUS 3.0 APEX Secondary Identity (nexus.css) */
+body.mode-nexus {
+  --bg-void: #050814;
+  --bg-rail: rgba(9, 14, 28, 0.94);
+  --bg-panel: rgba(16, 24, 46, 0.84);
+  --bg-panel-deep: #040711;
+  --bg-surface: rgba(8, 12, 24, 0.85);
+  --bg-card-alt: rgba(15, 23, 42, 0.72);
+  --bg-pill-idle: rgba(15, 23, 42, 0.78);
+  --font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --text-primary: #f1f5f9;
+  --text-muted: #94a3b8;
+  --accent-amber: #fbbf24;
+  --accent-edge: rgba(56, 189, 248, 0.42);
+  --accent-edge-lit: rgba(56, 189, 248, 0.48);
+  --accent-fill: rgba(56, 189, 248, 0.14);
+  --cyan: #38bdf8;
+  --status-success: #34d399;
+  --status-warning: #fbbf24;
+  --status-danger: #fb7185;
+  --border-default: rgba(148, 163, 184, 0.18);
+  --border-header: rgba(56, 189, 248, 0.28);
+  --border-card: rgba(148, 163, 184, 0.16);
+  --border-divider: rgba(148, 163, 184, 0.14);
+  --grad-header: linear-gradient(180deg, rgba(16, 24, 46, 0.94) 0%, rgba(9, 14, 28, 0.92) 100%);
+  --grad-panel: linear-gradient(180deg, rgba(19, 29, 54, 0.86) 0%, rgba(12, 18, 36, 0.88) 100%);
+  --grad-btn-lit: linear-gradient(135deg, #0284c7, #4f46e5);
+  --btn-lit-border: rgba(56, 189, 248, 0.55);
+  --btn-lit-inner: rgba(56, 189, 248, 0.2);
+  --glow-amber-halo: 0 4px 16px rgba(56, 189, 248, 0.22);
+  --scanline-pattern: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-fast: 0ms;
+    --motion-transition: 0ms;
+    --scanline-pattern: none;
+  }
+}

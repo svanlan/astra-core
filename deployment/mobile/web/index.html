@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#030708">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="ASTRA">
+  <title>ASTRA MOBILE</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" sizes="180x180" href="/icons/icon-180.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
+  <link rel="stylesheet" href="/tokens.css">
+  <link rel="stylesheet" href="/app.css">
+</head>
+<body class="mode-terminal">
+  <div class="scanline-layer" aria-hidden="true"></div>
+  <div id="app" class="app-shell">
+    <header class="telemetry-bar" id="telemetry-bar">
+      <div class="brand-cluster" id="brand-cluster">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none">
+            <path d="M12 3L4 20h3.6l1.7-3.8h5.4L16.4 20H20L12 3zm-1.4 10.2L12 9.9l1.4 3.3h-2.8z" fill="currentColor"/>
+          </svg>
+        </span>
+        <div class="brand-titles">
+          <span class="brand-name" id="brand-name">ASTRA</span>
+          <span class="brand-origin" id="brand-section">TERMINAL · COMMAND</span>
+        </div>
+      </div>
+      <div class="header-pills" id="header-pills">
+        <button type="button" class="header-bell" id="header-bell" aria-label="Open NEXUS notifications" hidden>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg>
+          <span class="bell-badge" id="bell-badge" hidden>0</span>
+        </button>
+        <button type="button" class="header-pill pill-switch" id="mode-switch" aria-label="Switch between TERMINAL and NEXUS" hidden>
+          <span id="mode-switch-text">NEXUS</span>
+        </button>
+        <button type="button" class="header-pill pill-unknown" id="pill-core" aria-label="CORE connection status">
+          <span class="diamond" aria-hidden="true"></span>
+          <span id="pill-core-text">CORE: —</span>
+        </button>
+      </div>
+    </header>
+
+    <div id="global-banners" class="banner-stack" aria-live="polite"></div>
+
+    <main id="main-view" class="main-view" tabindex="-1">
+      <section class="panel-card" aria-label="Loading ASTRA MOBILE">
+        <p class="muted-copy">Initializing ASTRA TERMINAL…</p>
+      </section>
+    </main>
+
+    <nav class="bottom-nav" id="bottom-nav" aria-label="Primary navigation" hidden></nav>
+  </div>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
