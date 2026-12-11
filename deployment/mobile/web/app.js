@@ -558,6 +558,7 @@ async function beginRelayPtt(ev) {
   micStartPromise = (async () => {
     try {
       await startRelayMic();
+      await bridgePost("v1/relay/state", { sentinel: false, busy: false, activity: "relay", build: 118 }, state.csrfToken, state.prefs.deviceName);
       if (!state.relay.targetId) await refreshRelayPeers();
       if (state.relay.targetId) {
         const req = await bridgePost("v1/relay/request", {
@@ -1440,6 +1441,11 @@ function startLoops() {
     await refreshAll();
     syncWakeLock();
     setInterval(refreshAll, 15000);
+    setInterval(() => {
+      if (state.authenticated && state.terminalScreen === "relay" && !state.relay.live && !isPreview()) {
+        refreshRelayPeers();
+      }
+    }, 6000);
   }
   render();
 })();

@@ -1,4 +1,4 @@
-const CACHE_NAME = "astra-mobile-2100-relayfix-v8";
+const CACHE_NAME = "astra-mobile-2100-relayhb-v9";
 const SHELL_ASSETS = [
   "/",
   "/index.html",
