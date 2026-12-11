@@ -561,6 +561,11 @@ async function beginRelayPtt(ev) {
       await bridgePost("v1/relay/state", { sentinel: false, busy: false, activity: "relay", build: 118 }, state.csrfToken, state.prefs.deviceName);
       if (!state.relay.targetId) await refreshRelayPeers();
       if (state.relay.targetId) {
+        // Disconnect any previous session cleanly so we never hit "already in a call"
+        if (state.relay.sid) {
+          await bridgePost(`v1/relay/session/${encodeURIComponent(state.relay.sid)}/control`, { action: "disconnect" }, state.csrfToken, state.prefs.deviceName).catch(() => {});
+          state.relay.sid = "";
+        }
         const req = await bridgePost("v1/relay/request", {
           id: "mob_" + Date.now(),
           target: state.relay.targetId,
@@ -569,7 +574,10 @@ async function beginRelayPtt(ev) {
         }, state.csrfToken, state.prefs.deviceName);
         if (req.ok && req.data?.id) {
           state.relay.sid = req.data.id;
-          await bridgePost(`v1/relay/session/${encodeURIComponent(state.relay.sid)}/control`, { action: "talk_start" }, state.csrfToken, state.prefs.deviceName);
+          const ts = await bridgePost(`v1/relay/session/${encodeURIComponent(state.relay.sid)}/control`, { action: "talk_start" }, state.csrfToken, state.prefs.deviceName);
+          if (!ts.ok) {
+            state.relay.status = ts.data?.error?.message || `talk_start failed (${ts.status})`;
+          }
         } else {
           state.relay.status = req.data?.error?.message || req.data?.message || `RELAY session error (${req.status})`;
         }
@@ -595,15 +603,32 @@ async function endRelayPtt(ev) {
   const pcm = await stopRelayMic();
   if (pcm && pcm.byteLength >= 320 && state.relay.sid) {
     let ok = true;
+    let errMsg = "";
     const sid = encodeURIComponent(state.relay.sid);
+    // Keep presence fresh during upload & pace chunks so relay deque(maxlen=12) never overflows
+    await bridgePost("v1/relay/state", { sentinel: false, busy: false, activity: "relay", build: 118 }, state.csrfToken, state.prefs.deviceName);
     for (let off = 0; off < pcm.byteLength; off += 6400) {
-      const chunk = pcm.subarray(off, Math.min(off + 6400, pcm.byteLength));
-      if (chunk.byteLength % 2 !== 0) continue;
+      const end = Math.min(off + 6400, pcm.byteLength);
+      const len = end - off;
+      const evenLen = len - (len % 2);
+      if (evenLen <= 0) continue;
+      const chunk = pcm.slice(off, off + evenLen);
       const res = await bridgePost(`v1/relay/session/${sid}/audio`, null, state.csrfToken, state.prefs.deviceName, chunk, "application/octet-stream");
-      if (!res.ok) { ok = false; break; }
+      if (!res.ok) {
+        ok = false;
+        errMsg = res.data?.error?.message || res.data?.error || `HTTP ${res.status}`;
+        break;
+      }
+      if (off + 6400 < pcm.byteLength) await new Promise(r => setTimeout(r, 120));
     }
     await bridgePost(`v1/relay/session/${sid}/control`, { action: "talk_stop" }, state.csrfToken, state.prefs.deviceName);
-    state.relay.status = ok ? `✓ Delivered to ${state.relay.targetName}` : "RELAY audio chunk rejected";
+    setTimeout(() => {
+      if (state.relay.sid) {
+        bridgePost(`v1/relay/session/${encodeURIComponent(state.relay.sid)}/control`, { action: "disconnect" }, state.csrfToken, state.prefs.deviceName).catch(() => {});
+        state.relay.sid = "";
+      }
+    }, 1500);
+    state.relay.status = ok ? `✓ Delivered to ${state.relay.targetName}` : `RELAY audio rejected: ${errMsg}`;
   } else {
     state.relay.status = !state.relay.targetId ? "No online target tablet selected" : "Hold TALK for at least 1 second while speaking";
   }
