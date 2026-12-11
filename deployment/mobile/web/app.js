@@ -26,6 +26,7 @@ import {
   mountCameraVideo,
   resetCameraVideo,
   unlockRelayAudioOut,
+  decodeBase64Pcm,
   playIncomingPcm16k,
   startLiveRelayMic,
   stopLiveRelayMic,
@@ -553,25 +554,33 @@ async function refreshRelayPeers() {
   }
 }
 
+let rxBusy = false;
 function startRelayRxLoop() {
   if (state.relay.rxTimer) return;
   state.relay.rxTimer = setInterval(async () => {
-    if (!state.relay.sid || state.relay.live || isPreview()) return;
+    if (!state.relay.sid || state.relay.live || rxBusy || isPreview()) return;
+    rxBusy = true;
     try {
       const url = bridgeUrl(`v1/relay/session/${encodeURIComponent(state.relay.sid)}/audio`) + `?after=${state.relay.lastSeq}`;
       const res = await fetch(url, { credentials: "same-origin", cache: "no-store", headers: { "X-Astra-Device-Name": state.prefs.deviceName } });
-      if (res.status === 200) {
-        const seq = Number(res.headers.get("X-Relay-Sequence") || 0);
-        const buf = await res.arrayBuffer();
-        if (seq > state.relay.lastSeq) state.relay.lastSeq = seq;
-        if (buf.byteLength >= 2) {
-          playIncomingPcm16k(buf);
-          state.relay.status = `Receiving live audio from ${state.relay.targetName}…`;
-          updateRelayDom();
+      if (res.ok) {
+        const data = await res.json().catch(() => null);
+        if (data && typeof data === "object") {
+          const seq = Number(data.sequence || 0);
+          if (seq > state.relay.lastSeq) state.relay.lastSeq = seq;
+          const pcmBytes = decodeBase64Pcm(data.pcm || "");
+          if (pcmBytes && pcmBytes.byteLength >= 2) {
+            playIncomingPcm16k(pcmBytes);
+            state.relay.status = `🔊 Receiving live audio from ${state.relay.targetName}…`;
+            updateRelayDom();
+          }
         }
       }
-    } catch (_) {}
-  }, 220);
+    } catch (_) {
+    } finally {
+      rxBusy = false;
+    }
+  }, 180);
 }
 
 function stopRelayRxLoop() {
@@ -1523,10 +1532,14 @@ function startLoops() {
     syncWakeLock();
     setInterval(refreshAll, 15000);
     setInterval(() => {
-      if (state.authenticated && state.terminalScreen === "relay" && !state.relay.live && !isPreview()) {
-        refreshRelayPeers();
+      if (state.authenticated && (state.terminalScreen === "relay" || state.relay.sid) && !isPreview()) {
+        if (state.relay.live) {
+          bridgePost("v1/relay/state", { sentinel: false, busy: false, activity: "relay", build: 118 }, state.csrfToken, state.prefs.deviceName).catch(() => {});
+        } else {
+          refreshRelayPeers();
+        }
       }
-    }, 6000);
+    }, 5000);
   }
   render();
 })();

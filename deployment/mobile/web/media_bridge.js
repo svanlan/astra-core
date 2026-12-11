@@ -105,10 +105,11 @@ export function resetCameraVideo() {
   }
 }
 
-/* ---------- Real-Time 2-Way RELAY 16kHz PCM Streaming (Send + Receive) ---------- */
+/* ---------- Real-Time 2-Way RELAY 16kHz PCM Streaming (1:1 with RelayClient.cpp) ---------- */
 let micStream = null;
 let micCtx = null;
 let recorderNode = null;
+let silentGain = null;
 let sampleAccum = [];
 let playCtx = null;
 let nextPlayAt = 0;
@@ -120,11 +121,21 @@ export function unlockRelayAudioOut() {
   nextPlayAt = Math.max(nextPlayAt, playCtx.currentTime);
 }
 
-export function playIncomingPcm16k(rawBuf) {
-  if (!rawBuf || rawBuf.byteLength < 2) return;
+export function decodeBase64Pcm(b64) {
+  if (!b64 || typeof b64 !== "string") return null;
+  const bin = atob(b64);
+  if (bin.length < 2) return null;
+  const even = bin.length - (bin.length % 2);
+  const bytes = new Uint8Array(even);
+  for (let i = 0; i < even; i++) bytes[i] = bin.charCodeAt(i);
+  return bytes;
+}
+
+export function playIncomingPcm16k(pcmBytes) {
+  if (!pcmBytes || pcmBytes.byteLength < 2) return;
   unlockRelayAudioOut();
-  const samples = Math.floor(rawBuf.byteLength / 2);
-  const view = new DataView(rawBuf);
+  const samples = Math.floor(pcmBytes.byteLength / 2);
+  const view = new DataView(pcmBytes.buffer, pcmBytes.byteOffset, samples * 2);
   const audioBuf = playCtx.createBuffer(1, samples, 16000);
   const ch = audioBuf.getChannelData(0);
   for (let i = 0; i < samples; i++) {
@@ -134,7 +145,7 @@ export function playIncomingPcm16k(rawBuf) {
   src.buffer = audioBuf;
   src.connect(playCtx.destination);
   const now = playCtx.currentTime;
-  if (nextPlayAt < now) nextPlayAt = now + 0.02;
+  if (nextPlayAt < now || nextPlayAt - now > 0.6) nextPlayAt = now + 0.025;
   src.start(nextPlayAt);
   nextPlayAt += audioBuf.duration;
 }
@@ -142,42 +153,56 @@ export function playIncomingPcm16k(rawBuf) {
 export async function startLiveRelayMic(onChunk) {
   unlockRelayAudioOut();
   sampleAccum = [];
-  micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+  micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
   const Ctx = window.AudioContext || window.webkitAudioContext;
   micCtx = new Ctx();
+  if (micCtx.state === "suspended") await micCtx.resume().catch(() => {});
   const inputRate = micCtx.sampleRate || 48000;
   const ratio = inputRate / 16000;
   const src = micCtx.createMediaStreamSource(micStream);
-  recorderNode = micCtx.createScriptProcessor(4096, 1, 1);
+  recorderNode = micCtx.createScriptProcessor(2048, 1, 1);
+  // Route through a 0-gain node so iPhone speaker never feeds back local mic audio
+  silentGain = micCtx.createGain();
+  silentGain.gain.value = 0;
+
   recorderNode.onaudioprocess = (ev) => {
     const inp = ev.inputBuffer.getChannelData(0);
-    const count = Math.floor(inp.length / ratio);
-    for (let i = 0; i < count; i++) {
-      const s = Math.max(-1, Math.min(1, inp[Math.floor(i * ratio)] || 0));
+    const outCount = Math.floor(inp.length / ratio);
+    for (let i = 0; i < outCount; i++) {
+      // Box-filter average across source window to prevent aliasing
+      const start = Math.floor(i * ratio);
+      const end = Math.min(inp.length, Math.max(start + 1, Math.floor((i + 1) * ratio)));
+      let sum = 0;
+      for (let k = start; k < end; k++) sum += inp[k];
+      const s = Math.max(-1, Math.min(1, sum / (end - start)));
       sampleAccum.push(s < 0 ? Math.round(s * 0x8000) : Math.round(s * 0x7FFF));
     }
-    // Emit live 3200-sample (6400-byte = 200ms) PCM frames immediately
-    while (sampleAccum.length >= 3200) {
-      const frame = sampleAccum.splice(0, 3200);
-      const buf = new ArrayBuffer(6400);
+    // Keep buffer real-time bounded (max 300ms = 4800 samples) & emit 100ms (1600 samples = 3200 bytes) frames like RelayClient.cpp
+    if (sampleAccum.length > 4800) sampleAccum = sampleAccum.slice(-3200);
+    while (sampleAccum.length >= 1600) {
+      const frame = sampleAccum.splice(0, 1600);
+      const buf = new ArrayBuffer(3200);
       const view = new DataView(buf);
-      for (let j = 0; j < 3200; j++) view.setInt16(j * 2, frame[j], true);
+      for (let j = 0; j < 1600; j++) view.setInt16(j * 2, frame[j], true);
       onChunk(new Uint8Array(buf));
     }
   };
   src.connect(recorderNode);
-  recorderNode.connect(micCtx.destination);
+  recorderNode.connect(silentGain);
+  silentGain.connect(micCtx.destination);
 }
 
 export async function stopLiveRelayMic(onChunk) {
   try { if (recorderNode) recorderNode.disconnect(); } catch (_) {}
+  try { if (silentGain) silentGain.disconnect(); } catch (_) {}
   try { if (micCtx) await micCtx.close(); } catch (_) {}
   try { if (micStream) micStream.getTracks().forEach(t => t.stop()); } catch (_) {}
   recorderNode = null;
+  silentGain = null;
   micCtx = null;
   micStream = null;
   if (sampleAccum.length >= 160 && typeof onChunk === "function") {
-    const n = Math.min(3200, sampleAccum.length);
+    const n = Math.min(1600, sampleAccum.length);
     const buf = new ArrayBuffer(n * 2);
     const view = new DataView(buf);
     for (let j = 0; j < n; j++) view.setInt16(j * 2, sampleAccum[j], true);
