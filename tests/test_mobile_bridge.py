@@ -47,6 +47,10 @@ def test_relay_ptt_prevents_selection_and_avoids_dom_destruction():
     app_js = (WEB_ROOT / "app.js").read_text()
     assert "updateRelayDom" in app_js
     assert "ev.preventDefault()" in app_js
+    assert '"profile": "Command"' in CORE_BRIDGE.read_text()
+    assert 'action: "talk_start"' in app_js
+    assert 'action: "talk_stop"' in app_js
+    assert "off += 6400" in app_js
     assert "jove-jupiter-samples" in app_js
     assert "v1/music/loveline/play" in app_js
     assert "v1/media/plex" in app_js

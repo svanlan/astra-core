@@ -238,7 +238,7 @@ def install(app, lighting, router, admin):
         try:
             r = await client.post("http://127.0.0.1:8765/v1/terminals",
                                   headers=headers,
-                                  json={"id": tid, "name": tname})
+                                  json={"id": tid, "name": tname, "profile": "Command"})
             if r.status_code in (200, 201, 409):
                 bridge_registered["at"] = now_m
                 bridge_registered["name"] = tname

@@ -561,12 +561,17 @@ async function beginRelayPtt(ev) {
       if (!state.relay.targetId) await refreshRelayPeers();
       if (state.relay.targetId) {
         const req = await bridgePost("v1/relay/request", {
+          id: "mob_" + Date.now(),
           target: state.relay.targetId,
           kind: "intercom",
           instant: Boolean(state.prefs.relayInstant),
         }, state.csrfToken, state.prefs.deviceName);
-        if (req.ok && req.data?.id) state.relay.sid = req.data.id;
-        else state.relay.status = req.data?.message || `RELAY session error (${req.status})`;
+        if (req.ok && req.data?.id) {
+          state.relay.sid = req.data.id;
+          await bridgePost(`v1/relay/session/${encodeURIComponent(state.relay.sid)}/control`, { action: "talk_start" }, state.csrfToken, state.prefs.deviceName);
+        } else {
+          state.relay.status = req.data?.error?.message || req.data?.message || `RELAY session error (${req.status})`;
+        }
       }
     } catch (_) {
       state.relay.live = false;
@@ -586,10 +591,18 @@ async function endRelayPtt(ev) {
   state.relay.status = `Sending audio to ${state.relay.targetName}…`;
   updateRelayDom();
   if (isPreview()) { state.relay.status = "Delivered (Preview)"; updateRelayDom(); return; }
-  const wav = await stopRelayMic();
-  if (wav && wav.byteLength > 44 && state.relay.sid) {
-    const res = await bridgePost(`v1/relay/session/${encodeURIComponent(state.relay.sid)}/audio`, null, state.csrfToken, state.prefs.deviceName, wav, "audio/wav");
-    state.relay.status = res.ok ? `✓ Delivered to ${state.relay.targetName}` : `RELAY audio failed (HTTP ${res.status})`;
+  const pcm = await stopRelayMic();
+  if (pcm && pcm.byteLength >= 320 && state.relay.sid) {
+    let ok = true;
+    const sid = encodeURIComponent(state.relay.sid);
+    for (let off = 0; off < pcm.byteLength; off += 6400) {
+      const chunk = pcm.subarray(off, Math.min(off + 6400, pcm.byteLength));
+      if (chunk.byteLength % 2 !== 0) continue;
+      const res = await bridgePost(`v1/relay/session/${sid}/audio`, null, state.csrfToken, state.prefs.deviceName, chunk, "application/octet-stream");
+      if (!res.ok) { ok = false; break; }
+    }
+    await bridgePost(`v1/relay/session/${sid}/control`, { action: "talk_stop" }, state.csrfToken, state.prefs.deviceName);
+    state.relay.status = ok ? `✓ Delivered to ${state.relay.targetName}` : "RELAY audio chunk rejected";
   } else {
     state.relay.status = !state.relay.targetId ? "No online target tablet selected" : "Hold TALK for at least 1 second while speaking";
   }
