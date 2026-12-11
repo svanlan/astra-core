@@ -1230,18 +1230,34 @@
           label: `Update All Tablets to Build ${latest.build}`,
           className: "btn-primary btn-sm",
           onClick: async button => {
-            let pushed = 0;
+            status.textContent = `Pushing Build ${latest.build} to all tablets over Wi-Fi…`;
+            let pushed = [];
+            let errors = [];
             for (const t of (data.terminals || [])) {
               if (Number(t.build || 0) < Number(latest.build)) {
-                try {
-                  await A().execute({action: "deployment.start", target: t.name,
-                    params: {terminal_id: t.id, build: Number(latest.build), transport: "app_push"}, buttonEl: button});
-                  pushed++;
-                } catch (e) { status.textContent = `${t.name}: ${e.message || "Update blocked"}`; }
+                const res = await A().execute({
+                  action: "deployment.start",
+                  target: t.name,
+                  confirmed: true,
+                  params: {terminal_id: t.id, build: Number(latest.build), transport: "app_push"},
+                  buttonEl: button
+                });
+                if (res && res.verified) {
+                  pushed.push(t.name);
+                } else {
+                  errors.push(`${t.name}: ${(res && res.error) || "Update failed"}`);
+                }
               }
             }
-            status.textContent = pushed ? `Pushed Build ${latest.build} to ${pushed} tablet(s). Tap Update on each tablet screen when prompted.` : `All tablets are already on Build ${latest.build}.`;
-            renderDeploymentCenter(container);
+            if (pushed.length && !errors.length) {
+              status.textContent = `✓ Pushed Build ${latest.build} to ${pushed.join(" & ")} over Wi-Fi! Tap Update on each tablet screen when prompted.`;
+            } else if (pushed.length && errors.length) {
+              status.textContent = `Pushed to ${pushed.join(", ")}. Errors: ${errors.join("; ")}`;
+            } else if (errors.length) {
+              status.textContent = `Update failed: ${errors.join("; ")}`;
+            } else {
+              status.textContent = `All tablets are already on Build ${latest.build}.`;
+            }
           }
         });
         card.appendChild(el("div", {class: "device-card", style: "display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap"},
@@ -1268,11 +1284,18 @@
           onClick: async button => {
             const targetBuild = Number(buildSel.value || (latest && latest.build) || 0);
             if (!targetBuild) { status.textContent = "No compatible approved release."; return; }
-            const result = await A().execute({action: "deployment.start", target: terminal.name,
-              params: {terminal_id: terminal.id, build: targetBuild, transport: "app_push"}, buttonEl: button});
-            if (result?.verified) {
-              status.textContent = `Sent Build ${targetBuild} to ${terminal.name}. Tap Update on the tablet screen.`;
-              renderDeploymentCenter(container);
+            status.textContent = `Sending Build ${targetBuild} to ${terminal.name} over Wi-Fi…`;
+            const result = await A().execute({
+              action: "deployment.start",
+              target: terminal.name,
+              confirmed: true,
+              params: {terminal_id: terminal.id, build: targetBuild, transport: "app_push"},
+              buttonEl: button
+            });
+            if (result && result.verified) {
+              status.textContent = `✓ Sent Build ${targetBuild} to ${terminal.name}! Tap Update on the tablet screen when prompted.`;
+            } else {
+              status.textContent = `Failed to push to ${terminal.name}: ${(result && result.error) || "Check NEXUS admin unlock or SENTINEL status."}`;
             }
           }
         });
