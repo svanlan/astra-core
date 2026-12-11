@@ -1,12 +1,14 @@
 """Fixed, encrypted FILES-to-CORE operations for the mobile TERMINAL."""
 import asyncio
+import hashlib
+import hmac
 import json
 import os
 from pathlib import Path
 import re
 import time
 from typing import Literal
-from uuid import UUID
+from uuid import UUID, uuid5, NAMESPACE_DNS
 
 from cryptography.fernet import Fernet, InvalidToken
 from fastapi import Request
@@ -219,6 +221,29 @@ def install(app, lighting, router, admin):
         "v1/relay/",
         "v1/observatory/",
     )
+    bridge_registered = {"at": 0.0, "name": ""}
+
+    def mobile_credentials(raw_key: bytes):
+        tid = str(uuid5(NAMESPACE_DNS, "astra-mobile-terminal.local"))
+        secret = hmac.new(raw_key, b"astra-mobile-terminal-secret-v1", hashlib.sha256).hexdigest()
+        return tid, secret
+
+    async def ensure_mobile_registered(client: httpx.AsyncClient, api_key: str, tid: str, secret: str, tname: str):
+        now_m = time.monotonic()
+        if bridge_registered["at"] and now_m - bridge_registered["at"] < 120 and bridge_registered["name"] == tname:
+            return
+        headers = {"X-Astra-Terminal-Secret": secret, "Content-Type": "application/json"}
+        if api_key:
+            headers["Authorization"] = f"Bearer {api_key}"
+        try:
+            r = await client.post("http://127.0.0.1:8765/v1/terminals",
+                                  headers=headers,
+                                  json={"id": tid, "name": tname})
+            if r.status_code in (200, 201, 409):
+                bridge_registered["at"] = now_m
+                bridge_registered["name"] = tname
+        except httpx.HTTPError:
+            pass
 
     @app.api_route("/v1/mobile/bridge/{subpath:path}", methods=["GET", "HEAD", "POST"], include_in_schema=False)
     async def mobile_bridge(request: Request, subpath: str):
@@ -231,7 +256,8 @@ def install(app, lighting, router, admin):
         if not token:
             return Response(status_code=401)
         try:
-            cipher = Fernet(KEY.read_bytes().strip())
+            raw_key = KEY.read_bytes().strip()
+            cipher = Fernet(raw_key)
             meta = json.loads(cipher.decrypt(token.encode("ascii"), ttl=45))
             if meta.get("path") != clean:
                 return Response(status_code=403)
@@ -239,11 +265,11 @@ def install(app, lighting, router, admin):
             return Response(status_code=401)
 
         api_key = os.environ.get("ASTRA_API_KEY", "").strip()
-        tid = re.sub(r"[^A-Za-z0-9_-]", "", str(meta.get("tid") or "mobile-terminal"))[:48] or "mobile-terminal"
-        tname = str(meta.get("tname") or "VANGUARD")[:32]
+        tid, secret = mobile_credentials(raw_key)
+        tname = re.sub(r"[^A-Za-z0-9 _-]", "", str(meta.get("tname") or "VANGUARD")).strip()[:32] or "VANGUARD"
         headers = {
-            "X-Astra-Terminal-Id": tid,
-            "X-Astra-Terminal-Name": tname,
+            "X-Astra-Terminal": tid,
+            "X-Astra-Terminal-Secret": secret,
         }
         if api_key:
             headers["Authorization"] = f"Bearer {api_key}"
@@ -259,6 +285,7 @@ def install(app, lighting, router, admin):
 
         client = httpx.AsyncClient(timeout=httpx.Timeout(30.0, read=120.0))
         try:
+            await ensure_mobile_registered(client, api_key, tid, secret, tname)
             req = client.build_request(request.method, target, headers=headers, content=body)
             upstream = await client.send(req, stream=True)
         except httpx.HTTPError:

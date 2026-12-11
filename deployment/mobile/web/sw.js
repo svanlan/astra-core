@@ -1,4 +1,4 @@
-const CACHE_NAME = "astra-mobile-2100-full-v6";
+const CACHE_NAME = "astra-mobile-2100-parity-v7";
 const SHELL_ASSETS = [
   "/",
   "/index.html",

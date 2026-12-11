@@ -1,8 +1,8 @@
-/* ASTRA MOBILE — YEAR 2100 HOLOGRAPHIC OS (Full Feature Parity)
- * Pure 2100 light-field UI for iPhone 16 Pro & Apple Room Terminals.
- * Real HLS Cameras, All-Cameras view, Plex Library & Video Playback,
- * Loveline & Space Radio Audio Streaming, Real RELAY Push-to-Talk Intercom,
- * Home Assistant 2051 Photonic Deck, Clock Studio, Ambient Art & Full Settings.
+/* ASTRA MOBILE — YEAR 2100 HOLOGRAPHIC OS (Full 1:1 Terminal Parity)
+ * Real HLS Cameras, All-Devices Environment Control, Configurable Home Widgets,
+ * Plex Library & Video Playback, Loveline & NASA Space Radio Streaming,
+ * Real RELAY Push-to-Talk Intercom, Transfer Control, Clock Studio, Ambient Art,
+ * and 1:1 Settings matching astra-terminal's 11 categories.
  */
 
 import {
@@ -29,7 +29,7 @@ import {
   stopRelayMic,
 } from "./media_bridge.js";
 
-const STORAGE_PREFS = "astra_mobile_2100_prefs_v1";
+const STORAGE_PREFS = "astra_mobile_2100_prefs_v2";
 const STORAGE_TIMERS = "astra_mobile_2100_timers_v1";
 const STORAGE_ALARMS = "astra_mobile_2100_alarms_v1";
 const STORAGE_CAM = "astra_mobile_default_camera_v1";
@@ -41,7 +41,7 @@ const THEMES = [
   { key: "obsidian", label: "Horizon Obsidian", sub: "Cyan & Gold", meta: "#02060D" },
   { key: "amber", label: "Starship Amber", sub: "Copper & Solar", meta: "#100703" },
   { key: "midnight", label: "Midnight Minimal", sub: "Deep Violet", meta: "#060311" },
-  { key: "daylight", label: "Daylight Contrast", sub: "Luminous Light", meta: "#EDF3F9" },
+  { key: "daylight", label: "High-Contrast Daylight", sub: "Luminous Light", meta: "#EDF3F9" },
   { key: "emerald", label: "Matrix Phosphor", sub: "Bio-Jade", meta: "#020A06" },
   { key: "crimson", label: "Red Alert", sub: "Tactical Crimson", meta: "#100306" },
   { key: "synthwave", label: "Outrun 1984", sub: "Magenta & Cyan", meta: "#0B0318" },
@@ -56,15 +56,26 @@ const ARTWORKS = [
   { key: "minimal", label: "Minimal", src: "/ambient/minimal.jpg" },
 ];
 
+const SETTINGS_CATS = [
+  { key: "appearance", label: "Appearance" },
+  { key: "home", label: "Home Screen" },
+  { key: "ambient", label: "Display & Ambient" },
+  { key: "accessibility", label: "Accessibility" },
+  { key: "voice", label: "Voice / ECHO" },
+  { key: "media", label: "Audio & Media" },
+  { key: "clock", label: "Clock" },
+  { key: "relay", label: "RELAY" },
+  { key: "cortex", label: "CORTEX" },
+  { key: "sentinel", label: "SENTINEL" },
+  { key: "system", label: "System" },
+];
+
 function loadJson(key, fallback) {
   try {
     const raw = localStorage.getItem(key);
     return raw ? JSON.parse(raw) : fallback;
-  } catch (_) {
-    return fallback;
-  }
+  } catch (_) { return fallback; }
 }
-
 function saveJson(key, val) {
   try { localStorage.setItem(key, JSON.stringify(val)); } catch (_) {}
 }
@@ -75,6 +86,7 @@ const state = {
   mode: "terminal",
   terminalScreen: "command",
   nexusTab: "home",
+  settingsCat: "appearance",
   offline: !navigator.onLine,
   health: null,
   incidents: [],
@@ -82,23 +94,56 @@ const state = {
   loginBusy: false,
   subscriptionId: localStorage.getItem(STORAGE_SUB) || "",
   prefs: {
+    // System & General
     deviceName: "VANGUARD",
     roomName: "Mobile Terminal",
-    profile: "Family",
+    startupSection: "command",
+    kioskLock: false,
+    // Appearance
     theme: "obsidian",
+    nightRedShift: false,
+    compactDensity: false,
+    highContrastBorders: false,
+    // Home Screen
     homeLayout: "guardian",
-    clock24h: false,
-    reducedMotion: false,
+    cameraMode: "live",
+    showRooms: true,
+    showBriefing: true,
+    showFavorites: true,
+    pinnedSlots: ["", "", "", ""], // "" = Auto, "area:<id>", or "light:<entity_id>"
+    // Display & Ambient
     wake: true,
-    volume: 85,
-    cameraDefaultMuted: true,
-    relayInstant: true,
     ambientEnabled: false,
     ambientTimeoutMin: 5,
+    ambientRotationMin: 0,
     ambientArt: "atomic",
     ambientShowSeconds: false,
     ambientShowDate: true,
     ambientNightDim: false,
+    // Accessibility
+    textScale: 100,
+    reducedMotion: false,
+    // Voice / ECHO
+    profile: "Family",
+    echoFollowup: true,
+    verbosity: "Concise",
+    // Audio & Media
+    volume: 85,
+    mediaQuality: "original",
+    autoNext: true,
+    subtitles: "off",
+    pauseOnAlert: true,
+    // Clock
+    clock24h: false,
+    snoozeMin: 9,
+    // RELAY & CORTEX
+    relayInstant: true,
+    cortexConfirm: true,
+    // SENTINEL
+    cameraDefaultMuted: true,
+    snapshotRefreshSec: 15,
+    wakeClockOnSound: true,
+    autoOpenOnSound: true,
     ...loadJson(STORAGE_PREFS, {}),
   },
   home: null,
@@ -118,17 +163,15 @@ const state = {
     takeover: false,
     ...loadJson(STORAGE_SENTINEL, {}),
   },
-  envTab: "lights",
-  entTab: "music",
+  envTab: "lights",   // lights | all | cameras
+  entTab: "music",    // cinema | music | space | downloads
   clockTab: "timers",
-  // Real Plex state
   plex: { loaded: false, loading: false, sections: [], items: [], continueList: [], query: "", activeSection: "", playingUrl: "", playingTitle: "", error: "" },
-  // Real Loveline / Audio state
-  audio: { source: "", title: "SOLARIS ECHO", sub: "Space Radio · Loveline · Audio", playing: false, lovelineStatus: null, error: "" },
-  // Real RELAY state
-  relay: { peers: [], targetId: "", targetName: "ATLAS", live: false, status: "Ready — hold TALK to transmit", sid: "" },
-  // Real Downloads state
+  audio: { source: "", title: "SOLARIS ECHO", sub: "Loveline · NASA Space Radio", playing: false, error: "" },
+  relay: { peers: [], permissions: {}, targetId: "", targetName: "ATLAS", live: false, starting: false, status: "Hold TALK to transmit live audio", sid: "" },
   downloads: null,
+  dlLoading: false,
+  dlStatusMsg: "",
   turns: [],
   draft: "",
   thinking: false,
@@ -174,25 +217,26 @@ function fmtClock(date = new Date(), secs = false) {
   const h12 = h24 % 12 || 12;
   return secs ? `${h12}:${m}:${s} ${ap}` : `${h12}:${m} ${ap}`;
 }
-
 function fmtDate(d = new Date()) {
   try { return d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }); }
   catch (_) { return d.toDateString(); }
 }
-
 function fmtDur(sec) {
   const s = Math.max(0, Math.ceil(sec));
   const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60;
-  return h > 0
-    ? `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${String(r).padStart(2, "0")}`
+  return h > 0 ? `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${String(r).padStart(2, "0")}`
     : `${String(m).padStart(2, "0")}:${String(r).padStart(2, "0")}`;
 }
-
 function fmtSw(ms) {
   const t = Math.floor(ms / 1000);
   return `${String(Math.floor(t / 60)).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}.${String(Math.floor((ms % 1000) / 10)).padStart(2, "0")}`;
 }
-
+function fmtSpeed(bps) {
+  const n = Number(bps || 0);
+  if (n >= 1048576) return `${(n / 1048576).toFixed(1)} MB/s`;
+  if (n >= 1024) return `${Math.round(n / 1024)} KB/s`;
+  return `${Math.round(n)} B/s`;
+}
 function timerRem(t) {
   return t.running ? Math.max(0, (t.endsAt - Date.now()) / 1000) : Math.max(0, t.remainingSec);
 }
@@ -201,6 +245,9 @@ function applyTheme() {
   document.body.className = state.authenticated && state.mode === "nexus" ? "mode-nexus" : "mode-terminal";
   document.body.dataset.theme = state.prefs.theme || "obsidian";
   document.body.classList.toggle("reduced-motion", Boolean(state.prefs.reducedMotion));
+  document.body.classList.toggle("night-redshift", Boolean(state.prefs.nightRedShift));
+  document.body.classList.toggle("high-contrast-borders", Boolean(state.prefs.highContrastBorders));
+  document.documentElement.style.fontSize = `${Math.max(85, Math.min(130, Number(state.prefs.textScale || 100)))}%`;
   const meta = document.querySelector('meta[name="theme-color"]');
   const th = THEMES.find(x => x.key === state.prefs.theme) || THEMES[0];
   if (meta) meta.setAttribute("content", th.meta);
@@ -276,9 +323,7 @@ async function checkSession() {
       state.cameraMuted = state.prefs.cameraDefaultMuted !== false;
       return true;
     }
-  } catch (_) {
-    state.offline = true;
-  }
+  } catch (_) { state.offline = true; }
   state.authenticated = false;
   return false;
 }
@@ -296,13 +341,10 @@ async function refreshAll() {
     if (inc.ok) state.incidents = inc.data.incidents || [];
     if (home.ok && home.data?.areas) state.home = home.data;
     if (cams.ok && Array.isArray(cams.data?.cameras)) {
-      // Deduplicate dead _hd_stream/_sd_stream aliases
       state.cameras = cams.data.cameras.filter(c => c.stream !== false && !/_(?:hd|sd)_stream$/i.test(c.id || ""));
       if (!state.cameras.length) state.cameras = cams.data.cameras;
       const desired = state.cameras.find(c => c.id === state.defaultCamera) || state.cameras[0];
-      if (desired && (!state.cameraUrl || state.activeCameraId !== desired.id)) {
-        openCameraStream(desired.id);
-      }
+      if (desired && (!state.cameraUrl || state.activeCameraId !== desired.id)) openCameraStream(desired.id);
     }
     state.offline = false;
     render();
@@ -361,10 +403,38 @@ async function setLight(entityId, change) {
   }
 }
 
+async function toggleArea(area, targetPower) {
+  for (const l of (area.lights || []).filter(x => x.available !== false)) {
+    await setLight(l.entity_id, { power: targetPower });
+  }
+}
+
 async function loadDownloads() {
   if (isPreview()) return;
-  const res = await apiGet(terminalApi + "/downloads");
-  if (res.ok) { state.downloads = res.data; render(); }
+  state.dlLoading = true; state.dlStatusMsg = "Refreshing transfer queue…"; render();
+  try {
+    const res = await apiGet(terminalApi + "/downloads");
+    if (res.ok) {
+      state.downloads = res.data;
+      const count = (res.data?.torrents || []).length;
+      state.dlStatusMsg = `Updated · ${count} transfer(s)`;
+    } else {
+      state.dlStatusMsg = `Transfer error (HTTP ${res.status})`;
+    }
+  } catch (_) {
+    state.dlStatusMsg = "Could not reach transfer queue.";
+  } finally {
+    state.dlLoading = false;
+    render();
+  }
+}
+
+async function controlTorrent(hash, action) {
+  if (isPreview()) return;
+  state.dlStatusMsg = `Sending ${action}…`; render();
+  const res = await apiPost(terminalApi + "/downloads/control", { hash, action });
+  state.dlStatusMsg = res.ok ? `Action '${action}' applied.` : `Action failed (${res.status}).`;
+  await loadDownloads();
 }
 
 async function loadPlex(force = false) {
@@ -380,7 +450,7 @@ async function loadPlex(force = false) {
       state.plex.items = ov.data.recent || ov.data.items || [];
       state.plex.loaded = true;
     } else {
-      state.plex.error = "Plex bridge unavailable — deploy updated Core & FILES bridge.";
+      state.plex.error = `Plex unavailable (HTTP ${ov.status}). Ensure ASTRA-CORE & FILES are deployed.`;
     }
     if (cont.ok) state.plex.continueList = cont.data.items || cont.data.continue || [];
   } catch (_) {
@@ -421,7 +491,7 @@ async function playPlexItem(item) {
     state.plex.playingTitle = item.title || "Plex Playback";
     render();
   } else {
-    state.plex.error = res.data?.message || "Could not start Plex playback.";
+    state.plex.error = res.data?.message || `Plex play failed (HTTP ${res.status}).`;
     render();
   }
 }
@@ -429,82 +499,101 @@ async function playPlexItem(item) {
 async function startLoveline() {
   state.audio.error = "";
   if (isPreview()) { state.audio.playing = true; state.audio.title = "LOVELINE ARCHIVE"; render(); return; }
-  const res = await bridgePost("v1/music/loveline/play", {}, state.csrfToken, state.prefs.deviceName);
-  if (res.ok) {
-    const st = await bridgeGet("v1/music/loveline/status", state.prefs.deviceName);
-    const ep = st.ok ? (st.data?.episode?.title || st.data?.title || "Loveline Stream") : "Loveline Stream";
-    const streamPath = res.data?.stream_path || res.data?.path || "v1/media/audio/loveline";
+  const res = await bridgePost("v1/music/loveline/play", { offset_seconds: 0 }, state.csrfToken, state.prefs.deviceName);
+  if (res.ok && res.data?.path) {
     state.audio.source = "loveline";
-    state.audio.title = ep;
-    state.audio.sub = "Loveline · Streaming Live";
+    state.audio.title = res.data.title || res.data.show || "Loveline Live Stream";
+    state.audio.sub = "Loveline · Streaming from ASTRA-CORE";
     state.audio.playing = true;
-    await playAudioStream(bridgeUrl(streamPath), state.prefs.volume / 100);
+    await playAudioStream(bridgeUrl(res.data.path), state.prefs.volume / 100);
   } else {
-    state.audio.error = "Loveline stream unavailable.";
+    state.audio.error = res.data?.message || `Loveline stream unavailable (HTTP ${res.status}).`;
   }
   render();
 }
 
-async function startSpaceRadio() {
+async function startSpaceRadio(recId = "jove-jupiter-samples") {
   state.audio.error = "";
-  state.audio.source = "space_radio";
-  state.audio.title = "SPACE RADIO";
-  state.audio.sub = "Deep-Space Ambient Stream";
+  state.audio.source = recId;
+  state.audio.title = recId === "jove-solar-2000" ? "SOLAR TYPE III BURST" : "JUPITER RADIO JOVE";
+  state.audio.sub = "NASA Radio JOVE Deep-Space Receiver";
   state.audio.playing = true;
-  if (!isPreview()) await playAudioStream(bridgeUrl("v1/media/audio/space_radio"), state.prefs.volume / 100);
+  if (!isPreview()) await playAudioStream(bridgeUrl(`v1/media/audio/${recId}`), state.prefs.volume / 100);
   render();
 }
 
 async function refreshRelayPeers() {
   if (isPreview()) return;
   const res = await bridgePost("v1/relay/state", { sentinel: state.sentinel.armed, busy: false, activity: state.terminalScreen, build: 118 }, state.csrfToken, state.prefs.deviceName);
-  if (res.ok && Array.isArray(res.data?.peers)) {
-    state.relay.peers = res.data.peers;
+  if (res.ok) {
+    state.relay.peers = res.data?.peers || [];
+    state.relay.permissions = res.data?.settings || {};
     if (!state.relay.targetId && state.relay.peers.length) {
-      state.relay.targetId = state.relay.peers[0].id;
-      state.relay.targetName = state.relay.peers[0].name;
+      const online = state.relay.peers.find(p => p.online) || state.relay.peers[0];
+      state.relay.targetId = online.id;
+      state.relay.targetName = online.name;
     }
     render();
   }
 }
 
-async function beginRelayPtt() {
-  if (state.relay.live) return;
+function updateRelayDom() {
+  const btn = document.getElementById("ptt-ring-btn");
+  const lbl = document.getElementById("ptt-ring-lbl");
+  const st = document.getElementById("relay-status-text");
+  if (btn) btn.classList.toggle("live", state.relay.live);
+  if (lbl) lbl.textContent = state.relay.live ? "TRANSMITTING" : "HOLD TALK";
+  if (st) st.textContent = state.relay.status;
+}
+
+let micStartPromise = null;
+async function beginRelayPtt(ev) {
+  if (ev) ev.preventDefault();
+  if (state.relay.live || state.relay.starting) return;
+  state.relay.starting = true;
   state.relay.live = true;
-  state.relay.status = `Recording for ${state.relay.targetName}…`;
-  render();
-  if (isPreview()) return;
-  try {
-    await startRelayMic();
-    if (state.relay.targetId) {
-      const req = await bridgePost("v1/relay/request", {
-        target: state.relay.targetId,
-        kind: "intercom",
-        instant: Boolean(state.prefs.relayInstant),
-      }, state.csrfToken, state.prefs.deviceName);
-      if (req.ok && req.data?.id) state.relay.sid = req.data.id;
+  state.relay.status = `Listening — speak for ${state.relay.targetName}…`;
+  updateRelayDom();
+  if (isPreview()) { state.relay.starting = false; return; }
+  micStartPromise = (async () => {
+    try {
+      await startRelayMic();
+      if (!state.relay.targetId) await refreshRelayPeers();
+      if (state.relay.targetId) {
+        const req = await bridgePost("v1/relay/request", {
+          target: state.relay.targetId,
+          kind: "intercom",
+          instant: Boolean(state.prefs.relayInstant),
+        }, state.csrfToken, state.prefs.deviceName);
+        if (req.ok && req.data?.id) state.relay.sid = req.data.id;
+        else state.relay.status = req.data?.message || `RELAY session error (${req.status})`;
+      }
+    } catch (_) {
+      state.relay.live = false;
+      state.relay.status = "Allow microphone access in Safari Settings.";
+    } finally {
+      state.relay.starting = false;
+      updateRelayDom();
     }
-  } catch (_) {
-    state.relay.live = false;
-    state.relay.status = "Microphone permission required in Safari.";
-    render();
-  }
+  })();
 }
 
-async function endRelayPtt() {
-  if (!state.relay.live) return;
+async function endRelayPtt(ev) {
+  if (ev) ev.preventDefault();
+  if (!state.relay.live && !state.relay.starting) return;
+  if (micStartPromise) { await micStartPromise; micStartPromise = null; }
   state.relay.live = false;
-  state.relay.status = `Transmitting audio to ${state.relay.targetName}…`;
-  render();
-  if (isPreview()) { state.relay.status = "Ready — hold TALK to transmit"; render(); return; }
+  state.relay.status = `Sending audio to ${state.relay.targetName}…`;
+  updateRelayDom();
+  if (isPreview()) { state.relay.status = "Delivered (Preview)"; updateRelayDom(); return; }
   const wav = await stopRelayMic();
-  if (wav && state.relay.sid) {
+  if (wav && wav.byteLength > 44 && state.relay.sid) {
     const res = await bridgePost(`v1/relay/session/${encodeURIComponent(state.relay.sid)}/audio`, null, state.csrfToken, state.prefs.deviceName, wav, "audio/wav");
-    state.relay.status = res.ok ? `Delivered to ${state.relay.targetName}` : "RELAY delivery failed";
+    state.relay.status = res.ok ? `✓ Delivered to ${state.relay.targetName}` : `RELAY audio failed (HTTP ${res.status})`;
   } else {
-    state.relay.status = state.relay.targetId ? "No audio captured" : "Select an online tablet first";
+    state.relay.status = !state.relay.targetId ? "No online target tablet selected" : "Hold TALK for at least 1 second while speaking";
   }
-  render();
+  updateRelayDom();
 }
 
 async function toggleSentinel() {
@@ -521,6 +610,42 @@ async function toggleSentinel() {
     }).catch(() => {});
   }
   render();
+}
+
+/* ---------- Resolve Configurable Home Lighting Slots ---------- */
+function resolveHomeSlots() {
+  const areas = (state.home?.areas || []).filter(r => r.count);
+  const allLights = areas.flatMap(a => (a.lights || []).map(l => ({ ...l, areaName: a.name })));
+  const pins = Array.isArray(state.prefs.pinnedSlots) ? state.prefs.pinnedSlots : ["", "", "", ""];
+  const resolved = [];
+  for (let i = 0; i < 4; i++) {
+    const spec = pins[i] || "";
+    if (spec.startsWith("area:")) {
+      const id = spec.slice(5);
+      const a = areas.find(x => String(x.id ?? x.name) === id);
+      if (a) {
+        const lit = a.on > 0;
+        const pct = lit ? Math.round(a.lights.filter(l => l.state === "on").reduce((s, l) => s + (l.brightness_percent ?? 100), 0) / Math.max(1, a.on)) : 0;
+        resolved.push({ label: a.name, lit, pct, toggle: () => toggleArea(a, !lit) });
+        continue;
+      }
+    } else if (spec.startsWith("light:")) {
+      const eid = spec.slice(6);
+      const l = allLights.find(x => x.entity_id === eid);
+      if (l) {
+        const lit = l.state === "on";
+        resolved.push({ label: l.name, lit, pct: lit ? (l.brightness_percent ?? 100) : 0, toggle: () => setLight(l.entity_id, { power: !lit }) });
+        continue;
+      }
+    }
+    if (i < 2 && areas[i]) {
+      const a = areas[i];
+      const lit = a.on > 0;
+      const pct = lit ? Math.round(a.lights.filter(l => l.state === "on").reduce((s, l) => s + (l.brightness_percent ?? 100), 0) / Math.max(1, a.on)) : 0;
+      resolved.push({ label: a.name, lit, pct, toggle: () => toggleArea(a, !lit) });
+    }
+  }
+  return resolved;
 }
 
 /* ---------- Ambient Art Clock ---------- */
@@ -561,14 +686,9 @@ function renderLogin() {
         const res = await apiPost("/mobile-api/login", { password: pw }, false);
         state.loginBusy = false;
         if (res.ok && res.data?.csrf_token) {
-          state.authenticated = true;
-          state.csrfToken = res.data.csrf_token;
-          await refreshAll();
-          syncWakeLock();
-        } else {
-          state.loginError = "Invalid access passphrase.";
-          render();
-        }
+          state.authenticated = true; state.csrfToken = res.data.csrf_token;
+          await refreshAll(); syncWakeLock();
+        } else { state.loginError = "Invalid access passphrase."; render(); }
       },
     },
       el("span", { className: "micro", text: "PRIVATE HOUSEHOLD ACCESS" }),
@@ -584,24 +704,14 @@ function buildCameraHoloBox() {
   const box = el("div", { id: "cam-holo-mount", className: "cam-holo-wrap" },
     !state.cameraUrl ? el("div", { className: "cam-placeholder" },
       el("span", { text: state.cameraLoading ? `CONNECTING ${camName}…` : (state.cameraError || camName) })) : null,
-    el("span", { className: "cam-bracket tl" }),
-    el("span", { className: "cam-bracket tr" }),
-    el("span", { className: "cam-bracket bl" }),
-    el("span", { className: "cam-bracket br" }),
+    el("span", { className: "cam-bracket tl" }), el("span", { className: "cam-bracket tr" }),
+    el("span", { className: "cam-bracket bl" }), el("span", { className: "cam-bracket br" }),
     el("div", { className: "cam-hud-top" },
       el("span", { className: "cam-live-tag" }, el("span", { className: "cam-live-dot" }), camName),
-      el("button", {
-        type: "button", className: "cam-sentinel-tag",
-        text: state.sentinel.armed ? "SENTINEL · ARMED" : "SENTINEL",
-        onClick: toggleSentinel,
-      })
+      el("button", { type: "button", className: "cam-sentinel-tag", text: state.sentinel.armed ? "SENTINEL · ARMED" : "SENTINEL", onClick: toggleSentinel })
     ),
     el("div", { className: "cam-hud-bottom" },
-      el("button", {
-        type: "button", className: "cam-hud-btn",
-        text: state.cameraMuted ? "🔇 MUTED" : "🔊 AUDIO",
-        onClick: () => { state.cameraMuted = !state.cameraMuted; render(); },
-      }),
+      el("button", { type: "button", className: "cam-hud-btn", text: state.cameraMuted ? "🔇 MUTED" : "🔊 AUDIO", onClick: () => { state.cameraMuted = !state.cameraMuted; render(); } }),
       el("div", { className: "row-wrap" },
         state.cameras.length > 1 ? el("button", {
           type: "button", className: "cam-hud-btn", text: "NEXT ↻",
@@ -611,10 +721,7 @@ function buildCameraHoloBox() {
             if (next) { resetCameraVideo(); openCameraStream(next.id); }
           },
         }) : null,
-        el("button", {
-          type: "button", className: "cam-hud-btn", text: "ALL ⊞",
-          onClick: () => { state.envTab = "cameras"; go("lighting"); },
-        })
+        el("button", { type: "button", className: "cam-hud-btn", text: "ALL ⊞", onClick: () => { state.envTab = "cameras"; go("lighting"); } })
       )
     )
   );
@@ -623,23 +730,20 @@ function buildCameraHoloBox() {
 }
 
 function renderHome() {
-  const rooms = (state.home?.areas || []).filter(r => r.count).slice(0, 2);
+  const slots = resolveHomeSlots();
+  const primarySlots = slots.slice(0, 2);
+  const extraSlots = slots.slice(2);
+  const activeTimers = state.timers.filter(t => timerRem(t) > 0);
+
   const bulbCol = el("div", { className: "bulb-orbit-col" },
-    ...rooms.map((r, idx) => {
-      const lit = r.on > 0;
-      const pct = lit ? Math.round(r.lights.filter(l => l.state === "on").reduce((s, l) => s + (l.brightness_percent ?? 100), 0) / Math.max(1, r.on)) : 0;
-      return el("button", {
-        type: "button",
-        className: "float-bulb-btn" + (lit ? " is-lit" : "") + (idx === 1 ? " stagger" : ""),
-        onClick: () => { if (r.lights[0]) setLight(r.lights[0].entity_id, { power: !lit }); },
-      },
-        el("span", { className: "bulb-halo" }, bulbSvg(lit, 42)),
-        el("div", {},
-          el("div", { className: "bulb-room-name", text: r.name }),
-          el("div", { className: "bulb-room-pct", text: lit ? `${pct}%` : "OFF" })
-        )
-      );
-    })
+    ...primarySlots.map((s, idx) => el("button", {
+      type: "button",
+      className: "float-bulb-btn" + (s.lit ? " is-lit" : "") + (idx === 1 ? " stagger" : ""),
+      onClick: s.toggle,
+    },
+      el("span", { className: "bulb-halo" }, bulbSvg(s.lit, 42)),
+      el("div", {}, el("div", { className: "bulb-room-name", text: s.label }), el("div", { className: "bulb-room-pct", text: s.lit ? `${s.pct}%` : "OFF" }))
+    ))
   );
 
   const relayBtn = el("button", {
@@ -650,20 +754,54 @@ function renderHome() {
     el("span", { className: "relay-sonar-lbl", text: "RELAY" })
   );
 
+  // Additional scrollable Home Widgets (Now Playing, Timers, Agenda/School, Transfers, Extra Pinned Lights)
+  const widgets = el("div", { className: "home-widget-grid" },
+    el("button", { type: "button", className: "home-widget-tile", onClick: () => go("entertainment") },
+      el("span", { className: "micro", text: state.audio.playing ? "NOW PLAYING" : "AUDIO & PLEX" }),
+      el("strong", { text: state.audio.title }),
+      el("span", { className: "ent-sub", text: state.audio.playing ? "Tap to control" : "Loveline · Plex · Radio" })
+    ),
+    el("button", { type: "button", className: "home-widget-tile", onClick: () => go("clock") },
+      el("span", { className: "micro", text: activeTimers.length ? "ACTIVE TIMER" : "CLOCK STUDIO" }),
+      el("strong", { text: activeTimers.length ? fmtDur(timerRem(activeTimers[0])) : fmtDate() }),
+      el("span", { className: "ent-sub", text: activeTimers.length ? activeTimers[0].label : "Timers · Alarms · Ambient" })
+    ),
+    el("button", { type: "button", className: "home-widget-tile", onClick: () => { state.draft = "What is on my calendar and Jensen's school lunch today?"; go("voice"); } },
+      el("span", { className: "micro", text: "AGENDA & SCHOOL" }),
+      el("strong", { text: "Daily Briefing" }),
+      el("span", { className: "ent-sub", text: "Calendar · CPS Lunch" })
+    ),
+    el("button", { type: "button", className: "home-widget-tile", onClick: () => { state.entTab = "downloads"; loadDownloads(); go("entertainment"); } },
+      el("span", { className: "micro", text: "TRANSFERS" }),
+      el("strong", { text: state.downloads?.vpn?.protected ? "VPN Protected" : "Transfer Deck" }),
+      el("span", { className: "ent-sub", text: state.downloads ? `${(state.downloads.torrents || []).length} active` : "Tap to inspect queue" })
+    ),
+    ...extraSlots.map(s => el("button", { type: "button", className: "home-widget-tile", onClick: s.toggle },
+      el("span", { className: "micro", text: "PINNED LIGHT" }),
+      el("strong", { text: s.label }),
+      el("span", { className: "ent-sub", text: s.lit ? `${s.pct}% · Illuminated` : "Off" })
+    ))
+  );
+
   return el("section", { className: "screen" },
     el("div", { className: "core-hero", role: "button", tabindex: "0", onClick: () => go("voice") },
       el("canvas", { id: "core-canvas", className: "core-canvas", width: 740, height: 348 }),
       el("div", { className: "core-label", text: state.thinking ? "ASTRA · REASONING" : "ASTRA · INTELLIGENCE ACTIVE" })
     ),
     buildCameraHoloBox(),
-    el("div", { className: "home-lower-field" }, bulbCol, relayBtn)
+    el("div", { className: "home-lower-field" }, bulbCol, relayBtn),
+    widgets
   );
 }
 
 function renderEnvironment() {
+  const rooms = (state.home?.areas || []).filter(r => r.count);
+  const allLights = rooms.flatMap(r => (r.lights || []).map(l => ({ ...l, areaName: r.name })));
+
   const tabs = el("div", { className: "beam-tabs" },
-    el("button", { type: "button", className: "beam-tab", "aria-pressed": String(state.envTab === "lights"), text: "Photonic Deck", onClick: () => { state.envTab = "lights"; render(); } }),
-    el("button", { type: "button", className: "beam-tab", "aria-pressed": String(state.envTab === "cameras"), text: `All Cameras (${state.cameras.length})`, onClick: () => { state.envTab = "cameras"; render(); } })
+    el("button", { type: "button", className: "beam-tab", "aria-pressed": String(state.envTab === "lights"), text: "Rooms", onClick: () => { state.envTab = "lights"; state.room = null; render(); } }),
+    el("button", { type: "button", className: "beam-tab", "aria-pressed": String(state.envTab === "all"), text: `All Devices (${allLights.length})`, onClick: () => { state.envTab = "all"; render(); } }),
+    el("button", { type: "button", className: "beam-tab", "aria-pressed": String(state.envTab === "cameras"), text: `Cameras (${state.cameras.length})`, onClick: () => { state.envTab = "cameras"; render(); } })
   );
 
   if (state.envTab === "cameras") {
@@ -682,14 +820,61 @@ function renderEnvironment() {
     );
   }
 
-  const rooms = (state.home?.areas || []).filter(r => r.count);
-  const allLights = rooms.flatMap(r => r.lights || []);
+  const renderDeviceRow = (light, showArea = false) => {
+    const on = light.state === "on";
+    const pct = on ? (light.brightness_percent ?? 100) : 0;
+    const pctNode = el("div", { className: "bulb-room-pct", text: on ? `${pct}%` : "OFF" });
+    return el("div", { className: "env-device-row" },
+      el("button", {
+        type: "button", className: "float-bulb-btn" + (on ? " is-lit" : ""),
+        disabled: light.available === false || state.lightBusy,
+        onClick: () => setLight(light.entity_id, { power: !on }),
+      },
+        el("span", { className: "bulb-halo" }, bulbSvg(on, 36)),
+        el("div", {},
+          el("div", { className: "bulb-room-name", text: showArea ? `${light.name} · ${light.areaName}` : light.name }),
+          pctNode
+        )
+      ),
+      light.can_dim ? el("input", {
+        type: "range", min: 0, max: 100, value: pct, className: "plasma-slider",
+        disabled: light.available === false || state.lightBusy,
+        onInput: e => { const v = Number(e.target.value); pctNode.textContent = v > 0 ? `${v}%` : "OFF"; },
+        onChange: e => { const v = Number(e.target.value); setLight(light.entity_id, v <= 0 ? { power: false } : { brightness: v }); },
+      }) : null
+    );
+  };
+
+  if (state.envTab === "all") {
+    return el("section", { className: "screen" },
+      tabs,
+      ...allLights.map(l => renderDeviceRow(l, true))
+    );
+  }
+
+  // Inside a specific room's Fixture Bay
+  const activeRoom = rooms.find(r => String(r.id ?? r.name) === String(state.room));
+  if (activeRoom) {
+    return el("section", { className: "screen" },
+      tabs,
+      el("div", { className: "row-between" },
+        el("button", { type: "button", className: "chip", text: "‹ All Rooms", onClick: () => { state.room = null; render(); } }),
+        el("strong", { className: "ent-title", text: activeRoom.name }),
+        el("div", { className: "row-wrap" },
+          el("button", { type: "button", className: "chip active", text: "All On", onClick: () => toggleArea(activeRoom, true) }),
+          el("button", { type: "button", className: "chip", text: "All Off", onClick: () => toggleArea(activeRoom, false) })
+        )
+      ),
+      ...(activeRoom.lights || []).map(l => renderDeviceRow(l, false))
+    );
+  }
+
+  // Overview: Photonic Reactor + Isometric Blueprint + EVERY Room below
   const lit = allLights.filter(l => l.state === "on");
   const avg = lit.length ? Math.round(lit.reduce((s, l) => s + (l.brightness_percent ?? 100), 0) / lit.length) : 0;
   const applyAll = async (pct) => {
-    for (const l of allLights.slice(0, 6)) await setLight(l.entity_id, pct <= 0 ? { power: false } : { brightness: pct });
+    for (const l of allLights) await setLight(l.entity_id, pct <= 0 ? { power: false } : { brightness: pct });
   };
-  const firstDim = allLights.find(l => l.can_dim);
 
   return el("section", { className: "screen" },
     tabs,
@@ -705,15 +890,20 @@ function renderEnvironment() {
       el("button", { type: "button", className: "planet-btn br", onClick: () => applyAll(100) }, el("span", { className: "planet-sphere ps-solar" }), "Solar Max")
     ),
     createIsometricHouseSvg(rooms),
-    el("div", { className: "env-bottom-row" },
-      el("input", {
-        type: "range", min: 0, max: 100, value: avg, className: "plasma-slider", "aria-label": "Master brightness",
-        onChange: e => { if (firstDim) setLight(firstDim.entity_id, Number(e.target.value) <= 0 ? { power: false } : { brightness: Number(e.target.value) }); },
-      }),
-      el("div", { className: "spectrum-row" },
-        ...["so-1", "so-2", "so-3", "so-4", "so-5"].map(c => el("button", { type: "button", className: `spec-orb ${c}`, "aria-label": "Chromatic preset", onClick: () => applyAll(75) }))
-      )
-    )
+    // EVERY Room in Home Assistant (no rooms skipped!)
+    ...rooms.map(r => {
+      const on = r.on > 0;
+      const rPct = on ? Math.round(r.lights.filter(l => l.state === "on").reduce((s, l) => s + (l.brightness_percent ?? 100), 0) / Math.max(1, r.on)) : 0;
+      return el("div", { className: "env-device-row" },
+        el("div", { className: "row-between" },
+          el("button", { type: "button", className: "float-bulb-btn" + (on ? " is-lit" : ""), onClick: () => toggleArea(r, !on) },
+            el("span", { className: "bulb-halo" }, bulbSvg(on, 36)),
+            el("div", {}, el("div", { className: "bulb-room-name", text: `${r.name} (${r.on}/${r.count})` }), el("div", { className: "bulb-room-pct", text: on ? `${rPct}%` : "OFF" }))
+          ),
+          el("button", { type: "button", className: "chip", text: "Devices ›", onClick: () => { state.room = r.id ?? r.name; render(); } })
+        )
+      );
+    })
   );
 }
 
@@ -723,7 +913,6 @@ function renderClock() {
       el("button", { type: "button", className: "beam-tab", "aria-pressed": String(state.clockTab === k), text: lbl, onClick: () => { state.clockTab = k; render(); } })
     )
   );
-
   if (state.clockTab === "clock") {
     const now = new Date();
     return el("section", { className: "screen" },
@@ -738,20 +927,17 @@ function renderClock() {
       el("button", { type: "button", className: "holo-btn primary", text: "Launch Ambient Art Clock", onClick: openAmbient })
     );
   }
-
   if (state.clockTab === "timers") {
     const nt = state.newTimer;
     const t0 = state.timers[0], t1 = state.timers[1];
     const rem0 = t0 ? timerRem(t0) : (nt.h * 3600 + nt.m * 60 + nt.s);
     const prog0 = t0 ? rem0 / Math.max(1, t0.totalSec) : 0.7;
     const sat = t1 ? `${fmtDur(timerRem(t1))} · ${t1.label.slice(0, 7).toUpperCase()}` : "";
-
     const stepCol = (u, field, max) => el("div", { className: "dial-unit" },
       el("button", { type: "button", className: "dial-step", text: "▲", onClick: () => { nt[field] = (nt[field] + 1) % (max + 1); render(); } }),
       el("span", { className: "dial-num", text: `${String(nt[field]).padStart(2, "0")}${u}` }),
       el("button", { type: "button", className: "dial-step", text: "▼", onClick: () => { nt[field] = (nt[field] + max) % (max + 1); render(); } })
     );
-
     return el("section", { className: "screen" },
       tabs,
       el("div", { className: "astro-stage" },
@@ -762,22 +948,18 @@ function renderClock() {
         )
       ),
       el("div", { className: "curved-dial" }, stepCol("h", "h", 23), stepCol("m", "m", 59), stepCol("s", "s", 59)),
-      el("div", { className: "node-strip" },
-        ...[5, 10, 15, 25].map(m => el("button", { type: "button", className: "dur-node", text: `${m}m`, onClick: () => { nt.h = 0; nt.m = m; nt.s = 0; render(); } }))
-      ),
+      el("div", { className: "node-strip" }, ...[5, 10, 15, 25].map(m => el("button", { type: "button", className: "dur-node", text: `${m}m`, onClick: () => { nt.h = 0; nt.m = m; nt.s = 0; render(); } }))),
       el("button", {
         type: "button", className: "start-pulse-ring", text: "START",
         onClick: () => {
           const total = nt.h * 3600 + nt.m * 60 + nt.s;
           if (total <= 0) return;
           state.timers.unshift({ id: "t" + Date.now(), label: `${fmtDur(total)} Timer`, totalSec: total, remainingSec: total, running: true, endsAt: Date.now() + total * 1000 });
-          saveJson(STORAGE_TIMERS, state.timers);
-          render();
+          saveJson(STORAGE_TIMERS, state.timers); render();
         },
       })
     );
   }
-
   if (state.clockTab === "alarms") {
     const na = state.newAlarm;
     const days = ["S", "M", "T", "W", "T", "F", "S"];
@@ -799,52 +981,31 @@ function renderClock() {
           el("span", { className: "dial-num", text: na.h >= 12 ? "PM" : "AM" })
         )
       ),
-      el("div", { className: "row-between" },
-        ...days.map((d, i) => el("button", {
-          type: "button", className: "chip", "aria-pressed": String(na.days.includes(i)), text: d,
-          onClick: () => { na.days = na.days.includes(i) ? na.days.filter(x => x !== i) : [...na.days, i].sort(); render(); },
-        }))
-      ),
-      el("button", {
-        type: "button", className: "holo-btn primary", text: "Add Alarm",
-        onClick: () => { state.alarms.push({ id: "a" + Date.now(), label: "Alarm", hour: na.h, minute: na.m, days: [...na.days], enabled: true }); saveJson(STORAGE_ALARMS, state.alarms); render(); },
-      }),
+      el("div", { className: "row-between" }, ...days.map((d, i) => el("button", { type: "button", className: "chip", "aria-pressed": String(na.days.includes(i)), text: d, onClick: () => { na.days = na.days.includes(i) ? na.days.filter(x => x !== i) : [...na.days, i].sort(); render(); } }))),
+      el("button", { type: "button", className: "holo-btn primary", text: "Add Alarm", onClick: () => { state.alarms.push({ id: "a" + Date.now(), label: "Alarm", hour: na.h, minute: na.m, days: [...na.days], enabled: true }); saveJson(STORAGE_ALARMS, state.alarms); render(); } }),
       ...state.alarms.map(a => {
         const d = new Date(); d.setHours(a.hour, a.minute, 0, 0);
-        return el("div", { className: "holo-pane" },
-          el("div", { className: "row-between" },
-            el("strong", { text: fmtClock(d) }),
-            el("div", { className: "row-wrap" },
-              el("button", { type: "button", className: "chip" + (a.enabled ? " active" : ""), text: a.enabled ? "ON" : "OFF", onClick: () => { a.enabled = !a.enabled; saveJson(STORAGE_ALARMS, state.alarms); render(); } }),
-              el("button", { type: "button", className: "chip", text: "✕", onClick: () => { state.alarms = state.alarms.filter(x => x.id !== a.id); saveJson(STORAGE_ALARMS, state.alarms); render(); } })
-            )
+        return el("div", { className: "holo-pane" }, el("div", { className: "row-between" },
+          el("strong", { text: fmtClock(d) }),
+          el("div", { className: "row-wrap" },
+            el("button", { type: "button", className: "chip" + (a.enabled ? " active" : ""), text: a.enabled ? "ON" : "OFF", onClick: () => { a.enabled = !a.enabled; saveJson(STORAGE_ALARMS, state.alarms); render(); } }),
+            el("button", { type: "button", className: "chip", text: "✕", onClick: () => { state.alarms = state.alarms.filter(x => x.id !== a.id); saveJson(STORAGE_ALARMS, state.alarms); render(); } })
           )
-        );
+        ));
       })
     );
   }
-
   const sw = state.stopwatch;
   const ms = sw.running ? sw.elapsedMs + (Date.now() - sw.startedAt) : sw.elapsedMs;
   return el("section", { className: "screen" },
     tabs,
     el("div", { className: "astro-stage" },
       el("canvas", { id: "astro-canvas", className: "astro-canvas", width: 680, height: 484, "data-prog": (((ms / 1000) % 60) / 60).toFixed(2) }),
-      el("div", { className: "astro-readout" },
-        el("span", { id: "sw-val", className: "astro-time", text: fmtSw(ms) }),
-        el("span", { className: "astro-sub", text: "STOPWATCH" })
-      )
+      el("div", { className: "astro-readout" }, el("span", { id: "sw-val", className: "astro-time", text: fmtSw(ms) }), el("span", { className: "astro-sub", text: "STOPWATCH" }))
     ),
     el("div", { className: "node-strip" },
       el("button", { type: "button", className: "dur-node", text: "Lap", disabled: !sw.running, onClick: () => { sw.laps.unshift(fmtSw(sw.elapsedMs + (Date.now() - sw.startedAt))); render(); } }),
-      el("button", {
-        type: "button", className: "start-pulse-ring", text: sw.running ? "PAUSE" : "START",
-        onClick: () => {
-          if (sw.running) { sw.elapsedMs += Date.now() - sw.startedAt; sw.running = false; }
-          else { sw.startedAt = Date.now(); sw.running = true; }
-          render();
-        },
-      }),
+      el("button", { type: "button", className: "start-pulse-ring", text: sw.running ? "PAUSE" : "START", onClick: () => { if (sw.running) { sw.elapsedMs += Date.now() - sw.startedAt; sw.running = false; } else { sw.startedAt = Date.now(); sw.running = true; } render(); } }),
       el("button", { type: "button", className: "dur-node", text: "Reset", onClick: () => { sw.running = false; sw.elapsedMs = 0; sw.laps = []; render(); } })
     )
   );
@@ -853,21 +1014,32 @@ function renderClock() {
 function renderTerminalDownloads() {
   const d = state.downloads;
   const torrents = d?.torrents || [];
+  const dl = fmtSpeed(d?.transfer?.dl_info_speed || d?.dl_speed || 0);
+  const ul = fmtSpeed(d?.transfer?.up_info_speed || d?.up_speed || 0);
   return el("div", { className: "screen" },
     el("div", { className: "holo-pane" },
       el("div", { className: "row-between" },
         el("span", { className: "micro", text: "TRANSFER CONTROL" }),
-        el("span", { className: "chip active", text: d?.vpn?.protected ? "VPN PROTECTED" : "STATUS" })
+        el("span", { className: "chip active", text: d?.vpn?.protected ? "VPN PROTECTED" : "VPN STATUS" })
       ),
-      el("button", { type: "button", className: "holo-btn", text: "Refresh Queue", onClick: loadDownloads })
+      el("div", { className: "row-between" }, el("span", { text: `↓ ${dl}` }), el("span", { text: `↑ ${ul}` })),
+      state.dlStatusMsg ? el("span", { className: "ent-sub", text: state.dlStatusMsg }) : null,
+      el("button", { type: "button", className: "holo-btn primary", disabled: state.dlLoading, text: state.dlLoading ? "Refreshing…" : "Refresh Queue", onClick: loadDownloads })
     ),
-    ...torrents.map(t => el("div", { className: "holo-pane" },
-      el("div", { className: "row-between" },
-        el("strong", { text: t.name }),
-        el("span", { className: "micro", text: `${Math.round((t.progress || 0) * 100)}%` })
-      ),
-      el("div", { className: "dl-bar" }, el("div", { className: "dl-fill" }))
-    ))
+    ...torrents.map(t => {
+      const pct = Math.round((t.progress || 0) * 100);
+      const fill = el("div", { className: "dl-fill" });
+      fill.style.width = `${pct}%`;
+      return el("div", { className: "holo-pane" },
+        el("div", { className: "row-between" }, el("strong", { text: t.name }), el("span", { className: "micro", text: `${pct}%` })),
+        el("div", { className: "dl-bar" }, fill),
+        el("div", { className: "row-wrap" },
+          el("button", { type: "button", className: "chip", text: "Pause", onClick: () => controlTorrent(t.hash, "pause") }),
+          el("button", { type: "button", className: "chip", text: "Resume", onClick: () => controlTorrent(t.hash, "resume") }),
+          el("button", { type: "button", className: "chip", text: "Recheck", onClick: () => controlTorrent(t.hash, "recheck") })
+        )
+      );
+    })
   );
 }
 
@@ -876,60 +1048,34 @@ function renderEntertainment() {
     ...[["cinema", "Cinema"], ["music", "Music"], ["space", "Space"], ["downloads", "Transfers"]].map(([k, lbl]) =>
       el("button", {
         type: "button", className: "beam-tab", "aria-pressed": String(state.entTab === k), text: lbl,
-        onClick: () => {
-          state.entTab = k;
-          if (k === "downloads") loadDownloads();
-          if (k === "cinema") loadPlex();
-          render();
-        },
+        onClick: () => { state.entTab = k; if (k === "downloads") loadDownloads(); if (k === "cinema") loadPlex(); render(); },
       })
     )
   );
-
   if (state.entTab === "downloads") return el("section", { className: "screen" }, tabs, renderTerminalDownloads());
-
   if (state.entTab === "cinema") {
     const px = state.plex;
-    const searchForm = el("form", {
-      className: "row-between",
-      onSubmit: e => { e.preventDefault(); searchPlex(px.query); },
-    },
-      el("input", { type: "text", className: "holo-input", value: px.query, placeholder: "Search Plex movies & shows…", onInput: e => { px.query = e.target.value; } }),
-      el("button", { type: "submit", className: "holo-btn primary", text: "Go" })
-    );
-
     return el("section", { className: "screen" },
       tabs,
       px.playingUrl ? el("div", { className: "holo-pane" },
-        el("div", { className: "row-between" },
-          el("strong", { text: px.playingTitle }),
-          el("button", { type: "button", className: "chip", text: "Close", onClick: () => { px.playingUrl = ""; render(); } })
-        ),
+        el("div", { className: "row-between" }, el("strong", { text: px.playingTitle }), el("button", { type: "button", className: "chip", text: "Close", onClick: () => { px.playingUrl = ""; render(); } })),
         el("video", { src: px.playingUrl, controls: "true", autoplay: "true", playsinline: "true" })
       ) : null,
-      searchForm,
-      px.sections.length ? el("div", { className: "row-wrap" },
-        ...px.sections.map(s => el("button", {
-          type: "button", className: "chip" + (px.activeSection === (s.title || s.key) ? " active" : ""),
-          text: s.title || s.name,
-          onClick: () => browsePlexSection(s),
-        }))
-      ) : null,
+      el("form", { className: "row-between", onSubmit: e => { e.preventDefault(); searchPlex(px.query); } },
+        el("input", { type: "text", className: "holo-input", value: px.query, placeholder: "Search Plex library…", onInput: e => { px.query = e.target.value; } }),
+        el("button", { type: "submit", className: "holo-btn primary", text: "Go" })
+      ),
+      px.sections.length ? el("div", { className: "row-wrap" }, ...px.sections.map(s => el("button", { type: "button", className: "chip" + (px.activeSection === (s.title || s.key) ? " active" : ""), text: s.title || s.name, onClick: () => browsePlexSection(s) }))) : null,
       px.error ? el("p", { className: "ent-sub", text: px.error }) : null,
-      px.loading ? el("p", { className: "ent-sub", text: "Loading Plex library…" }) : null,
+      px.loading ? el("p", { className: "ent-sub", text: "Loading Plex…" }) : null,
       el("div", { className: "swatch-grid" },
-        ...(px.items.length ? px.items : px.continueList).slice(0, 16).map(item => el("button", {
-          type: "button", className: "art-card",
-          onClick: () => playPlexItem(item),
-        },
-          el("img", { src: item.art || item.thumb ? bridgeUrl(`v1/media/plex/artwork/${String(item.thumb || item.art).replace(/^\/+/, "")}`) : "/ambient/atomic.jpg", alt: item.title || "Plex title" }),
+        ...(px.items.length ? px.items : px.continueList).slice(0, 16).map(item => el("button", { type: "button", className: "art-card", onClick: () => playPlexItem(item) },
+          el("img", { src: item.art || item.thumb ? bridgeUrl(`v1/media/plex/artwork/${String(item.thumb || item.art).replace(/^\/+/, "")}`) : "/ambient/atomic.jpg", alt: item.title || "Plex" }),
           el("span", { text: item.title || "Play" })
         ))
       )
     );
   }
-
-  const dlSpeed = state.downloads?.transfer?.dl_info_speed ? `${(state.downloads.transfer.dl_info_speed / 1048576).toFixed(1)} MB/s · VPN` : "VPN Active";
 
   return el("section", { className: "screen" },
     tabs,
@@ -940,67 +1086,62 @@ function renderEntertainment() {
       el("h2", { className: "ent-title", text: state.audio.title }),
       el("p", { className: "ent-sub", text: state.audio.error || state.audio.sub }),
       el("div", { className: "orb-transport" },
-        el("button", { type: "button", className: "orb-btn", "aria-label": "Space Radio", text: "⏮", onClick: startSpaceRadio }),
-        el("button", {
-          type: "button", className: "orb-btn main", "aria-label": "Play or Pause",
-          text: state.audio.playing ? "⏸" : "▶",
-          onClick: () => {
-            if (state.audio.playing) { stopAudioStream(); state.audio.playing = false; render(); }
-            else startLoveline();
-          },
-        }),
-        el("button", { type: "button", className: "orb-btn", "aria-label": "Next Loveline", text: "⏭", onClick: startLoveline })
+        el("button", { type: "button", className: "orb-btn", "aria-label": "Jupiter Radio", text: "⏮", onClick: () => startSpaceRadio("jove-jupiter-samples") }),
+        el("button", { type: "button", className: "orb-btn main", "aria-label": "Play or Pause", text: state.audio.playing ? "⏸" : "▶", onClick: () => { if (state.audio.playing) { stopAudioStream(); state.audio.playing = false; render(); } else startLoveline(); } }),
+        el("button", { type: "button", className: "orb-btn", "aria-label": "Solar Burst", text: "⏭", onClick: () => startSpaceRadio("jove-solar-2000") })
       )
     ),
     el("div", { className: "hex-grid" },
-      el("button", { type: "button", className: "hex-pod", onClick: startSpaceRadio }, el("span", { text: "📡" }), el("div", {}, el("strong", { text: "Space Radio" }))),
-      el("button", { type: "button", className: "hex-pod", onClick: () => { state.entTab = "cinema"; loadPlex(); render(); } }, el("span", { text: "🎬" }), el("div", {}, el("strong", { text: "Plex Cinema" }))),
+      el("button", { type: "button", className: "hex-pod", onClick: () => startSpaceRadio("jove-jupiter-samples") }, el("span", { text: "📡" }), el("div", {}, el("strong", { text: "NASA Space Radio" }), el("small", { text: "Jupiter JOVE" }))),
+      el("button", { type: "button", className: "hex-pod", onClick: () => { state.entTab = "cinema"; loadPlex(); render(); } }, el("span", { text: "🎬" }), el("div", {}, el("strong", { text: "Plex Cinema" }), el("small", { text: "Watch Library" }))),
       el("button", { type: "button", className: "hex-pod", onClick: startLoveline }, el("span", { text: "♡" }), el("div", {}, el("strong", { text: "Loveline" }), el("small", { text: "Live Stream" }))),
-      el("button", { type: "button", className: "hex-pod", onClick: () => { state.entTab = "downloads"; loadDownloads(); render(); } },
-        el("span", { text: "⇅" }), el("div", {}, el("strong", { text: "Transfers" }), el("small", { text: dlSpeed })))
+      el("button", { type: "button", className: "hex-pod", onClick: () => { state.entTab = "downloads"; loadDownloads(); render(); } }, el("span", { text: "⇅" }), el("div", {}, el("strong", { text: "Transfers" }), el("small", { text: "Queue & VPN" })))
     )
   );
 }
 
 function renderAstra() {
-  const form = el("form", {
-    className: "holo-pane",
-    onSubmit: async e => {
-      e.preventDefault();
-      const msg = state.draft.trim();
-      if (!msg || state.thinking) return;
-      state.turns.push({ role: "user", text: msg });
-      state.draft = ""; state.thinking = true; render();
-      let reply = "ASTRA Core processed your request.";
-      if (!isPreview()) {
-        try {
-          const res = await apiPost(terminalApi + "/command", { text: msg });
-          reply = res.ok && res.data?.response ? res.data.response : "Core did not return a reply.";
-        } catch (_) { reply = "Connection lost."; }
-      }
-      state.turns.push({ role: "assistant", text: reply });
-      state.thinking = false; render();
-    },
-  },
-    el("input", { id: "terminal-command-text", type: "text", className: "holo-input", value: state.draft, placeholder: "Ask ASTRA anything…", onInput: e => { state.draft = e.target.value; } }),
-    el("button", { type: "submit", className: "holo-btn primary", disabled: state.thinking, text: state.thinking ? "Reasoning…" : "Transmit" })
-  );
-
   return el("section", { className: "screen" },
     el("div", { className: "core-hero" },
       el("canvas", { id: "core-canvas", className: "core-canvas", width: 740, height: 348 }),
       el("div", { className: "core-label", text: state.thinking ? "ASTRA · REASONING" : "ASTRA · LISTENING" })
     ),
     ...state.turns.slice(-6).map(t => el("div", { className: `chat-bubble ${t.role}` }, el("span", { className: "micro", text: t.role === "user" ? state.prefs.deviceName : "ASTRA" }), el("div", { text: t.text }))),
-    form
+    el("form", {
+      className: "holo-pane",
+      onSubmit: async e => {
+        e.preventDefault();
+        const msg = state.draft.trim();
+        if (!msg || state.thinking) return;
+        state.turns.push({ role: "user", text: msg }); state.draft = ""; state.thinking = true; render();
+        let reply = "ASTRA Core processed your request.";
+        if (!isPreview()) {
+          try {
+            const res = await apiPost(terminalApi + "/command", { text: msg });
+            reply = res.ok && res.data?.response ? res.data.response : "Core did not return a reply.";
+          } catch (_) { reply = "Connection lost."; }
+        }
+        state.turns.push({ role: "assistant", text: reply }); state.thinking = false; render();
+      },
+    },
+      el("input", { id: "terminal-command-text", type: "text", className: "holo-input", value: state.draft, placeholder: "Ask ASTRA anything…", onInput: e => { state.draft = e.target.value; } }),
+      el("button", { type: "submit", className: "holo-btn primary", disabled: state.thinking, text: state.thinking ? "Reasoning…" : "Transmit" })
+    )
   );
 }
 
 function renderRelay() {
-  const peers = state.relay.peers.length ? state.relay.peers : [
-    { id: "atlas", name: "ATLAS", online: true },
-    { id: "sovereign", name: "SOVEREIGN", online: true },
-  ];
+  const peers = state.relay.peers.length ? state.relay.peers : [{ id: "", name: "ATLAS", online: true }, { id: "", name: "SOVEREIGN", online: true }];
+  const ptt = el("button", {
+    id: "ptt-ring-btn",
+    type: "button",
+    className: "ptt-ring" + (state.relay.live ? " live" : ""),
+    onPointerDown: beginRelayPtt,
+    onPointerUp: endRelayPtt,
+    onPointerCancel: endRelayPtt,
+    onContextMenu: e => e.preventDefault(),
+  }, el("span", { text: "🎙" }), el("span", { id: "ptt-ring-lbl", text: state.relay.live ? "TRANSMITTING" : "HOLD TALK" }));
+
   return el("section", { className: "screen" },
     el("div", { className: "core-hero" },
       el("span", { className: "micro", text: "RELAY // INSTANT INTERCOM" }),
@@ -1012,13 +1153,8 @@ function renderRelay() {
           onClick: () => { state.relay.targetId = p.id; state.relay.targetName = p.name; render(); },
         }))
       ),
-      el("button", {
-        type: "button", className: "ptt-ring" + (state.relay.live ? " live" : ""),
-        onPointerDown: beginRelayPtt,
-        onPointerUp: endRelayPtt,
-        onPointerCancel: endRelayPtt,
-      }, el("span", { text: "🎙" }), el("span", { text: state.relay.live ? "LIVE" : "HOLD TALK" })),
-      el("p", { className: "ent-sub", text: state.relay.status }),
+      ptt,
+      el("p", { id: "relay-status-text", className: "ent-sub", text: state.relay.status }),
       el("button", { type: "button", className: "chip", text: "Refresh Tablets", onClick: refreshRelayPeers })
     )
   );
@@ -1037,93 +1173,142 @@ function renderApps() {
   ];
   return el("section", { className: "screen" },
     el("span", { className: "micro", text: "ASTRA 2100 // APPLICATIONS" }),
-    el("div", { className: "hex-grid" },
-      ...items.map(([ic, title, fn]) => el("button", { type: "button", className: "hex-pod", onClick: fn }, el("span", { text: ic }), el("strong", { text: title })))
-    )
+    el("div", { className: "hex-grid" }, ...items.map(([ic, title, fn]) => el("button", { type: "button", className: "hex-pod", onClick: fn }, el("span", { text: ic }), el("strong", { text: title }))))
   );
 }
 
+/* ---------- 1:1 SETTINGS MATCHING astra-terminal (ALL 11 CATEGORIES) ---------- */
 function renderSettings() {
   const p = state.prefs;
-  return el("section", { className: "screen" },
-    // 1. Terminal Identity & Profile
-    el("div", { className: "holo-pane" },
-      el("span", { className: "micro", text: "1 · TERMINAL IDENTITY & PROFILE" }),
-      el("input", { type: "text", className: "holo-input", maxlength: 20, value: p.deviceName, placeholder: "Terminal Name (e.g. VANGUARD)", onInput: e => { p.deviceName = e.target.value; savePrefs(); } }),
-      el("input", { type: "text", className: "holo-input", maxlength: 28, value: p.roomName, placeholder: "Room Assignment", onInput: e => { p.roomName = e.target.value; savePrefs(); } }),
+  const catBar = el("div", { className: "settings-cat-strip" },
+    ...SETTINGS_CATS.map(c => el("button", {
+      type: "button", className: "chip" + (state.settingsCat === c.key ? " active" : ""),
+      text: c.label,
+      onClick: () => { state.settingsCat = c.key; if (c.key === "relay") refreshRelayPeers(); render(); },
+    }))
+  );
+
+  let panel;
+  if (state.settingsCat === "appearance") {
+    panel = el("div", { className: "holo-pane" },
+      el("span", { className: "micro", text: "APPEARANCE · 8 HORIZON THEMES" }),
+      el("div", { className: "swatch-grid" }, ...THEMES.map(t => el("button", { type: "button", className: "swatch-btn", "aria-pressed": String(p.theme === t.key), onClick: () => { p.theme = t.key; savePrefs(); render(); } }, el("span", { className: `swatch-bar sw-${t.key}` }), el("strong", { text: t.label })))),
       el("div", { className: "row-wrap" },
-        ...["Family", "Adult"].map(prof => el("button", { type: "button", className: "chip" + (p.profile === prof ? " active" : ""), text: `${prof} Profile`, onClick: () => { p.profile = prof; savePrefs(); render(); } }))
+        el("button", { type: "button", className: "chip" + (p.nightRedShift ? " active" : ""), text: "Night Red Shift", onClick: () => { p.nightRedShift = !p.nightRedShift; savePrefs(); render(); } }),
+        el("button", { type: "button", className: "chip" + (p.compactDensity ? " active" : ""), text: "Compact Density", onClick: () => { p.compactDensity = !p.compactDensity; savePrefs(); render(); } }),
+        el("button", { type: "button", className: "chip" + (p.highContrastBorders ? " active" : ""), text: "High-Contrast Borders", onClick: () => { p.highContrastBorders = !p.highContrastBorders; savePrefs(); render(); } })
       )
-    ),
-    // 2. Cameras & SENTINEL
-    el("div", { className: "holo-pane" },
-      el("span", { className: "micro", text: "2 · CAMERAS & SENTINEL" }),
-      state.cameras.length ? el("div", { className: "row-wrap" },
-        ...state.cameras.map(c => el("button", {
-          type: "button", className: "chip" + (state.defaultCamera === c.id ? " active" : ""),
-          text: c.name,
-          onClick: () => { resetCameraVideo(); openCameraStream(c.id); },
-        }))
-      ) : el("span", { className: "ent-sub", text: "Loading camera inventory…" }),
+    );
+  } else if (state.settingsCat === "home") {
+    const areas = (state.home?.areas || []).filter(r => r.count);
+    const slotSelect = (idx) => {
+      const sel = el("select", { className: "holo-select", "aria-label": `Home light slot ${idx + 1}`, onChange: e => { p.pinnedSlots[idx] = e.target.value; savePrefs(); render(); } },
+        el("option", { value: "", text: `Slot ${idx + 1} · Auto` }),
+        ...areas.map(a => el("option", { value: `area:${a.id ?? a.name}`, text: `Room · ${a.name}` })),
+        ...areas.flatMap(a => (a.lights || []).map(l => el("option", { value: `light:${l.entity_id}`, text: `Light · ${l.name} (${a.name})` })))
+      );
+      sel.value = (p.pinnedSlots && p.pinnedSlots[idx]) || "";
+      return sel;
+    };
+    panel = el("div", { className: "holo-pane" },
+      el("span", { className: "micro", text: "HOME SCREEN LAYOUT & FEATURED CAMERA" }),
+      el("div", { className: "row-wrap" }, ...["intelligence", "guardian", "entertainment", "surveillance"].map(l => el("button", { type: "button", className: "chip" + (p.homeLayout === l ? " active" : ""), text: l.toUpperCase(), onClick: () => { p.homeLayout = l; savePrefs(); render(); } }))),
+      el("span", { className: "micro", text: "FEATURED HOME CAMERA" }),
+      el("div", { className: "row-wrap" }, ...state.cameras.map(c => el("button", { type: "button", className: "chip" + (state.defaultCamera === c.id ? " active" : ""), text: c.name, onClick: () => { resetCameraVideo(); openCameraStream(c.id); } }))),
+      el("span", { className: "micro", text: "HOME PINNED LIGHTING SLOTS (1–4)" }),
+      slotSelect(0), slotSelect(1), slotSelect(2), slotSelect(3)
+    );
+  } else if (state.settingsCat === "ambient") {
+    panel = el("div", { className: "holo-pane" },
+      el("span", { className: "micro", text: "DISPLAY & AMBIENT ART CLOCK" }),
+      el("button", { type: "button", className: "holo-btn primary", text: "Start Ambient Screensaver Now", onClick: openAmbient }),
       el("div", { className: "row-wrap" },
-        el("button", { type: "button", className: "chip" + (p.cameraDefaultMuted ? " active" : ""), text: p.cameraDefaultMuted ? "Default Audio: Muted" : "Default Audio: On", onClick: () => { p.cameraDefaultMuted = !p.cameraDefaultMuted; state.cameraMuted = p.cameraDefaultMuted; savePrefs(); render(); } }),
-        el("button", { type: "button", className: "chip" + (state.sentinel.armed ? " active" : ""), text: state.sentinel.armed ? "SENTINEL: ARMED" : "SENTINEL: Disarmed", onClick: toggleSentinel })
-      )
-    ),
-    // 3. Appearance & 8 HORIZON Themes
-    el("div", { className: "holo-pane" },
-      el("span", { className: "micro", text: "3 · APPEARANCE & 8 HORIZON THEMES" }),
-      el("div", { className: "swatch-grid" },
-        ...THEMES.map(t => el("button", { type: "button", className: "swatch-btn", "aria-pressed": String(p.theme === t.key), onClick: () => { p.theme = t.key; savePrefs(); render(); } },
-          el("span", { className: `swatch-bar sw-${t.key}` }), el("strong", { text: t.label })))
-      )
-    ),
-    // 4. Display, Clock & Motion
-    el("div", { className: "holo-pane" },
-      el("span", { className: "micro", text: "4 · DISPLAY, CLOCK & ACCESSIBILITY" }),
-      el("div", { className: "row-wrap" },
-        el("button", { type: "button", className: "chip" + (!p.clock24h ? " active" : ""), text: "12h AM/PM", onClick: () => { p.clock24h = false; savePrefs(); render(); } }),
-        el("button", { type: "button", className: "chip" + (p.clock24h ? " active" : ""), text: "24h", onClick: () => { p.clock24h = true; savePrefs(); render(); } }),
         el("button", { type: "button", className: "chip" + (p.wake ? " active" : ""), text: p.wake ? "Keep Awake: ON" : "Keep Awake: OFF", onClick: () => { p.wake = !p.wake; savePrefs(); render(); } }),
-        el("button", { type: "button", className: "chip" + (p.reducedMotion ? " active" : ""), text: p.reducedMotion ? "Reduced Motion" : "Full Motion", onClick: () => { p.reducedMotion = !p.reducedMotion; savePrefs(); render(); } })
-      )
-    ),
-    // 5. Ambient Art Clock
-    el("div", { className: "holo-pane" },
-      el("span", { className: "micro", text: "5 · AMBIENT ART CLOCK" }),
-      el("button", { type: "button", className: "holo-btn primary", text: "Start Ambient Clock Now", onClick: openAmbient }),
-      el("div", { className: "row-wrap" },
         el("button", { type: "button", className: "chip" + (p.ambientEnabled ? " active" : ""), text: p.ambientEnabled ? `Auto: ${p.ambientTimeoutMin}m` : "Auto: OFF", onClick: () => { p.ambientEnabled = !p.ambientEnabled; savePrefs(); render(); } }),
-        el("button", { type: "button", className: "chip" + (p.ambientShowSeconds ? " active" : ""), text: p.ambientShowSeconds ? "Seconds: ON" : "Seconds: OFF", onClick: () => { p.ambientShowSeconds = !p.ambientShowSeconds; savePrefs(); render(); } }),
-        el("button", { type: "button", className: "chip" + (p.ambientNightDim ? " active" : ""), text: p.ambientNightDim ? "Night Dim: ON" : "Night Dim: OFF", onClick: () => { p.ambientNightDim = !p.ambientNightDim; savePrefs(); render(); } })
+        el("button", { type: "button", className: "chip" + (p.ambientShowSeconds ? " active" : ""), text: "Show Seconds", onClick: () => { p.ambientShowSeconds = !p.ambientShowSeconds; savePrefs(); render(); } }),
+        el("button", { type: "button", className: "chip" + (p.ambientShowDate ? " active" : ""), text: "Show Date", onClick: () => { p.ambientShowDate = !p.ambientShowDate; savePrefs(); render(); } }),
+        el("button", { type: "button", className: "chip" + (p.ambientNightDim ? " active" : ""), text: "Night Dimming", onClick: () => { p.ambientNightDim = !p.ambientNightDim; savePrefs(); render(); } })
       ),
-      el("div", { className: "swatch-grid" },
-        ...ARTWORKS.map(a => el("button", { type: "button", className: "art-card", "aria-pressed": String(p.ambientArt === a.key), onClick: () => { p.ambientArt = a.key; savePrefs(); render(); } },
-          el("img", { src: a.src, alt: a.label }), el("span", { text: a.label })))
-      )
-    ),
-    // 6. Audio & RELAY
-    el("div", { className: "holo-pane" },
-      el("span", { className: "micro", text: "6 · AUDIO & RELAY INTERCOM" }),
-      el("div", { className: "row-between" }, el("span", { text: "Master Volume" }), el("strong", { text: `${p.volume}%` })),
-      el("input", {
-        type: "range", min: 0, max: 100, value: p.volume, className: "plasma-slider",
-        onInput: e => { p.volume = Number(e.target.value); getAudioPlayer().volume = p.volume / 100; savePrefs(); },
-      }),
+      el("div", { className: "swatch-grid" }, ...ARTWORKS.map(a => el("button", { type: "button", className: "art-card", "aria-pressed": String(p.ambientArt === a.key), onClick: () => { p.ambientArt = a.key; savePrefs(); render(); } }, el("img", { src: a.src, alt: a.label }), el("span", { text: a.label }))))
+    );
+  } else if (state.settingsCat === "accessibility") {
+    panel = el("div", { className: "holo-pane" },
+      el("span", { className: "micro", text: "ACCESSIBILITY" }),
+      el("div", { className: "row-wrap" }, ...[90, 100, 115, 130].map(sz => el("button", { type: "button", className: "chip" + (Number(p.textScale) === sz ? " active" : ""), text: `${sz}% Text`, onClick: () => { p.textScale = sz; savePrefs(); render(); } }))),
       el("div", { className: "row-wrap" },
-        el("button", { type: "button", className: "chip" + (p.relayInstant ? " active" : ""), text: p.relayInstant ? "Instant Intercom: ON" : "Instant Intercom: OFF", onClick: () => { p.relayInstant = !p.relayInstant; savePrefs(); render(); } }),
-        el("button", { type: "button", className: "chip", text: "Stop Audio", onClick: () => { stopAudioStream(); state.audio.playing = false; render(); } })
+        el("button", { type: "button", className: "chip" + (p.reducedMotion ? " active" : ""), text: "Reduced Motion", onClick: () => { p.reducedMotion = !p.reducedMotion; savePrefs(); render(); } }),
+        el("button", { type: "button", className: "chip" + (p.highContrastBorders ? " active" : ""), text: "High-Contrast Borders", onClick: () => { p.highContrastBorders = !p.highContrastBorders; savePrefs(); render(); } })
       )
-    ),
-    // 7. System & Session
-    el("div", { className: "holo-pane" },
-      el("span", { className: "micro", text: "7 · SYSTEM, NEXUS & SESSION" }),
+    );
+  } else if (state.settingsCat === "voice") {
+    panel = el("div", { className: "holo-pane" },
+      el("span", { className: "micro", text: "VOICE / ECHO & AI CORE" }),
+      el("div", { className: "row-wrap" }, ...["Family", "Adult"].map(prof => el("button", { type: "button", className: "chip" + (p.profile === prof ? " active" : ""), text: `${prof} Profile`, onClick: () => { p.profile = prof; savePrefs(); render(); } }))),
+      el("div", { className: "row-wrap" }, ...["Concise", "Balanced", "Detailed"].map(v => el("button", { type: "button", className: "chip" + (p.verbosity === v ? " active" : ""), text: v, onClick: () => { p.verbosity = v; savePrefs(); render(); } }))),
+      el("button", { type: "button", className: "chip" + (p.echoFollowup ? " active" : ""), text: p.echoFollowup ? "ECHO Follow-ups: ON" : "ECHO Follow-ups: OFF", onClick: () => { p.echoFollowup = !p.echoFollowup; savePrefs(); render(); } })
+    );
+  } else if (state.settingsCat === "media") {
+    panel = el("div", { className: "holo-pane" },
+      el("span", { className: "micro", text: "AUDIO & MEDIA" }),
+      el("div", { className: "row-between" }, el("span", { text: "Master Volume" }), el("strong", { text: `${p.volume}%` })),
+      el("input", { type: "range", min: 0, max: 100, value: p.volume, className: "plasma-slider", onInput: e => { p.volume = Number(e.target.value); getAudioPlayer().volume = p.volume / 100; savePrefs(); } }),
+      el("div", { className: "row-wrap" }, ...["original", "1080p", "720p"].map(q => el("button", { type: "button", className: "chip" + (p.mediaQuality === q ? " active" : ""), text: `Quality: ${q}`, onClick: () => { p.mediaQuality = q; savePrefs(); render(); } }))),
+      el("div", { className: "row-wrap" },
+        el("button", { type: "button", className: "chip" + (p.autoNext ? " active" : ""), text: "Auto-Next Episode", onClick: () => { p.autoNext = !p.autoNext; savePrefs(); render(); } }),
+        el("button", { type: "button", className: "chip" + (p.pauseOnAlert ? " active" : ""), text: "Pause on Alert", onClick: () => { p.pauseOnAlert = !p.pauseOnAlert; savePrefs(); render(); } })
+      )
+    );
+  } else if (state.settingsCat === "clock") {
+    panel = el("div", { className: "holo-pane" },
+      el("span", { className: "micro", text: "CLOCK & ALARMS" }),
+      el("div", { className: "row-wrap" },
+        el("button", { type: "button", className: "chip" + (!p.clock24h ? " active" : ""), text: "12-Hour (AM/PM)", onClick: () => { p.clock24h = false; savePrefs(); render(); } }),
+        el("button", { type: "button", className: "chip" + (p.clock24h ? " active" : ""), text: "24-Hour", onClick: () => { p.clock24h = true; savePrefs(); render(); } })
+      ),
+      el("button", { type: "button", className: "holo-btn primary", text: "Open Clock Studio", onClick: () => go("clock") })
+    );
+  } else if (state.settingsCat === "relay") {
+    const perms = state.relay.permissions || {};
+    panel = el("div", { className: "holo-pane" },
+      el("span", { className: "micro", text: "RELAY INTERCOM & PERMISSIONS" }),
+      el("button", { type: "button", className: "chip" + (p.relayInstant ? " active" : ""), text: p.relayInstant ? "Instant-Receive Intercom: ON" : "Instant-Receive: OFF", onClick: () => { p.relayInstant = !p.relayInstant; savePrefs(); render(); } }),
+      ...[["intercom", "Push-to-talk intercom"], ["announcements", "Announcements"], ["shared_timers", "Shared timers"], ["playback", "Playback handoff"]].map(([k, lbl]) =>
+        el("div", { className: "row-between" }, el("span", { text: lbl }), el("strong", { text: perms[k] === false ? "Blocked" : "Allowed" }))
+      ),
+      el("button", { type: "button", className: "holo-btn primary", text: "Open RELAY Intercom", onClick: () => { go("relay"); refreshRelayPeers(); } })
+    );
+  } else if (state.settingsCat === "cortex") {
+    panel = el("div", { className: "holo-pane" },
+      el("span", { className: "micro", text: "CORTEX MULTI-ACTION PLANNING" }),
+      el("button", { type: "button", className: "chip" + (p.cortexConfirm ? " active" : ""), text: p.cortexConfirm ? "Confirm Before Actions: ON" : "Confirm: OFF", onClick: () => { p.cortexConfirm = !p.cortexConfirm; savePrefs(); render(); } })
+    );
+  } else if (state.settingsCat === "sentinel") {
+    panel = el("div", { className: "holo-pane" },
+      el("span", { className: "micro", text: "SENTINEL SECURITY MONITORING" }),
+      el("div", { className: "row-wrap" },
+        el("button", { type: "button", className: "chip" + (state.sentinel.armed ? " active" : ""), text: state.sentinel.armed ? "SENTINEL: ARMED" : "SENTINEL: Disarmed", onClick: toggleSentinel }),
+        el("button", { type: "button", className: "chip" + (p.cameraDefaultMuted ? " active" : ""), text: "Start Muted", onClick: () => { p.cameraDefaultMuted = !p.cameraDefaultMuted; state.cameraMuted = p.cameraDefaultMuted; savePrefs(); render(); } }),
+        el("button", { type: "button", className: "chip" + (p.autoOpenOnSound ? " active" : ""), text: "Auto-Open on Sound", onClick: () => { p.autoOpenOnSound = !p.autoOpenOnSound; savePrefs(); render(); } }),
+        el("button", { type: "button", className: "chip" + (p.wakeClockOnSound ? " active" : ""), text: "Wake Clock on Sound", onClick: () => { p.wakeClockOnSound = !p.wakeClockOnSound; savePrefs(); render(); } })
+      ),
+      el("span", { className: "micro", text: "ARMED CAMERA" }),
+      el("div", { className: "row-wrap" }, ...state.cameras.map(c => el("button", { type: "button", className: "chip" + (state.sentinel.entity === c.id ? " active" : ""), text: c.name, onClick: () => { state.sentinel.entity = c.id; saveJson(STORAGE_SENTINEL, state.sentinel); render(); } })))
+    );
+  } else {
+    panel = el("div", { className: "holo-pane" },
+      el("span", { className: "micro", text: "SYSTEM, IDENTITY & CONNECTIONS" }),
+      el("input", { type: "text", className: "holo-input", maxlength: 20, value: p.deviceName, placeholder: "Terminal Name (VANGUARD)", onInput: e => { p.deviceName = e.target.value; savePrefs(); } }),
+      el("input", { type: "text", className: "holo-input", maxlength: 28, value: p.roomName, placeholder: "Room Assignment", onInput: e => { p.roomName = e.target.value; savePrefs(); } }),
+      el("div", { className: "row-between" }, el("span", { text: "ASTRA-CORE" }), el("strong", { text: (state.health?.core || "ONLINE").toUpperCase() })),
+      el("div", { className: "row-between" }, el("span", { text: "ASTRA MOBILE" }), el("strong", { text: "2100 · Parity v7" })),
       el("div", { className: "row-wrap" },
         el("button", { type: "button", className: "holo-btn", text: "Open NEXUS", onClick: () => { state.mode = "nexus"; render(); } }),
         el("button", { type: "button", className: "holo-btn", text: "Sign Out", onClick: async () => { await apiPost("/mobile-api/logout", {}); state.authenticated = false; render(); } })
       )
-    )
-  );
+    );
+  }
+
+  return el("section", { className: "screen" }, catBar, panel);
 }
 
 function renderNexusHome() {
@@ -1134,10 +1319,7 @@ function renderNexusHome() {
       el("div", { className: "row-between" }, el("span", { text: "Open Incidents" }), el("strong", { text: String(state.incidents.length) })),
       el("button", { type: "button", className: "holo-btn primary", text: "Return to ASTRA 2100", onClick: () => { state.mode = "terminal"; render(); } })
     ),
-    ...state.incidents.slice(0, 6).map(inc => el("div", { className: "holo-pane" },
-      el("strong", { text: inc.title || inc.service || "Incident" }),
-      el("span", { className: "ent-sub", text: inc.summary || inc.status || "" })
-    ))
+    ...state.incidents.slice(0, 6).map(inc => el("div", { className: "holo-pane" }, el("strong", { text: inc.title || inc.service || "Incident" }), el("span", { className: "ent-sub", text: inc.summary || inc.status || "" })))
   );
 }
 
@@ -1167,11 +1349,8 @@ function renderDock() {
     ["apps", "apps", "Apps", ["apps", "clock", "relay", "settings"]],
   ];
   nav.replaceChildren(...tabs.map(([k, ic, lbl, match]) =>
-    el("button", {
-      type: "button", className: "dock-btn",
-      "aria-current": match.includes(state.terminalScreen) ? "page" : null,
-      onClick: () => go(k),
-    }, dockIcon(ic), el("span", { className: "dock-lbl", text: lbl }))
+    el("button", { type: "button", className: "dock-btn", "aria-current": match.includes(state.terminalScreen) ? "page" : null, onClick: () => go(k) },
+      dockIcon(ic), el("span", { className: "dock-lbl", text: lbl }))
   ));
 }
 
@@ -1189,15 +1368,8 @@ function renderRibbon() {
   const dot = document.getElementById("core-dot");
   if (bell) { bell.hidden = !state.authenticated; bell.onclick = () => { state.mode = "nexus"; state.nexusTab = "incidents"; render(); }; }
   if (badge) { badge.hidden = state.incidents.length === 0; badge.textContent = String(state.incidents.length); }
-  if (sw) {
-    sw.hidden = !state.authenticated;
-    sw.textContent = state.mode === "nexus" ? "2100" : "NEXUS";
-    sw.onclick = () => { state.mode = state.mode === "nexus" ? "terminal" : "nexus"; render(); };
-  }
-  if (dot) {
-    const c = state.offline ? "err" : state.health?.core === "online" ? "" : "warn";
-    dot.className = "core-dot" + (c ? " " + c : "");
-  }
+  if (sw) { sw.hidden = !state.authenticated; sw.textContent = state.mode === "nexus" ? "2100" : "NEXUS"; sw.onclick = () => { state.mode = state.mode === "nexus" ? "terminal" : "nexus"; render(); }; }
+  if (dot) { const c = state.offline ? "err" : state.health?.core === "online" ? "" : "warn"; dot.className = "core-dot" + (c ? " " + c : ""); }
 }
 
 function render() {
@@ -1227,36 +1399,22 @@ function startLoops() {
     requestAnimationFrame(tick);
     if (document.hidden) return;
     t += state.prefs.reducedMotion ? 0.002 : 0.02;
-    const c1 = document.getElementById("core-canvas");
-    if (c1) drawNeuralCore(c1, t);
-    const c2 = document.getElementById("relay-sonar");
-    if (c2) drawRelaySonar(c2, t);
-    const c3 = document.getElementById("reactor-canvas");
-    if (c3) drawPhotonicReactor(c3, t, Number(c3.dataset.pct || 0));
-    const c4 = document.getElementById("astro-canvas");
-    if (c4) drawAstrolabe(c4, t, Number(c4.dataset.prog || 0.65), c4.dataset.sat || "");
-    const c5 = document.getElementById("wave-canvas");
-    if (c5) drawPlasmaWave(c5, t);
+    const c1 = document.getElementById("core-canvas"); if (c1) drawNeuralCore(c1, t);
+    const c2 = document.getElementById("relay-sonar"); if (c2) drawRelaySonar(c2, t);
+    const c3 = document.getElementById("reactor-canvas"); if (c3) drawPhotonicReactor(c3, t, Number(c3.dataset.pct || 0));
+    const c4 = document.getElementById("astro-canvas"); if (c4) drawAstrolabe(c4, t, Number(c4.dataset.prog || 0.65), c4.dataset.sat || "");
+    const c5 = document.getElementById("wave-canvas"); if (c5) drawPlasmaWave(c5, t);
   };
   requestAnimationFrame(tick);
 
   setInterval(() => {
     const now = new Date();
-    const clk = document.getElementById("header-clock");
-    if (clk) clk.textContent = fmtClock(now);
-    const big = document.getElementById("clk-big");
-    if (big) big.textContent = fmtClock(now);
-    const amb = document.getElementById("amb-time");
-    if (amb) amb.textContent = fmtClock(now, state.prefs.ambientShowSeconds);
-    for (const tm of state.timers) {
-      const node = document.getElementById(`tmr-${tm.id}`);
-      if (node) node.textContent = fmtDur(timerRem(tm));
-    }
+    const clk = document.getElementById("header-clock"); if (clk) clk.textContent = fmtClock(now);
+    const big = document.getElementById("clk-big"); if (big) big.textContent = fmtClock(now);
+    const amb = document.getElementById("amb-time"); if (amb) amb.textContent = fmtClock(now, state.prefs.ambientShowSeconds);
+    for (const tm of state.timers) { const node = document.getElementById(`tmr-${tm.id}`); if (node) node.textContent = fmtDur(timerRem(tm)); }
     const sw = document.getElementById("sw-val");
-    if (sw) {
-      const ms = state.stopwatch.running ? state.stopwatch.elapsedMs + (Date.now() - state.stopwatch.startedAt) : state.stopwatch.elapsedMs;
-      sw.textContent = fmtSw(ms);
-    }
+    if (sw) { const ms = state.stopwatch.running ? state.stopwatch.elapsedMs + (Date.now() - state.stopwatch.startedAt) : state.stopwatch.elapsedMs; sw.textContent = fmtSw(ms); }
   }, 500);
 }
 
