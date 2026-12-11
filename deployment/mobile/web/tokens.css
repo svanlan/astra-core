@@ -23,9 +23,9 @@
 }
 
 :root {
-  /* TERMINAL Build 89 Backgrounds & Surfaces (Theme.qml, InstrumentFrame.qml, LightingScreen.qml) */
+  /* Compatibility & HORIZON Base Tokens */
   --bg-void: #030708;
-  --bg-rail: #070D10;
+  --bg-rail: #060B12;
   --bg-rail-frame: #071014;
   --bg-panel: #09141A;
   --bg-panel-deep: #020609;
@@ -36,14 +36,30 @@
   --bg-pill-idle: #0E1C24;
   --bg-pill-pressed: #1C323E;
   --bg-voice-card: #172630;
-  --bg-overlay: rgba(9, 14, 20, 0.90);
+  --bg-overlay: rgba(6, 11, 18, 0.92);
+
+  /* HORIZON Atmospheric Palette (Default: Horizon Obsidian) */
+  --hz-bg-top: #040810;
+  --hz-bg-mid: #070E1A;
+  --hz-bg-bottom: #0B1424;
+  --hz-chrome: rgba(6, 11, 18, 0.88);
+  --hz-panel: rgba(18, 31, 48, 0.72);
+  --hz-elevated: rgba(26, 43, 66, 0.78);
+  --hz-glacier: #80DEF4;
+  --hz-champagne: #DFB981;
+  --hz-violet: #A899ED;
+  --hz-aura-primary: rgba(125, 227, 247, 0.18);
+  --hz-aura-secondary: rgba(242, 186, 110, 0.12);
+  --hz-border: rgba(43, 64, 88, 0.85);
+  --hz-hairline: rgba(181, 197, 210, 0.16);
+  --hz-dark-ink: #080D14;
 
   /* Typography & Ink */
   --font-sans: "Rajdhani", -apple-system, BlinkMacSystemFont, sans-serif;
   --font-display: "Rajdhani", -apple-system, BlinkMacSystemFont, sans-serif;
   --font-mono: "Menlo", ui-monospace, SFMono-Regular, monospace;
-  --text-primary: #E7EEF1;
-  --text-muted: #ACBEC7;
+  --text-primary: #F1F6FA;
+  --text-muted: #B5C5D2;
   --text-illuminated: #FFF4DE;
 
   /* Primary & Secondary Accents */
@@ -58,22 +74,22 @@
   --cyan-surface-pressed: #18303D;
 
   /* Borders & Dividers */
-  --border-default: #354A52;
-  --border-control: #70869A;
-  --border-header: #47606F;
-  --border-card: #223E4B;
+  --border-default: var(--hz-border);
+  --border-control: #4A6480;
+  --border-header: var(--hz-hairline);
+  --border-card: var(--hz-border);
   --border-field: #476170;
-  --border-divider: #1A303B;
+  --border-divider: var(--hz-hairline);
   --border-divider-alt: #1C3542;
   --border-inner: #101D24;
   --border-rim-light: #78919B;
-  --border-specular: rgba(140, 171, 178, 0.28);
+  --border-specular: rgba(140, 171, 178, 0.24);
 
-  /* Status Indicators (ConsoleHeader.qml & Theme.qml) */
-  --status-online-bg: #06301D;
+  /* Status Indicators */
+  --status-online-bg: rgba(6, 48, 29, 0.85);
   --status-online-border: #20C86D;
   --status-online-ink: #39F59A;
-  --status-offline-bg: #3A240B;
+  --status-offline-bg: rgba(58, 36, 11, 0.85);
   --status-offline-border: #DB9E4B;
   --status-success: #89D6B4;
   --status-warning: #FFCB7D;
@@ -82,30 +98,176 @@
   --status-critical-ink: #FF505F;
 
   /* Gradients & Illumination */
-  --grad-header: linear-gradient(180deg, #20313B 0%, #0D171D 8%, #03080C 50%, #081218 100%);
-  --grad-panel: linear-gradient(165deg, #152833 0%, #09141A 16%, #050C10 70%, #020609 100%);
-  --grad-btn-idle: linear-gradient(180deg, #16262F 0%, #0A141A 18%, #040C11 100%);
-  --grad-btn-lit: linear-gradient(180deg, #793D17 0%, #53240A 17%, #44200D 75%, #9D4C12 100%);
-  --btn-lit-border: #E29C45;
-  --btn-lit-inner: #7F491C;
-  --btn-lit-shine: linear-gradient(90deg, #4F2D11 0%, #FFE0A4 50%, #4F2D11 100%);
-  --glow-amber-halo: 0 0 0 1px #BE7E31, 0 0 8px rgba(190, 126, 49, 0.35);
-  --scanline-pattern: repeating-linear-gradient(
-    to bottom,
-    rgba(0, 0, 0, 0.043) 0px,
-    rgba(0, 0, 0, 0.043) 1px,
-    transparent 1px,
-    transparent 4px
-  );
+  --grad-bg: radial-gradient(circle at 18% 8%, var(--hz-aura-primary), transparent 46%),
+             radial-gradient(circle at 86% 24%, var(--hz-aura-secondary), transparent 48%),
+             linear-gradient(175deg, var(--hz-bg-top) 0%, var(--hz-bg-mid) 52%, var(--hz-bg-bottom) 100%);
+  --grad-header: linear-gradient(180deg, var(--hz-chrome) 0%, rgba(6, 11, 18, 0.96) 100%);
+  --grad-panel: linear-gradient(160deg, var(--hz-elevated) 0%, var(--hz-panel) 100%);
+  --grad-btn-idle: linear-gradient(180deg, rgba(255, 255, 255, 0.06) 0%, rgba(0, 0, 0, 0.22) 100%);
+  --grad-btn-lit: linear-gradient(135deg, var(--hz-glacier) 0%, var(--hz-violet) 100%);
+  --btn-lit-border: var(--hz-glacier);
+  --btn-lit-inner: rgba(128, 222, 244, 0.22);
+  --btn-lit-shine: linear-gradient(90deg, transparent 0%, var(--hz-glacier) 50%, transparent 100%);
+  --glow-amber-halo: 0 0 0 1px var(--hz-glacier), 0 0 18px var(--hz-aura-primary);
+  --scanline-pattern: none;
 
   /* Radii, Touch & Motion */
-  --radius-panel: 13px;
-  --radius-header: 11px;
-  --radius-control: 6px;
-  --radius-pill: 9px;
+  --radius-panel: 20px;
+  --radius-header: 16px;
+  --radius-control: 14px;
+  --radius-pill: 999px;
   --touch-min: 48px;
-  --motion-fast: 120ms;
-  --motion-transition: 190ms;
+  --motion-fast: 140ms;
+  --motion-transition: 220ms;
+}
+
+/* =========================================================================
+ * HORIZON 8-THEME SYSTEM (1:1 parity with Qt/QML Theme.qml)
+ * ========================================================================= */
+body.mode-terminal[data-theme="amber"] {
+  --hz-bg-top: #140A04;
+  --hz-bg-mid: #211106;
+  --hz-bg-bottom: #2E1708;
+  --hz-chrome: rgba(18, 9, 3, 0.92);
+  --hz-panel: rgba(33, 18, 7, 0.78);
+  --hz-elevated: rgba(46, 26, 11, 0.84);
+  --hz-glacier: #FFB347;
+  --hz-champagne: #FF7A3D;
+  --hz-violet: #FF9F43;
+  --hz-aura-primary: rgba(255, 166, 46, 0.26);
+  --hz-aura-secondary: rgba(255, 97, 38, 0.16);
+  --hz-border: rgba(107, 62, 23, 0.9);
+  --hz-hairline: rgba(255, 179, 71, 0.22);
+  --text-primary: #FFF4E4;
+  --text-muted: #E5B887;
+  --cyan: #FFB347;
+  --accent-amber: #FF7A3D;
+}
+
+body.mode-terminal[data-theme="midnight"] {
+  --hz-bg-top: #070412;
+  --hz-bg-mid: #100824;
+  --hz-bg-bottom: #1B0D36;
+  --hz-chrome: rgba(8, 4, 20, 0.92);
+  --hz-panel: rgba(19, 11, 36, 0.78);
+  --hz-elevated: rgba(30, 18, 56, 0.84);
+  --hz-glacier: #C084FC;
+  --hz-champagne: #F472B6;
+  --hz-violet: #E879F9;
+  --hz-aura-primary: rgba(192, 132, 252, 0.26);
+  --hz-aura-secondary: rgba(244, 114, 182, 0.16);
+  --hz-border: rgba(67, 40, 116, 0.9);
+  --hz-hairline: rgba(192, 132, 252, 0.22);
+  --text-primary: #F7F2FF;
+  --text-muted: #C4B5FD;
+  --cyan: #C084FC;
+  --accent-amber: #F472B6;
+}
+
+body.mode-terminal[data-theme="daylight"] {
+  --hz-bg-top: #F1F5FA;
+  --hz-bg-mid: #E4ECF5;
+  --hz-bg-bottom: #D4E0EE;
+  --hz-chrome: rgba(255, 255, 255, 0.94);
+  --hz-panel: rgba(255, 255, 255, 0.86);
+  --hz-elevated: rgba(232, 239, 247, 0.92);
+  --hz-glacier: #0052CC;
+  --hz-champagne: #B45309;
+  --hz-violet: #6D28D9;
+  --hz-aura-primary: rgba(0, 89, 217, 0.12);
+  --hz-aura-secondary: rgba(191, 102, 13, 0.08);
+  --hz-border: rgba(148, 163, 184, 0.75);
+  --hz-hairline: rgba(148, 163, 184, 0.45);
+  --hz-dark-ink: #FFFFFF;
+  --text-primary: #0A1220;
+  --text-muted: #334155;
+  --cyan: #0052CC;
+  --accent-amber: #B45309;
+  --bg-void: #F1F5FA;
+  --bg-field: #FFFFFF;
+  --bg-pill-idle: #E2E8F0;
+  --grad-header: linear-gradient(180deg, rgba(255, 255, 255, 0.96) 0%, rgba(241, 245, 250, 0.96) 100%);
+  --grad-btn-idle: linear-gradient(180deg, #FFFFFF 0%, #E8EFF7 100%);
+}
+
+body.mode-terminal[data-theme="emerald"] {
+  --hz-bg-top: #020C07;
+  --hz-bg-mid: #05190F;
+  --hz-bg-bottom: #092618;
+  --hz-chrome: rgba(2, 10, 6, 0.92);
+  --hz-panel: rgba(6, 28, 17, 0.78);
+  --hz-elevated: rgba(11, 41, 26, 0.84);
+  --hz-glacier: #34F5A4;
+  --hz-champagne: #A3E635;
+  --hz-violet: #2DD4BF;
+  --hz-aura-primary: rgba(52, 245, 164, 0.22);
+  --hz-aura-secondary: rgba(163, 230, 53, 0.14);
+  --hz-border: rgba(20, 83, 53, 0.9);
+  --hz-hairline: rgba(52, 245, 164, 0.22);
+  --text-primary: #ECFFF5;
+  --text-muted: #8CE6BD;
+  --cyan: #34F5A4;
+  --accent-amber: #A3E635;
+}
+
+body.mode-terminal[data-theme="crimson"] {
+  --hz-bg-top: #120407;
+  --hz-bg-mid: #1F070C;
+  --hz-bg-bottom: #2E0A12;
+  --hz-chrome: rgba(16, 3, 6, 0.92);
+  --hz-panel: rgba(34, 8, 14, 0.78);
+  --hz-elevated: rgba(48, 12, 21, 0.84);
+  --hz-glacier: #FF4D6D;
+  --hz-champagne: #FFB703;
+  --hz-violet: #FB7185;
+  --hz-aura-primary: rgba(255, 56, 92, 0.26);
+  --hz-aura-secondary: rgba(255, 183, 3, 0.15);
+  --hz-border: rgba(105, 25, 42, 0.9);
+  --hz-hairline: rgba(255, 77, 109, 0.22);
+  --text-primary: #FFF0F3;
+  --text-muted: #F2A7B3;
+  --cyan: #FF4D6D;
+  --accent-amber: #FFB703;
+}
+
+body.mode-terminal[data-theme="synthwave"] {
+  --hz-bg-top: #0D041C;
+  --hz-bg-mid: #190730;
+  --hz-bg-bottom: #2B0B45;
+  --hz-chrome: rgba(10, 3, 22, 0.92);
+  --hz-panel: rgba(26, 8, 51, 0.78);
+  --hz-elevated: rgba(40, 14, 77, 0.84);
+  --hz-glacier: #FF2E97;
+  --hz-champagne: #00F5D4;
+  --hz-violet: #A855F7;
+  --hz-aura-primary: rgba(255, 46, 151, 0.28);
+  --hz-aura-secondary: rgba(0, 245, 212, 0.18);
+  --hz-border: rgba(91, 30, 140, 0.9);
+  --hz-hairline: rgba(255, 46, 151, 0.26);
+  --text-primary: #FFF0FA;
+  --text-muted: #E9B3FF;
+  --cyan: #00F5D4;
+  --accent-amber: #FF2E97;
+}
+
+body.mode-terminal[data-theme="nordic"] {
+  --hz-bg-top: #131E2B;
+  --hz-bg-mid: #1B2A3B;
+  --hz-bg-bottom: #24384E;
+  --hz-chrome: rgba(16, 25, 36, 0.92);
+  --hz-panel: rgba(28, 44, 62, 0.78);
+  --hz-elevated: rgba(38, 59, 82, 0.84);
+  --hz-glacier: #6EE7B7;
+  --hz-champagne: #E2F1FF;
+  --hz-violet: #93C5FD;
+  --hz-aura-primary: rgba(110, 231, 183, 0.18);
+  --hz-aura-secondary: rgba(191, 224, 255, 0.14);
+  --hz-border: rgba(62, 89, 117, 0.9);
+  --hz-hairline: rgba(184, 208, 230, 0.22);
+  --text-primary: #F2F8FF;
+  --text-muted: #B8D0E6;
+  --cyan: #6EE7B7;
+  --accent-amber: #93C5FD;
 }
 
 /* NEXUS 3.0 APEX Secondary Identity (nexus.css) */
@@ -117,6 +279,12 @@ body.mode-nexus {
   --bg-surface: rgba(8, 12, 24, 0.85);
   --bg-card-alt: rgba(15, 23, 42, 0.72);
   --bg-pill-idle: rgba(15, 23, 42, 0.78);
+  --hz-bg-top: #050814;
+  --hz-bg-mid: #091124;
+  --hz-bg-bottom: #0E1730;
+  --hz-glacier: #38bdf8;
+  --hz-champagne: #fbbf24;
+  --hz-violet: #818cf8;
   --font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --text-primary: #f1f5f9;
   --text-muted: #94a3b8;
@@ -139,6 +307,13 @@ body.mode-nexus {
   --btn-lit-inner: rgba(56, 189, 248, 0.2);
   --glow-amber-halo: 0 4px 16px rgba(56, 189, 248, 0.22);
   --scanline-pattern: none;
+}
+
+body.reduced-motion,
+body.reduced-motion * {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
 }
 
 @media (prefers-reduced-motion: reduce) {

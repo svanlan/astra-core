@@ -3,33 +3,47 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#030708">
+  <meta name="theme-color" content="#040810">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="ASTRA">
-  <title>ASTRA MOBILE</title>
+  <title>ASTRA HORIZON · MOBILE</title>
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="apple-touch-icon" sizes="180x180" href="/icons/icon-180.png">
   <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
   <link rel="stylesheet" href="/tokens.css">
   <link rel="stylesheet" href="/app.css">
 </head>
-<body class="mode-terminal">
-  <div class="scanline-layer" aria-hidden="true"></div>
+<body class="mode-terminal" data-theme="obsidian">
+  <div class="horizon-backdrop" aria-hidden="true">
+    <div class="horizon-orb-glow orb-a"></div>
+    <div class="horizon-orb-glow orb-b"></div>
+  </div>
   <div id="app" class="app-shell">
     <header class="telemetry-bar" id="telemetry-bar">
       <div class="brand-cluster" id="brand-cluster">
-        <span class="brand-mark" aria-hidden="true">
-          <svg viewBox="0 0 24 24" width="22" height="22" fill="none">
-            <path d="M12 3L4 20h3.6l1.7-3.8h5.4L16.4 20H20L12 3zm-1.4 10.2L12 9.9l1.4 3.3h-2.8z" fill="currentColor"/>
+        <span class="brand-orb" aria-hidden="true">
+          <svg viewBox="0 0 32 32" width="26" height="26" fill="none">
+            <circle cx="16" cy="16" r="13" stroke="currentColor" stroke-opacity="0.32" stroke-width="1.4"/>
+            <circle cx="16" cy="16" r="8.5" stroke="currentColor" stroke-width="1.6" stroke-dasharray="14 8"/>
+            <circle cx="16" cy="16" r="3.6" fill="currentColor"/>
           </svg>
         </span>
         <div class="brand-titles">
-          <span class="brand-name" id="brand-name">ASTRA</span>
-          <span class="brand-origin" id="brand-section">TERMINAL · COMMAND</span>
+          <div class="brand-row-top">
+            <span class="brand-name" id="brand-name">ASTRA</span>
+            <span class="device-name-pill" id="device-name-pill" title="Terminal Name">VANGUARD</span>
+          </div>
+          <span class="brand-origin" id="brand-section">HORIZON · HOME</span>
         </div>
       </div>
       <div class="header-pills" id="header-pills">
+        <button type="button" class="header-clock-btn" id="header-clock" aria-label="Open Clock Studio">
+          <span id="header-clock-text">--:--</span>
+        </button>
+        <button type="button" class="header-icon-btn" id="header-settings" aria-label="Open Settings" hidden>
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        </button>
         <button type="button" class="header-bell" id="header-bell" aria-label="Open NEXUS notifications" hidden>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg>
           <span class="bell-badge" id="bell-badge" hidden>0</span>
@@ -39,7 +53,7 @@
         </button>
         <button type="button" class="header-pill pill-unknown" id="pill-core" aria-label="CORE connection status">
           <span class="diamond" aria-hidden="true"></span>
-          <span id="pill-core-text">CORE: —</span>
+          <span id="pill-core-text">CORE</span>
         </button>
       </div>
     </header>
@@ -48,12 +62,14 @@
 
     <main id="main-view" class="main-view" tabindex="-1">
       <section class="panel-card" aria-label="Loading ASTRA MOBILE">
-        <p class="muted-copy">Initializing ASTRA TERMINAL…</p>
+        <p class="muted-copy">Initializing ASTRA HORIZON…</p>
       </section>
     </main>
 
     <nav class="bottom-nav" id="bottom-nav" aria-label="Primary navigation" hidden></nav>
   </div>
+
+  <div id="ambient-overlay" class="ambient-overlay" hidden role="dialog" aria-modal="true" aria-label="Ambient Art Clock"></div>
 
   <script type="module" src="/app.js"></script>
 </body>

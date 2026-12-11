@@ -7,9 +7,13 @@ ROOT = Path("/app/web").resolve()
 TYPES = {
     ".html": ("text/html; charset=utf-8", "no-cache"),
     ".js": ("application/javascript; charset=utf-8", "no-cache"),
-    ".css": ("text/css; charset=utf-8", "public, max-age=3600"),
+    ".css": ("text/css; charset=utf-8", "no-cache"),
     ".webmanifest": ("application/manifest+json; charset=utf-8", "no-cache"),
     ".png": ("image/png", "public, max-age=86400"),
+    ".jpg": ("image/jpeg", "public, max-age=86400"),
+    ".jpeg": ("image/jpeg", "public, max-age=86400"),
+    ".webp": ("image/webp", "public, max-age=86400"),
+    ".svg": ("image/svg+xml", "public, max-age=86400"),
     ".ttf": ("font/ttf", "public, max-age=86400"),
 }
 CSP = (

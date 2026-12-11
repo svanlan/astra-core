@@ -1,3 +1,17 @@
+import {
+  hzState,
+  applyHzTheme,
+  startHorizonClockEngine,
+  formatHzTime,
+  renderHorizonHome,
+  renderHorizonEnvironment,
+  renderHorizonClock,
+  renderHorizonEntertainment,
+  renderHorizonRelay,
+  renderHorizonApps,
+  renderHorizonSettings,
+} from "./horizon.js";
+
 const STORAGE_SUB_ID = "astra_mobile_subscription_id";
 const STORAGE_HISTORY = "astra_mobile_notification_history";
 const STORAGE_PENDING_ACK = "astra_mobile_pending_ack";
@@ -31,10 +45,14 @@ const state = {
 
 const TERMINAL_LABELS = {
   command: "HOME",
-  voice: "COMMAND",
-  lighting: "HOME CONTROL",
+  voice: "ASTRA",
+  lighting: "ENVIRONMENT",
   cameras: "CAMERAS & SENTINEL",
+  entertainment: "ENTERTAINMENT",
   downloads: "DOWNLOADS",
+  apps: "APPLICATIONS",
+  clock: "CLOCK STUDIO",
+  relay: "RELAY INTERCOM",
   settings: "SETTINGS",
 };
 
@@ -446,9 +464,13 @@ function buildSanitizedReportMarkdown(inc) {
 function renderHeaderAndBanners() {
   const isNexus = state.authenticated && state.mode === "nexus";
   document.body.className = isNexus ? "mode-nexus" : "mode-terminal";
+  applyHzTheme();
 
   const brandName = document.getElementById("brand-name");
   const brandSection = document.getElementById("brand-section");
+  const clockBtn = document.getElementById("header-clock");
+  const clockText = document.getElementById("header-clock-text");
+  const settingsBtn = document.getElementById("header-settings");
   const bell = document.getElementById("header-bell");
   const bellBadge = document.getElementById("bell-badge");
   const modeSwitch = document.getElementById("mode-switch");
@@ -458,13 +480,29 @@ function renderHeaderAndBanners() {
   const bannerStack = document.getElementById("global-banners");
   bannerStack.replaceChildren();
 
+  if (clockText) clockText.textContent = formatHzTime();
+  if (clockBtn) {
+    clockBtn.onclick = () => {
+      if (!state.authenticated) return;
+      state.mode = "terminal";
+      enterTerminal("clock");
+    };
+  }
+  if (settingsBtn) {
+    settingsBtn.hidden = !state.authenticated || isNexus;
+    settingsBtn.onclick = () => {
+      state.mode = "terminal";
+      enterTerminal("settings");
+    };
+  }
+
   if (!state.authenticated) {
     brandName.textContent = "ASTRA";
-    brandSection.textContent = "TERMINAL · LOCKED";
+    brandSection.textContent = "HORIZON · LOCKED";
     bell.hidden = true;
     modeSwitch.hidden = true;
     pillCore.className = `header-pill ${state.offline ? "pill-danger" : "pill-unknown"}`;
-    pillCoreText.textContent = state.offline ? "OFFLINE" : "AUTH REQ";
+    pillCoreText.textContent = state.offline ? "OFFLINE" : "AUTH";
     return;
   }
 
@@ -475,7 +513,7 @@ function renderHeaderAndBanners() {
   brandName.textContent = isNexus ? "NEXUS" : "ASTRA";
   brandSection.textContent = isNexus
     ? `3.0 APEX · ${state.nexusTab.toUpperCase()}`
-    : `TERMINAL · ${TERMINAL_LABELS[state.terminalScreen] || "COMMAND"}`;
+    : `HORIZON · ${TERMINAL_LABELS[state.terminalScreen] || "HOME"}`;
 
   bell.hidden = isNexus;
   bellBadge.hidden = openCount === 0;
@@ -1071,7 +1109,11 @@ function renderTerminalTextCommand() {
 function cameraSelected() {
   if (!state.authenticated) return false;
   if (sentinel.takeover) return true;
-  return state.mode === "terminal" && (state.terminalScreen === "command" || state.terminalScreen === "cameras");
+  return state.mode === "terminal" && (
+    state.terminalScreen === "command"
+    || state.terminalScreen === "cameras"
+    || (state.terminalScreen === "lighting" && hzState.envTab === "cameras")
+  );
 }
 
 function stopMobileCamera() {
@@ -2194,16 +2236,38 @@ function renderTerminalDownloads() {
   );
 }
 
+function hzCtx() {
+  return {
+    el,
+    state,
+    terminal,
+    loadHome,
+    setMobileLight,
+    buildHomeCameraCard,
+    buildSentinelCard,
+    renderMobileCameras,
+    renderTerminalDownloads,
+    renderRoomSettings,
+    handleLogout,
+    enterTerminal,
+    render,
+  };
+}
+
 function renderTerminalView() {
-  if (state.terminalScreen === "lighting") return renderTerminalLighting();
+  if (state.terminalScreen === "lighting") return renderHorizonEnvironment(hzCtx());
   if (state.terminalScreen === "voice") return renderTerminalTextCommand();
   if (state.terminalScreen === "cameras") return renderMobileCameras();
-  if (state.terminalScreen === "downloads") return renderTerminalDownloads();
-  if (state.terminalScreen === "settings") return el("div", {className: "terminal-deck"},
-    terminalTitle("SETTINGS", "TERMINAL"), renderRoomSettings(), instrument("SESSION",
-      terminalButton("Notification settings", () => { state.mode = "nexus"; state.nexusTab = "alerts"; render(); }),
-      terminalButton("Sign out", handleLogout)));
-  return renderTerminalCommandHome();
+  if (state.terminalScreen === "entertainment") return renderHorizonEntertainment(hzCtx());
+  if (state.terminalScreen === "downloads") {
+    hzState.entTab = "downloads";
+    return renderHorizonEntertainment(hzCtx());
+  }
+  if (state.terminalScreen === "apps") return renderHorizonApps(hzCtx());
+  if (state.terminalScreen === "clock") return renderHorizonClock(hzCtx());
+  if (state.terminalScreen === "relay") return renderHorizonRelay(hzCtx());
+  if (state.terminalScreen === "settings") return renderHorizonSettings(hzCtx());
+  return renderHorizonHome(hzCtx());
 }
 
 /* ==================== NEXUS EXPERIENCE (SECONDARY, PRESERVED) ==================== */
@@ -2648,27 +2712,29 @@ function renderNav() {
     return;
   }
 
-  nav.className = "bottom-nav nav-6";
+  nav.className = "bottom-nav nav-5";
   const terminalItems = [
-    ["command", "◈", "HOME"],
-    ["lighting", "✦", "HOME CONTROL"],
-    ["voice", "◉", "COMMAND"],
-    ["cameras", "▣", "CAMERAS"],
-    ["downloads", "⬇", "DOWNLOADS"],
-    ["settings", "⚙", "SETTINGS"]
+    ["command", "⌂", "HOME", ["command"]],
+    ["lighting", "✦", "ENVIRON", ["lighting", "cameras"]],
+    ["voice", "◉", "ASTRA", ["voice"]],
+    ["entertainment", "▶", "MEDIA", ["entertainment", "downloads"]],
+    ["apps", "⊞", "APPS", ["apps", "clock", "relay", "settings"]]
   ];
-  nav.replaceChildren(...terminalItems.map(([key, icon, label]) => {
-    const active = state.terminalScreen === key;
+  nav.replaceChildren(...terminalItems.map(([key, icon, label, matchList]) => {
+    const active = matchList.includes(state.terminalScreen);
     return el("button", {
       type: "button",
       className: "nav-tab",
       "aria-current": active ? "page" : null,
       onClick: () => {
-        enterTerminal(key);
+        if (key === "entertainment" && hzState.entTab === "downloads") enterTerminal("downloads");
+        else enterTerminal(key);
       }
     },
-      el("span", { className: "nav-icon", "aria-hidden": "true", text: icon }),
-      el("span", { className: "nav-label", text: label })
+      el("span", { className: "nav-pill-inner" },
+        el("span", { className: "nav-icon", "aria-hidden": "true", text: icon }),
+        el("span", { className: "nav-label", text: label })
+      )
     );
   }));
 }
@@ -2788,6 +2854,8 @@ document.addEventListener("visibilitychange", () => {
 });
 
 (async function init() {
+  applyHzTheme();
+  startHorizonClockEngine();
   captureLaunchParams();
   await registerServiceWorker();
   const ok = await checkSession();
