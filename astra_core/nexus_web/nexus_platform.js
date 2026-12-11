@@ -1222,7 +1222,7 @@
       const status = el("p", {role: "status", style: "margin:8px 0;color:var(--accent-cyan,#7ce2f7)"});
       card.appendChild(status);
 
-      const approvedReleases = (data.releases || []).filter(r => r.approved);
+      const approvedReleases = (data.releases || []).filter(r => r.approved).sort((a, b) => Number(b.build) - Number(a.build));
       const latest = approvedReleases.length ? approvedReleases[0] : null;
 
       if (latest) {

@@ -322,7 +322,11 @@ def install_ota(app, store, terminals, check_origin, require_admin, ApiError):
     async def overview(request: Request):
         await require_admin(request)
         releases = []
-        for directory in sorted(ota.root.glob("build-*"), reverse=True):
+        for directory in sorted(
+            ota.root.glob("build-*"),
+            key=lambda d: int(d.name[6:]) if d.name[6:].isdigit() else -1,
+            reverse=True,
+        ):
             if not re.fullmatch(r"build-[1-9][0-9]{0,8}", directory.name):
                 continue
             build = int(directory.name[6:])
