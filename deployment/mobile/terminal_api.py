@@ -6,7 +6,7 @@ import time
 from threading import BoundedSemaphore, Lock
 from pathlib import Path
 from urllib.error import HTTPError
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 from urllib.request import ProxyHandler, Request, build_opener
 from uuid import uuid4
 
@@ -252,7 +252,7 @@ class TerminalHandler(Handler):
             self.wfile.write(payload)
 
     def handle_bridge(self, method, subpath, query):
-        clean = subpath.lstrip("/")
+        clean = unquote(subpath).lstrip("/")
         if ".." in clean or not any(clean == p or clean.startswith(p) for p in BRIDGE_PREFIXES):
             return self.reply(404, {"error": "not_found"})
         opener = build_opener(ProxyHandler({}), NoRedirect())

@@ -8,6 +8,7 @@ from pathlib import Path
 import re
 import time
 from typing import Literal
+from urllib.parse import unquote
 from uuid import UUID, uuid5, NAMESPACE_DNS
 
 from cryptography.fernet import Fernet, InvalidToken
@@ -259,7 +260,7 @@ def install(app, lighting, router, admin):
             raw_key = KEY.read_bytes().strip()
             cipher = Fernet(raw_key)
             meta = json.loads(cipher.decrypt(token.encode("ascii"), ttl=45))
-            if meta.get("path") != clean:
+            if unquote(str(meta.get("path", ""))) != unquote(clean):
                 return Response(status_code=403)
         except (OSError, ValueError, InvalidToken):
             return Response(status_code=401)
