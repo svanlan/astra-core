@@ -154,7 +154,7 @@ target_link_libraries(appAstra
 )
 
 target_include_directories(appAstra PRIVATE voice media ui)
-set(ASTRA_BUILD_CODE 116)
+set(ASTRA_BUILD_CODE 117)
 target_compile_definitions(appAstra PRIVATE ASTRA_VERSION="${PROJECT_VERSION}" ASTRA_BUILD_CODE=${ASTRA_BUILD_CODE})
 
 if(ANDROID)

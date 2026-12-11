@@ -20,6 +20,7 @@
 
 class VoiceController final : public QObject
 {
+    friend class VoiceTest;
     Q_OBJECT
     QML_ELEMENT
     QML_SINGLETON
@@ -138,6 +139,8 @@ private:
     void sendTurn();
     void receiveTurn(const QVariantMap &turn);
     void nextSpeech();
+    void prefetchSpeech();
+    QString takeSpeechChunk();
     void startFollowUp(bool automatic);
     QTimer m_followUpGuard;
     int m_conversationTimeout=12,m_followUpAttempts=0;
@@ -185,6 +188,8 @@ private:
     QString m_turnLanguage;
     QString m_speechText;
     QString m_remainingSpeech;
+    QByteArray m_prefetchedSpeech;
+    bool m_firstSpeechChunk = true;
     bool m_allowCloud = false;
     bool m_spoken = false;
     int m_volume = 65;

@@ -136,3 +136,20 @@ def test_apk_metadata_requires_verified_single_signer(tmp_path, monkeypatch):
         return output(args, **kwargs)
     monkeypatch.setattr(tool.subprocess, 'check_output', rejected)
     with pytest.raises(subprocess.CalledProcessError): tool.apk_metadata(apk)
+
+
+def test_stale_worktree_cannot_overwrite_canonical_core(tmp_path, monkeypatch):
+    tool = load_tool()
+    monkeypatch.setattr(tool, 'ROOT', tmp_path)
+    def git(*args):
+        return subprocess.run(['git', '-C', str(tmp_path), *args], check=True, capture_output=True)
+    git('init', '-b', 'main')
+    git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '--allow-empty', '-m', 'base')
+    git('branch', 'codex/stale')
+    git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '--allow-empty', '-m', 'canonical fix')
+    tool.verify_source()
+    git('checkout', 'codex/stale')
+    with pytest.raises(ValueError, match='current local main'):
+        tool.verify_source()
+    git('merge', '--ff-only', 'main')
+    tool.verify_source()

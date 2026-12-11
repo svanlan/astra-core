@@ -73,8 +73,9 @@ def normalize_wake_prefix(text):
 
 class SpokenStream:
     """Emit complete, cleaned speech incrementally without exposing think blocks."""
-    def __init__(self, request):
+    def __init__(self, request, *, early_clause=False):
         self.request, self.raw, self.emitted = request, "", ""
+        self.early_clause = early_clause
 
     def push(self, text, *, final=False):
         self.raw += text
@@ -83,6 +84,15 @@ class SpokenStream:
             return ""
         ends = list(re.finditer(r'[.!?](?=\s|$)', cleaned))
         limit = len(cleaned) if final else (ends[-1].end() if ends else 0)
+        # Opt-in terminals can synthesize a substantial first clause while the
+        # rest of the sentence is generated. Keep every character and existing
+        # sanitization; never cut words, decimals or a tiny introductory phrase.
+        if self.early_clause and not self.emitted and not final:
+            for boundary in re.finditer(r'[,;:](?=\s|$)|\s[—–](?=\s|$)', cleaned):
+                prefix = cleaned[:boundary.end()]
+                if len(prefix) >= 40 and len(prefix.split()) >= 6:
+                    limit = min(limit, boundary.end()) if limit else boundary.end()
+                    break
         if limit <= len(self.emitted):
             return ""
         part = cleaned[len(self.emitted):limit]

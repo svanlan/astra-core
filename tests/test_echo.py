@@ -145,3 +145,20 @@ def test_adult_conversation_saved_and_used_by_followup(tmp_path, monkeypatch):
         assert any('Unsaved adult conversation marker' in m['content'] for m in model.calls[-1][1])
     with sqlite3.connect(router.config.db) as db:
         assert db.execute("SELECT count(*) FROM message WHERE content='Unsaved adult conversation marker'").fetchone()[0] == 0
+
+
+def test_early_clause_is_opt_in_lossless_and_keeps_existing_cleanup():
+    first = 'Stars produce their own light through nuclear fusion,'
+    tail = ' while planets reflect the light of nearby stars.'
+    legacy = SpokenStream('Explain')
+    assert legacy.push(first) == ''
+    stream = SpokenStream('Explain', early_clause=True)
+    assert stream.push('<think>hidden</think>' + first) == first
+    assert stream.push(tail) == tail
+    assert stream.push('', final=True) == ''
+    assert stream.emitted == first + tail
+    assert stream.push(' Would you like me to explain more?') == ''
+    numeric = SpokenStream('Explain', early_clause=True)
+    assert numeric.push('The actual ratio is 1,000 to 2.4 and more') == ''
+    short = SpokenStream('Explain', early_clause=True)
+    assert short.push('Well, ') == ''

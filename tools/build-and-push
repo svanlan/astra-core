@@ -18,6 +18,14 @@ ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_HOST = 'dadmin@192.168.68.85'
 
 
+def verify_source():
+    """A stale worktree must not replace newer canonical Core fixes."""
+    result = subprocess.run(['git', '-C', str(ROOT), 'merge-base', '--is-ancestor',
+                             'refs/heads/main', 'HEAD'], capture_output=True)
+    if result.returncode:
+        raise ValueError('Deployment source does not include current local main. Reconcile and verify it before building or deploying Core.')
+
+
 def run(args, **kwargs):
     return subprocess.run([str(arg) for arg in args], check=True, **kwargs)
 
@@ -180,6 +188,8 @@ def main():
     parser.add_argument('--publish-only', type=Path, metavar='APK', help='Retain an existing working APK without redeploying Core')
     args = parser.parse_args()
     try:
+        if not args.publish_only:
+            verify_source()
         if args.publish_only:
             deploy(args.host, args.publish_only, publish_only=True)
         elif args.deploy_only:

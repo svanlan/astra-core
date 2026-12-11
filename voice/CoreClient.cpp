@@ -546,6 +546,7 @@ void CoreClient::converse(const QString &id,const QString &text,const QString &l
     if(!confirmation.isEmpty()){payload.insert("confirmation",confirmation);payload.insert("confirmed",confirmed);}
     if(!m_wakeClaim.isEmpty())payload.insert("wake_claim",m_wakeClaim);
     auto url=m_base;url.setPath("/v1/ai/turn/stream");QNetworkRequest request(url);
+    request.setRawHeader("X-Astra-Speech-Delivery", "clauses-v1");
     request.setAttribute(QNetworkRequest::RedirectPolicyAttribute,QNetworkRequest::ManualRedirectPolicy);
     request.setHeader(QNetworkRequest::ContentTypeHeader,"application/json");request.setTransferTimeout(120000);
     request.setRawHeader("X-Astra-Terminal",m_id.toLatin1());request.setRawHeader("X-Astra-Terminal-Secret",m_proof);

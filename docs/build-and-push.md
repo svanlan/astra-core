@@ -22,6 +22,10 @@ This path always points at the latest configured build. Previous milestone APK
 copies are historical artifacts and do not update automatically. Tablet installation
 remains manual and preserves app data with `-r`.
 
+The build/deploy entry point rejects a worktree that does not include current local
+`main`; reconcile completed work before deployment to prevent stale branches from
+overwriting canonical Core fixes.
+
 ## What automatic means
 
 The Android CMake APK target now has a backend deployment hook, enabled by default.

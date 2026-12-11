@@ -291,7 +291,7 @@ def install_routes(app, router, authenticate, read_json, ApiError, lighting_tool
             previous = next((item["lighting"] for item in reversed(turns[-6:]) if item.get("lighting")), {})
             spoken = bool(turn.language or turn.wake_claim)
             visual_payload = {}
-            speech_stream = SpokenStream(turn.text) if spoken and on_chunk else None
+            speech_stream = SpokenStream(turn.text, early_clause=request.headers.get("X-Astra-Speech-Delivery") == "clauses-v1") if spoken and on_chunk else None
             async def emit_response(text, provider):
                 safe = speech_stream.push(text) if speech_stream else text
                 if safe and on_chunk:

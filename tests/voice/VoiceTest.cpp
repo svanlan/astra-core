@@ -70,6 +70,36 @@ class VoiceTest : public QObject {
     Q_OBJECT
     QTemporaryDir settings;
 private slots:
+    void earlySpeechKeepsEveryWordAndNaturalBoundary(){
+        VoiceController voice;voice.m_streaming=true;
+        const QString first="Stars produce their own light through nuclear fusion,";
+        const QString tail=" while planets reflect the light of nearby stars.";
+        voice.m_remainingSpeech=first;
+        QCOMPARE(voice.takeSpeechChunk(),first);
+        voice.m_remainingSpeech=tail;
+        QCOMPARE(voice.takeSpeechChunk(),tail.trimmed());
+        voice.m_firstSpeechChunk=true;voice.m_remainingSpeech="A short fragment";
+        QVERIFY(voice.takeSpeechChunk().isEmpty());
+        voice.m_remainingSpeech="The ratio is 1,000 to 2.4 and the result is useful.";
+        const auto numeric=voice.m_remainingSpeech;QCOMPARE(voice.takeSpeechChunk(),numeric);
+    }
+    void prefetchIsBoundedAndCancelledAudioCannotReplay(){
+        Server server;VoiceController voice;
+        voice.core()->configure(server.url(),"Fixture","Command","only-for-testing");
+        QTRY_VERIFY(voice.core()->connected());QTRY_VERIFY(voice.core()->ai().contains("preferences"));
+        voice.m_state=VoiceController::Speaking;voice.m_firstSpeechChunk=false;
+        voice.m_playback.setData("fixture");QVERIFY(voice.m_playback.open(QIODevice::ReadOnly));
+        voice.m_remainingSpeech="A complete second sentence. A complete third sentence.";
+        voice.prefetchSpeech();QTRY_COMPARE(server.speech,1);QVERIFY(voice.m_ttsPending);
+        voice.prefetchSpeech();QCOMPARE(server.speech,1);
+        emit voice.core()->speechReady("RIFFfixture");
+        QCOMPARE(voice.m_prefetchedSpeech,QByteArray("RIFFfixture"));
+        voice.prefetchSpeech();QCOMPARE(server.speech,1);
+        voice.cancel();QVERIFY(voice.m_prefetchedSpeech.isEmpty());QVERIFY(!voice.m_ttsPending);
+        QVERIFY(!voice.m_playback.isOpen());
+        emit voice.core()->speechReady("RIFFlate");QVERIFY(voice.m_prefetchedSpeech.isEmpty());
+        QCOMPARE(voice.state(),VoiceController::Idle);
+    }
     void initTestCase(){
         QCoreApplication::setOrganizationName("ASTRA isolated voice tests");
         QCoreApplication::setApplicationName("Voice lifecycle");

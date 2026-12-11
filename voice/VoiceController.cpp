@@ -128,7 +128,7 @@ VoiceController::VoiceController(QObject *parent)
         if (!m_receivedChunks)
             qInfo().noquote() << "ASTRA_VOICE first_reply session=" << m_wakeEvent << "elapsed_ms=" << m_turnClock.elapsed();
         m_liveResponse+=text;m_liveProvider=provider;m_receivedChunks=true;emit historyChanged();
-        if(m_spoken){m_remainingSpeech+=text;if(!m_playback.isOpen()&&!m_ttsPending)nextSpeech();}
+        if(m_spoken){m_remainingSpeech+=text;if(m_playback.isOpen())prefetchSpeech();else if(!m_ttsPending)nextSpeech();}
     });
     m_media.attach(&m_core);
     m_actionDeadline.setSingleShot(true);
@@ -158,13 +158,20 @@ VoiceController::VoiceController(QObject *parent)
             m_playbackDeadline.start(90000);
             qInfo().noquote()<<"ASTRA_PERF playback_started_ms="<<(m_turnClock.isValid()?m_turnClock.elapsed():0);
             transition(Speaking, tr("Playing ASTRA’s response."));
+            prefetchSpeech();
         }
     });
     connect(&m_player, &QMediaPlayer::mediaStatusChanged, this, [this](QMediaPlayer::MediaStatus status) {
         if (m_state == Speaking && status == QMediaPlayer::EndOfMedia) {
             qInfo().noquote() << "ASTRA_VOICE playback_complete session=" << m_wakeEvent;
+            const auto ready = m_prefetchedSpeech;
             stopPlayback();
-            nextSpeech();
+            if (!ready.isEmpty()) {
+                transition(Thinking, tr("Preparing speech for ASTRA’s response."));
+                playback(ready);
+            } else if (m_ttsPending) {
+                transition(Thinking, tr("Preparing speech for ASTRA’s response."));
+            } else nextSpeech();
         }
     });
     connect(&m_player, &QMediaPlayer::errorOccurred, this, [this](QMediaPlayer::Error, const QString &error) {
@@ -493,7 +500,7 @@ void VoiceController::submitTurn(const QString &text, const QString &language, b
     m_turnLanguage = language;
     m_allowCloud = allowCloud;
     m_spoken = spoken;
-    m_speechText.clear();m_remainingSpeech.clear();m_liveResponse.clear();m_liveProvider.clear();m_streaming=true;m_receivedChunks=false;
+    m_speechText.clear();m_remainingSpeech.clear();m_liveResponse.clear();m_liveProvider.clear();m_streaming=true;m_receivedChunks=false;m_firstSpeechChunk=true;m_prefetchedSpeech.clear();
     if(!m_turnClock.isValid()||!spoken)m_turnClock.start();
     sendTurn();
 }
@@ -551,7 +558,7 @@ void VoiceController::receiveTurn(const QVariantMap &turn)
         m_speechText = turn.value("response").toString();
         if(!m_receivedChunks)m_remainingSpeech=m_speechText;
         if(!confirmation.isEmpty())m_remainingSpeech+=tr(" Say ASTRA, confirm action, or ASTRA, cancel action.");
-        if(!m_playback.isOpen()&&!m_ttsPending)nextSpeech();
+        if(m_playback.isOpen())prefetchSpeech();else if(!m_ttsPending)nextSpeech();
     } else {
         transition(Idle, tr("Response ready."));
     }
@@ -566,6 +573,7 @@ void VoiceController::speakResponse(const QString &text)
     m_spoken=true;m_streaming=false;m_turnClock.start();
     m_speechText = text.left(6000);
     m_remainingSpeech = m_speechText;
+    m_firstSpeechChunk=true;m_prefetchedSpeech.clear();
     nextSpeech();
 }
 
@@ -601,23 +609,51 @@ void VoiceController::nextSpeech()
         emit responseSpeechFinished(true);
         return;
     }
-    int count = std::min<int>(950, m_remainingSpeech.size());
-    static const QRegularExpression sentence(R"rx([.!?]["’”)]*\s+|[.!?]$)rx");
-    const auto boundary=sentence.match(m_remainingSpeech);
-    if(boundary.hasMatch() && boundary.capturedEnd()<=count)count=boundary.capturedEnd();
-    else if(m_streaming)return;
-    if (count < m_remainingSpeech.size()) {
-        const auto space = m_remainingSpeech.lastIndexOf(' ', count);
-        if (space > 100)
-            count = int(space);
-        if (m_remainingSpeech.at(count - 1).isHighSurrogate())
-            --count;
-    }
-    const auto chunk = m_remainingSpeech.left(count);
-    m_remainingSpeech.remove(0, count);
+    if(m_ttsPending)return;
+    const auto chunk = takeSpeechChunk();
+    if(chunk.isEmpty())return;
     transition(Thinking, tr("Preparing speech for ASTRA’s response."));
     m_ttsPending=true;
     m_core.synthesize(chunk, m_rate);
+}
+
+QString VoiceController::takeSpeechChunk()
+{
+    m_remainingSpeech = m_remainingSpeech.trimmed();
+    if(m_remainingSpeech.isEmpty())return {};
+    int count = std::min<int>(950, m_remainingSpeech.size());
+    static const QRegularExpression sentence(R"rx([.!?]["’”)]*\s+|[.!?]$)rx");
+    const auto boundary=sentence.match(m_remainingSpeech);
+    bool complete=boundary.hasMatch() && boundary.capturedEnd()<=count;
+    if(complete)count=boundary.capturedEnd();
+    if(m_firstSpeechChunk){
+        static const QRegularExpression clause(R"rx([,;:](?=\s|$)|\s[—–](?=\s|$))rx");
+        auto matches=clause.globalMatch(m_remainingSpeech);
+        while(matches.hasNext()){
+            const auto part=matches.next();const auto prefix=m_remainingSpeech.left(part.capturedEnd());
+            if(prefix.size()>=40 && prefix.split(' ',Qt::SkipEmptyParts).size()>=6 && part.capturedEnd()<=count){
+                count=part.capturedEnd();complete=true;break;
+            }
+        }
+    }
+    if(!complete && m_streaming)return {};
+    if(count<m_remainingSpeech.size() && !complete){
+        const auto space=m_remainingSpeech.lastIndexOf(' ',count);
+        if(space>100)count=int(space);
+        if(m_remainingSpeech.at(count-1).isHighSurrogate())--count;
+    }
+    const auto chunk=m_remainingSpeech.left(count);
+    m_remainingSpeech.remove(0,count);m_firstSpeechChunk=false;
+    return chunk;
+}
+
+void VoiceController::prefetchSpeech()
+{
+    if(priorityBlocked() || m_state!=Speaking || m_ttsPending || !m_prefetchedSpeech.isEmpty())return;
+    const auto chunk=takeSpeechChunk();
+    if(chunk.isEmpty())return;
+    m_ttsPending=true;
+    m_core.synthesize(chunk,m_rate);
 }
 
 void VoiceController::retry()
@@ -628,7 +664,7 @@ void VoiceController::retry()
     }
     if (!retryAvailable() || m_core.aiBusy()) return;
     if (!m_turnId.isEmpty()) {
-        m_streaming=true;m_receivedChunks=false;m_liveResponse.clear();m_remainingSpeech.clear();
+        m_streaming=true;m_receivedChunks=false;m_firstSpeechChunk=true;m_prefetchedSpeech.clear();m_liveResponse.clear();m_remainingSpeech.clear();
         sendTurn();
     }
     else if (!m_speechText.isEmpty())
@@ -640,6 +676,7 @@ void VoiceController::retry()
 void VoiceController::playback(const QByteArray &wav)
 {
     m_ttsPending=false;
+    if(m_state==Speaking && m_playback.isOpen()){m_prefetchedSpeech=wav;return;}
     if (m_state != Thinking)
         return;
     const auto output = selectedOutput();
@@ -663,6 +700,7 @@ void VoiceController::playback(const QByteArray &wav)
 
 void VoiceController::stopPlayback()
 {
+    m_prefetchedSpeech.clear();
     m_playbackDeadline.stop();
     m_player.stop();
     m_player.setSource({});
