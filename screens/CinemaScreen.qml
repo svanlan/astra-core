@@ -235,9 +235,18 @@ Item {
         running: movie.playbackState === MediaPlayer.PlayingState
         onTriggered: screen.sendProgress("playing")
     }
+    Connections {
+        target: VoiceController.media
+        ignoreUnknownSignals: true
+        function onPlayingChanged() {
+            if (VoiceController.media.playing && movie.playbackState === MediaPlayer.PlayingState)
+                movie.pause()
+        }
+    }
     function playTitle(position) { startPlayback(page.item, position) }
     function playYouTubeVideo(item, keepFloating) {
         if (!item?.id) return
+        if (VoiceController.media && VoiceController.media.stop) VoiceController.media.stop()
         pausedForVoice = false
         if (hasPlayed) sendProgress("stopped")
         hasPlayed = false
@@ -262,6 +271,7 @@ Item {
     }
     function startPlayback(item, position, keepFloating, keepShuffle) {
         if (!item?.id) return
+        if (VoiceController.media && VoiceController.media.stop) VoiceController.media.stop()
         sentinelSuspended = false
         if (!keepShuffle) { shuffleQueue = []; shuffleIndex = -1 }
         pausedForVoice = false

@@ -289,6 +289,50 @@ def parse_thrillshare_live_feed(json_text: str, school_name: str, source_url: st
     return events, images
 
 
+THRILLSHARE_MENUS_URL = f"{SCHEME_S}://thrillshare-cmsv2.services.thrillshare.com/api/v2/s/38341/menus"
+
+
+def parse_thrillshare_menus(raw_json: str, school_name: str, source_url: str) -> list[dict[str, Any]]:
+    """Parse Central 51's official Thrillshare Dining /menus JSON into daily lunch_menu events."""
+    try:
+        data = json.loads(raw_json)
+    except Exception:
+        return []
+    menus = data.get("menus") if isinstance(data, dict) else (data if isinstance(data, list) else [])
+    events: list[dict[str, Any]] = []
+    for item in menus or []:
+        if not isinstance(item, dict):
+            continue
+        date_str = str(item.get("name") or "").strip()[:10]
+        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", date_str):
+            continue
+        lunch_raw = str(item.get("lunch") or "").strip()
+        breakfast_raw = str(item.get("breakfast") or "").strip()
+        if not lunch_raw and not breakfast_raw:
+            continue
+        lunch_items = [ln.strip() for ln in lunch_raw.splitlines() if ln.strip()]
+        desc = " · ".join(lunch_items) if lunch_items else ""
+        if breakfast_raw and not desc:
+            desc = "Breakfast: " + " · ".join(ln.strip() for ln in breakfast_raw.splitlines() if ln.strip())
+        if not desc:
+            continue
+        title = lunch_items[0] if lunch_items else "School Lunch"
+        events.append({
+            "id": f"c51_lunch_{date_str}",
+            "school_name": school_name or "Central Primary School",
+            "title": f"Lunch: {title}"[:160],
+            "event_date": date_str,
+            "start_time": "",
+            "end_time": "",
+            "event_type": "lunch_menu",
+            "applicability": "cps_or_district",
+            "description": desc[:1000],
+            "source_url": source_url,
+            "confidence": "verified",
+        })
+    return events
+
+
 class SchoolSourceForm(BaseModel):
     model_config = ConfigDict(extra="forbid")
     id: str | None = Field(default=None, max_length=64)
@@ -464,8 +508,19 @@ class SchoolIntelligenceService:
                         )
             elif kind == "ics":
                 parsed = parse_ics_events(body, src["school_name"], src["url"])
+            elif kind == "lunch_menu":
+                if body.lstrip().startswith("{") or body.lstrip().startswith("["):
+                    parsed = parse_thrillshare_menus(body, src["school_name"], src["url"])
+                else:
+                    # Auto-discover embedded Thrillshare /menus API URL on District 51's lunch page
+                    m_url = re.search(r"https://thrillshare-cmsv2\.services\.thrillshare\.com/api/v2/s/\d+/menus", body)
+                    menus_url = m_url.group(0) if m_url else THRILLSHARE_MENUS_URL
+                    async with httpx.AsyncClient(timeout=20.0, follow_redirects=True, trust_env=False, headers={"User-Agent": "ASTRA-School-Collector/1.0"}) as c2:
+                        mr = await c2.get(menus_url)
+                        mr.raise_for_status()
+                        parsed = parse_thrillshare_menus(mr.text[:2500000], src["school_name"], menus_url)
             else:
-                # Reference HTML pages (calendars/lunch portals): validate reachability without
+                # Reference HTML pages (calendars): validate reachability without
                 # fabricating synthetic events from generic page headers.
                 pass
             for ev in parsed:
@@ -518,8 +573,16 @@ class SchoolIntelligenceService:
         stale_sources = [s["id"] for s in sources if s["enabled"] and (s["last_error"] or not s["last_success_at"])]
         lunch = next((e for e in events if e["event_type"] == "lunch_menu"), None)
         last_sync = max((s["last_success_at"] for s in sources if s.get("last_success_at")), default="")
-        start_time = "8:20 AM" if has_school else None
-        dismissal_time = ("11:30 AM" if classification == "early_dismissal" else "3:05 PM") if has_school else None
+        start_time = "8:25 AM" if has_school else None
+        is_wednesday = d.weekday() == 2
+        if not has_school:
+            dismissal_time = None
+        elif classification == "early_dismissal":
+            dismissal_time = "11:35 AM"
+        elif is_wednesday:
+            dismissal_time = "2:20 PM (Wed 1-hr early release)"
+        else:
+            dismissal_time = "3:20 PM"
         return {
             "school": "Central Primary School (CPS)",
             "district": "Central School District 51 · Washington, IL 61571",
@@ -549,7 +612,14 @@ class SchoolIntelligenceService:
         label = "tomorrow" if "tomorrow" in low else "today"
         det = self.determine_school_day(target)
 
-        if det["classification"] == "weekend":
+        if "lunch" in low:
+            if det["lunch_menu"]:
+                spoken = f"Central Primary lunch {label} is {det['lunch_menu']}."
+            elif not det["has_school"]:
+                spoken = f"There is no school at Central Primary {label}, so no lunch menu is scheduled."
+            else:
+                spoken = f"I don't see a published Central Primary lunch menu for {label} yet."
+        elif det["classification"] == "weekend":
             spoken = f"It's the weekend, so there is no school at Central Primary {label}."
         elif not det["has_school"] and det["closure"]:
             spoken = f"There is no school at Central Primary {label}: {det['closure']['title']}."
@@ -560,8 +630,8 @@ class SchoolIntelligenceService:
             if det["special_events"]:
                 sp = ", ".join(e["title"] for e in det["special_events"][:3])
                 spoken += f", with {sp}"
-            else:
-                spoken += ". I didn't find any special Central Primary events listed"
+            if det["lunch_menu"]:
+                spoken += f". Lunch is {det['lunch_menu']}"
             spoken += "."
 
         if det["stale_sources"]:
@@ -639,5 +709,21 @@ def install_nexus_school(app, store, headers, read_json, ApiError, check_origin,
     async def school_delete_event(request: Request, event_id: str):
         await require_admin(request)
         return response({"ok": await asyncio.to_thread(svc.delete_event, event_id)})
+
+    async def _periodic_school_sync():
+        await asyncio.sleep(15)
+        while True:
+            try:
+                await svc.refresh_all_enabled()
+            except Exception:
+                pass
+            await asyncio.sleep(21600)  # every 6 hours
+
+    try:
+        asyncio.get_running_loop().create_task(_periodic_school_sync())
+    except RuntimeError:
+        @app.on_event("startup")
+        async def _start_school_sync():
+            asyncio.create_task(_periodic_school_sync())
 
     return svc

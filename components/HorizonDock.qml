@@ -16,7 +16,7 @@ Rectangle {
     signal toggleApplications()
 
     implicitHeight: 74
-    color: "#060A10"
+    color: Theme.chromeBg
     opacity: dimmed ? 0.35 : 1.0
 
     // Subtle top horizon hairline
@@ -25,7 +25,7 @@ Rectangle {
         anchors.left: parent.left
         anchors.right: parent.right
         height: 1
-        color: "#2280DEF4"
+        color: Qt.rgba(Theme.cyan.r, Theme.cyan.g, Theme.cyan.b, 0.26)
     }
 
     readonly property string activeDest: {

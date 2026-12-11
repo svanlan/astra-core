@@ -1207,76 +1207,115 @@
 
   async function renderDeploymentCenter(container) {
     container.textContent = "";
-    const card = el("section", {class: "glass-card"}, el("h3", {class: "card-title"}, "Deployment Center"));
+    const card = el("section", {class: "glass-card"},
+      el("div", {class: "card-head"},
+        el("div", {},
+          el("h3", {class: "card-title"}, "Tablet Updates (1-Click Wi-Fi OTA)"),
+          el("span", {class: "card-subtitle"}, "Push verified updates directly to ATLAS and SOVEREIGN over Wi-Fi — no ADB pairing, no IP addresses, no codes.")
+        ),
+        el("button", {class: "btn btn-ghost btn-sm", onClick: () => renderDeploymentCenter(container)}, "Refresh")
+      )
+    );
     container.appendChild(card);
     try {
       const data = await N().api("/nexus-api/deployment");
-      const status = el("p", {role: "status"});
+      const status = el("p", {role: "status", style: "margin:8px 0;color:var(--accent-cyan,#7ce2f7)"});
       card.appendChild(status);
-      card.appendChild(A().actionButton({label: "Refresh terminal health", className: "btn-ghost btn-sm", onClick: async button => {
-        await A().execute({action: "deployment.refresh", buttonEl: button});
-        status.textContent = "Diagnostics requested. Refresh status after the terminal responds.";
-      }}));
-      card.appendChild(el("button", {class: "btn btn-ghost btn-sm", onClick: () => renderDeploymentCenter(container)}, "Refresh status"));
-      card.appendChild(el("h4", {}, "Approved releases"));
-      for (const release of data.releases || []) {
-        card.appendChild(el("p", {class: "mono-muted"}, `Build ${release.build} · ${release.approved ? "Approved package, signature and SHA-256" : "Not approved for deployment"}${release.approved ? " · " + release.sha256 : ""}`));
-      }
-      for (const terminal of data.terminals || []) {
-        const approved = (data.releases || []).filter(r => r.approved && Number(r.build) >= Number(terminal.build || 0));
-        const build = el("select", {"aria-label": terminal.name + " APK build"}, ...approved.map(r => el("option", {value: r.build}, "Build " + r.build)));
-        const transport = el("select", {"aria-label": terminal.name + " installation method"},
-          el("option", {value: "installer"}, "Android installer (confirm Update and Open)"),
-          ...(terminal.wireless_adb ? [el("option", {value: "wireless_adb"}, "Paired wireless ADB (automatic relaunch)")] : []));
-        const pairEndpoint = el("input", {placeholder: "Pairing IP:port", "aria-label": terminal.name + " pairing address"});
-        const endpoint = el("input", {placeholder: "Connection IP:port", "aria-label": terminal.name + " connection address"});
-        const serial = el("input", {placeholder: "Expected hardware serial", "aria-label": terminal.name + " hardware serial"});
-        const code = el("input", {type: "password", autocomplete: "off", placeholder: "6-digit pairing code (blank to reconnect)", "aria-label": terminal.name + " pairing code"});
-        const pairing = el("details", {}, el("summary", {}, "Pair / reconnect Android 11+ wireless debugging"),
-          el("p", {}, "Use Android's authenticated Wireless debugging pairing. Pairing and connection ports differ. No legacy TCP debugging, USB, rooting or data reset. Pair directly with Core once; reconnect with the current connection address after a reboot."),
-          pairEndpoint, endpoint, serial, code,
-          el("button", {class: "btn btn-ghost btn-sm", onClick: async () => {
-            try {
-              const result = await N().api("/nexus-api/deployment/wireless", {method: "POST", body: {terminal_id: terminal.id,
-                pair_endpoint: pairEndpoint.value.trim(), endpoint: endpoint.value.trim(), serial: serial.value.trim(), code: code.value.trim()}});
-              code.value = "";
-              status.textContent = result.message;
-            } catch (error) { code.value = ""; status.textContent = error.message; }
-          }}, "Verify Core wireless pairing"));
-        card.appendChild(el("div", {class: "device-card"}, el("h4", {}, terminal.name),
-          el("p", {}, `Installed build ${terminal.build ?? "unknown"} · reported ${terminal.reported_at || "never"} · heartbeat ${terminal.seen}`),
-          el("p", {}, terminal.gate), build, transport, pairing,
-          A().actionButton({label: "Stage deployment", className: "btn-primary btn-sm", onClick: async button => {
-            if (!build.value) { status.textContent = "No compatible approved release."; return; }
-            const result = await A().execute({action: "deployment.start", target: terminal.name,
-              params: {terminal_id: terminal.id, build: Number(build.value), transport: transport.value}, buttonEl: button});
-            if (result?.verified) renderDeploymentCenter(container);
-          }})));
-      }
-      card.appendChild(el("h4", {}, "Deployment progress and history"));
-      for (const job of data.history || []) {
-        const row = el("div", {class: "device-card"}, el("p", {}, `${job.terminal_id} · build ${job.build} · ${job.status} · ${job.updated_at}`), el("p", {}, job.message));
-        if (job.status === "awaiting_install" && job.transport === "installer") {
-          row.appendChild(el("button", {class: "btn btn-primary btn-sm", onClick: async () => {
-            try {
-              const ticket = await N().api(`/nexus-api/deployment/${job.id}/download`, {method: "POST"});
-              const url = "http://192.168.68.85:8765" + ticket.path;
-              row.appendChild(el("a", {href: url, rel: "noreferrer", target: "_blank"}, "Authorized Core APK download"));
-              row.appendChild(el("p", {class: "mono"}, "Access code: " + ticket.code));
-              row.appendChild(el("p", {}, "On the tablet, open http://192.168.68.85:8765/update and enter this 8-digit code. It expires in 15 minutes. Choose Update, then Open. Never uninstall."));
-            } catch (error) { status.textContent = error.message; }
-          }}, "Authorize APK download"));
-        }
-        if (["awaiting_install", "failed", "interrupted", "verification_failed", "expired"].includes(job.status)) {
-          row.appendChild(A().actionButton({label: "Revoke / close deployment", className: "btn-ghost btn-sm", onClick: async button => {
-            await A().execute({action: "deployment.cancel", params: {job_id: job.id}, buttonEl: button});
+
+      const approvedReleases = (data.releases || []).filter(r => r.approved).sort((a, b) => Number(b.build) - Number(a.build));
+      const latest = approvedReleases.length ? approvedReleases[0] : null;
+
+      if (latest) {
+        const updateAllBtn = A().actionButton({
+          label: `Update All Tablets to Build ${latest.build}`,
+          className: "btn-primary btn-sm",
+          onClick: async button => {
+            let pushed = 0;
+            for (const t of (data.terminals || [])) {
+              if (Number(t.build || 0) < Number(latest.build)) {
+                try {
+                  await A().execute({action: "deployment.start", target: t.name,
+                    params: {terminal_id: t.id, build: Number(latest.build), transport: "app_push"}, buttonEl: button});
+                  pushed++;
+                } catch (e) { status.textContent = `${t.name}: ${e.message || "Update blocked"}`; }
+              }
+            }
+            status.textContent = pushed ? `Pushed Build ${latest.build} to ${pushed} tablet(s). Tap Update on each tablet screen when prompted.` : `All tablets are already on Build ${latest.build}.`;
             renderDeploymentCenter(container);
-          }}));
-        }
-        card.appendChild(row);
+          }
+        });
+        card.appendChild(el("div", {class: "device-card", style: "display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap"},
+          el("div", {},
+            el("strong", {}, `Latest Approved Release: Build ${latest.build}`),
+            el("div", {class: "mono-muted"}, `Verified signature · SHA-256 ${String(latest.sha256 || "").slice(0, 16)}…`)
+          ),
+          updateAllBtn
+        ));
+      } else {
+        card.appendChild(el("p", {class: "mono-muted"}, "No approved APK releases published on ASTRA-CORE yet."));
       }
-      card.appendChild(el("h4", {}, "Recovery"));
-      card.appendChild(el("p", {}, data.recovery));
+
+      for (const terminal of data.terminals || []) {
+        const curBuild = Number(terminal.build || 0);
+        const compatible = approvedReleases.filter(r => Number(r.build) >= curBuild);
+        const buildSel = el("select", {"aria-label": terminal.name + " APK build", class: "apex-input", style: "max-width:160px"},
+          ...compatible.map(r => el("option", {value: r.build}, "Build " + r.build)));
+        const upToDate = latest && curBuild >= Number(latest.build);
+
+        const pushBtn = A().actionButton({
+          label: upToDate ? `Reinstall Build ${latest.build}` : `Update ${terminal.name} to Build ${latest ? latest.build : ""}`,
+          className: upToDate ? "btn-ghost btn-sm" : "btn-primary btn-sm",
+          onClick: async button => {
+            const targetBuild = Number(buildSel.value || (latest && latest.build) || 0);
+            if (!targetBuild) { status.textContent = "No compatible approved release."; return; }
+            const result = await A().execute({action: "deployment.start", target: terminal.name,
+              params: {terminal_id: terminal.id, build: targetBuild, transport: "app_push"}, buttonEl: button});
+            if (result?.verified) {
+              status.textContent = `Sent Build ${targetBuild} to ${terminal.name}. Tap Update on the tablet screen.`;
+              renderDeploymentCenter(container);
+            }
+          }
+        });
+
+        card.appendChild(el("div", {class: "device-card", style: "display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap"},
+          el("div", {},
+            el("div", {style: "display:flex;align-items:center;gap:8px"},
+              el("h4", {style: "margin:0"}, terminal.name),
+              N().statusPill(upToDate ? `Up to date (Build ${curBuild})` : `Build ${curBuild || "?"} → ${latest ? "Build " + latest.build : "—"}`, upToDate ? "ok" : "warn")
+            ),
+            el("p", {class: "mono-muted", style: "margin:4px 0 0"}, `Last heartbeat: ${terminal.seen || "unknown"}`)
+          ),
+          el("div", {style: "display:flex;align-items:center;gap:8px;flex-wrap:wrap"}, buildSel, pushBtn)
+        ));
+      }
+
+      // Recent updates & collapsed Advanced/Recovery drawer
+      const recentJobs = (data.history || []).slice(0, 6);
+      if (recentJobs.length) {
+        const histDetails = el("details", {style: "margin-top:12px"}, el("summary", {}, `Recent Update Activity (${recentJobs.length})`));
+        for (const job of recentJobs) {
+          const row = el("div", {class: "device-card"},
+            el("p", {style: "margin:0"}, `Build ${job.build} · ${job.status} · ${job.updated_at}`),
+            el("p", {class: "mono-muted", style: "margin:4px 0 0"}, job.message || "")
+          );
+          if (["awaiting_install", "failed", "interrupted", "verification_failed", "expired"].includes(job.status)) {
+            row.appendChild(A().actionButton({label: "Cancel", className: "btn-ghost btn-xs", onClick: async button => {
+              await A().execute({action: "deployment.cancel", params: {job_id: job.id}, buttonEl: button});
+              renderDeploymentCenter(container);
+            }}));
+          }
+          histDetails.appendChild(row);
+        }
+        card.appendChild(histDetails);
+      }
+
+      const adv = el("details", {style: "margin-top:12px"}, el("summary", {}, "Advanced & Recovery Options (Diagnostics / Manual / Wireless ADB)"));
+      adv.appendChild(A().actionButton({label: "Refresh terminal diagnostics", className: "btn-ghost btn-sm", onClick: async button => {
+        await A().execute({action: "deployment.refresh", buttonEl: button});
+        status.textContent = "Diagnostics requested.";
+      }}));
+      adv.appendChild(el("p", {class: "mono-muted", style: "margin-top:8px"}, data.recovery || ""));
+      card.appendChild(adv);
     } catch (error) { card.appendChild(el("p", {role: "alert"}, error.message || "Unlock NEXUS to manage deployments.")); }
   }
 

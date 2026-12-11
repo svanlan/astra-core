@@ -42,7 +42,40 @@ Item {
 
     readonly property string layoutMode: Theme.homeLayout
     readonly property var areas: core.home?.areas || []
-    readonly property var cameras: core.cameras?.cameras || []
+    readonly property var rawCameras: core.cameras?.cameras || []
+    readonly property var cameras: {
+        // Deduplicate by normalized camera name & exclude broken/secondary _hd_stream/_sd_stream feeds
+        const byName = {}
+        function norm(c) {
+            let s = String(c.name || c.id || "").toLowerCase()
+            s = s.replace(/\b(live\s*view|hd\s*stream|sd\s*stream|main\s*stream|sub\s*stream|stream|camera|bedroom|bed|room)\b/g, "")
+            s = s.replace(/[^a-z0-9]+/g, " ").trim()
+            return s || c.id || ""
+        }
+        function isSecondary(c) {
+            const id = String(c.id || "").toLowerCase()
+            const nm = String(c.name || "").toLowerCase()
+            return id.endsWith("_hd_stream") || id.endsWith("_sd_stream") || nm.indexOf("hd stream") >= 0 || nm.indexOf("sd stream") >= 0
+        }
+        function rank(c) {
+            const rtsp = (c.health?.source === "rtsp") ? 0 : 1
+            const snd = c.sound ? 0 : 1
+            const sec = isSecondary(c) ? 1 : 0
+            const id = String(c.id || "")
+            const suffix = id.endsWith("_live_view") ? 0 : 1
+            return (c.online && c.stream ? 0 : 200) + sec * 50 + rtsp * 10 + snd * 4 + suffix
+        }
+        for (const c of rawCameras) {
+            if (!c || !c.id) continue
+            const k = norm(c)
+            if (!byName[k] || rank(c) < rank(byName[k])) byName[k] = c
+        }
+        const all = Object.values(byName)
+        const primaryWorking = all.filter(c => c.online && c.stream && !isSecondary(c))
+        if (primaryWorking.length > 0) return primaryWorking
+        const working = all.filter(c => c.online && c.stream)
+        return working.length > 0 ? working : all
+    }
     readonly property var activeTimers: (core.timers || []).filter(t => t.state === "running" || t.state === "paused" || t.state === "due")
     readonly property var relayPeers: assistant.relay?.state?.peers || []
     readonly property string relaySummary: {
@@ -62,15 +95,53 @@ Item {
                                        : !core.connected ? "offline"
                                        : "idle"
 
-    // Pinned rooms respect existing HomeWidget slot0..slot3 preferences, falling back to first 4 areas
-    readonly property var visibleAreas: {
+    // Pinned Home lights & rooms: supports user-selected individual lights AND rooms via Theme.homePinnedLightsJson,
+    // falling back to legacy HomeWidget slot0..slot3 and finally the first 4 rooms.
+    readonly property var visibleLightItems: {
+        let pinned = []
+        try { pinned = JSON.parse(Theme.homePinnedLightsJson || "[]") } catch (e) { pinned = [] }
+        const items = []
+        if (Array.isArray(pinned) && pinned.length > 0 && areas.length > 0) {
+            for (const p of pinned) {
+                if (!p) continue
+                if (p.type === "light" && p.entity_id) {
+                    for (const a of areas) {
+                        const found = (a.lights || []).find(l => l.entity_id === p.entity_id)
+                        if (found) {
+                            const isOn = found.state === "on" || !!found.on
+                            const lvl = found.brightness_percent != null ? Number(found.brightness_percent)
+                                      : found.brightness != null ? Math.round(Number(found.brightness) * 100 / 255)
+                                      : (isOn ? 100 : 0)
+                            items.push({
+                                kind: "light",
+                                key: found.entity_id,
+                                entity_id: found.entity_id,
+                                name: found.name || found.entity_id,
+                                subtitle: a.name || "Light",
+                                on: isOn ? 1 : 0,
+                                level: lvl,
+                                offline: found.available === false
+                            })
+                            break
+                        }
+                    }
+                } else if (p.id !== undefined) {
+                    const a = areas.find(ar => (ar.id || "__unassigned") === p.id)
+                    if (a) items.push({ kind: "area", key: a.id || "__unassigned", area: a, name: a.name || "Room", on: areaOnCount(a), level: areaBrightness(a), offline: !!a.offline })
+                }
+            }
+            if (items.length > 0) return items.slice(0, 4)
+        }
         const slots = [homeWidgetPrefs.slot0, homeWidgetPrefs.slot1, homeWidgetPrefs.slot2, homeWidgetPrefs.slot3].filter(s => s)
         if (slots.length > 0 && areas.length > 0) {
             const matched = slots.map(id => areas.find(a => (a.id || "__unassigned") === id)).filter(a => a)
-            if (matched.length > 0) return matched.slice(0, 4)
+            if (matched.length > 0) return matched.slice(0, 4).map(a => ({ kind: "area", key: a.id || "__unassigned", area: a, name: a.name || "Room", on: areaOnCount(a), level: areaBrightness(a), offline: !!a.offline }))
         }
-        return areas.slice(0, 4)
+        return areas.slice(0, 4).map(a => ({ kind: "area", key: a.id || "__unassigned", area: a, name: a.name || "Room", on: areaOnCount(a), level: areaBrightness(a), offline: !!a.offline }))
     }
+    readonly property var visibleAreas: visibleLightItems
+    property string togglingKey: ""
+    Timer { id: toggleClearTimer; interval: 2200; onTriggered: screen.togglingKey = "" }
 
     // Featured camera is independent of SENTINEL armed camera (core.monitoredCamera)
     readonly property var featuredCameraObj: {
@@ -105,12 +176,28 @@ Item {
         }
         return areaOnCount(area) > 0 ? 75 : 0
     }
-    function toggleArea(area) {
-        if (!area || area.offline) return
-        const isOn = areaOnCount(area) > 0
-        if (core.changeLights) core.changeLights({ area: area.id }, { action: isOn ? "off" : "on" })
-        else if (core.controlLight) core.controlLight({ area: area.id, on: !isOn })
+    function toggleLightItem(item) {
+        if (!item || item.offline || !core.connected) return
+        const isOn = Number(item.on || 0) > 0
+        const action = isOn ? "off" : "on"
+        togglingKey = item.key || ""
+        toggleClearTimer.restart()
+        if (item.kind === "light" && item.entity_id) {
+            if (core.changeLights) core.changeLights({ entities: [item.entity_id] }, { action: action })
+            return
+        }
+        const area = item.area || item
+        if (!area) return
+        let target = null
+        if (area.id) {
+            target = { area: area.id }
+        } else {
+            const ids = (area.lights || []).filter(l => l.available !== false && l.entity_id).map(l => l.entity_id)
+            if (ids.length > 0) target = { entities: ids }
+        }
+        if (target && core.changeLights) core.changeLights(target, { action: action })
     }
+    function toggleArea(area) { toggleLightItem(area) }
     function formatRemaining(t) {
         const rem = Math.max(0, Math.round(Number(t.remaining || (t.due ? (t.due - Date.now() / 1000) : 0))))
         const m = Math.floor(rem / 60)
@@ -149,11 +236,28 @@ Item {
     }
     Component.onDestruction: if (core.watchHome) core.watchHome(false)
 
-    // Continuous 2051 atmospheric aurora backdrop (painted once per resize/mode — Fire HD 10 GPU-safe)
+    // Refresh cameras, home lighting, clock, and agenda automatically as soon as Core connects on cold startup
+    Connections {
+        target: screen.core
+        ignoreUnknownSignals: true
+        function onConnectionChanged() {
+            if (screen.core.connected) {
+                if (screen.core.watchHome) screen.core.watchHome(true)
+                if (screen.core.refreshHome) screen.core.refreshHome()
+                if (screen.core.refreshCameras) screen.core.refreshCameras()
+                if (screen.core.refreshClock) screen.core.refreshClock()
+                screen.refreshHomeAgenda()
+            }
+        }
+    }
+
+    // Continuous 2051 atmospheric aurora backdrop (reacts immediately to Theme.preset!)
     Canvas {
         anchors.fill: parent
         property string mode: screen.layoutMode
+        property string themePreset: Theme.preset
         onModeChanged: requestPaint()
+        onThemePresetChanged: requestPaint()
         onWidthChanged: requestPaint()
         onHeightChanged: requestPaint()
         onPaint: {
@@ -163,34 +267,26 @@ Item {
             if (w <= 0 || h <= 0) return
 
             const bg = ctx.createLinearGradient(0, 0, w, h)
-            bg.addColorStop(0.0, "#040810")
-            bg.addColorStop(0.5, "#070E1A")
-            bg.addColorStop(1.0, "#0B1424")
+            bg.addColorStop(0.0, String(Theme.bgTop))
+            bg.addColorStop(0.5, String(Theme.bgMid))
+            bg.addColorStop(1.0, String(Theme.bgBottom))
             ctx.fillStyle = bg
             ctx.fillRect(0, 0, w, h)
 
-            // Primary intelligence / media aura
             const ox = mode === "guardian" ? w * 0.78 : mode === "entertainment" ? w * 0.24 : w * 0.22
             const oy = mode === "guardian" ? h * 0.22 : h * 0.44
-            const r = Math.min(w, h) * 0.58
+            const r = Math.min(w, h) * 0.62
             const aura = ctx.createRadialGradient(ox, oy, 10, ox, oy, r)
-            if (mode === "entertainment") {
-                aura.addColorStop(0.0, "rgba(180,115,245,0.22)")
-                aura.addColorStop(0.5, "rgba(242,185,110,0.08)")
-                aura.addColorStop(1.0, "rgba(4,8,16,0.0)")
-            } else {
-                aura.addColorStop(0.0, "rgba(124,226,247,0.16)")
-                aura.addColorStop(0.45, "rgba(168,153,237,0.10)")
-                aura.addColorStop(1.0, "rgba(4,8,16,0.0)")
-            }
+            aura.addColorStop(0.0, String(Theme.auraPrimary))
+            aura.addColorStop(0.55, String(Theme.auraSecondary))
+            aura.addColorStop(1.0, "rgba(0,0,0,0.0)")
             ctx.fillStyle = aura
             ctx.fillRect(0, 0, w, h)
 
-            // Secondary warm horizon accent bottom-right
-            const r2 = Math.min(w, h) * 0.44
+            const r2 = Math.min(w, h) * 0.48
             const aura2 = ctx.createRadialGradient(w * 0.85, h * 0.88, 10, w * 0.85, h * 0.88, r2)
-            aura2.addColorStop(0.0, "rgba(242,185,110,0.09)")
-            aura2.addColorStop(1.0, "rgba(4,8,16,0.0)")
+            aura2.addColorStop(0.0, String(Theme.auraSecondary))
+            aura2.addColorStop(1.0, "rgba(0,0,0,0.0)")
             ctx.fillStyle = aura2
             ctx.fillRect(0, 0, w, h)
         }
@@ -200,19 +296,22 @@ Item {
     // REUSABLE TACTILE MODULES
     // =========================================================================
 
-    // 1. Tactile Illuminated Room Tile (warm lamp icon halo, brightness %, direct power + fill wash)
+    // 1. Tactile Illuminated Room / Light Tile (warm lamp icon halo, brightness %, working HA toggle)
     component RoomLightTile: Rectangle {
         id: rTile
         required property var areaData
-        readonly property int onCount: screen.areaOnCount(areaData)
+        readonly property int onCount: Number(areaData?.on || 0)
         readonly property bool isOn: onCount > 0
-        readonly property int level: screen.areaBrightness(areaData)
+        readonly property int level: areaData?.level !== undefined ? Number(areaData.level) : screen.areaBrightness(areaData?.area || areaData)
+        readonly property bool isSwitching: screen.togglingKey !== "" && screen.togglingKey === (areaData?.key || "")
 
         radius: 16
         clip: true
-        color: isOn ? Qt.rgba(Theme.champagne.r, Theme.champagne.g, Theme.champagne.b, 0.09) : Qt.rgba(1, 1, 1, 0.03)
-        border.width: 1
-        border.color: isOn ? Qt.rgba(Theme.champagne.r, Theme.champagne.g, Theme.champagne.b, 0.40) : Qt.rgba(1, 1, 1, 0.08)
+        color: isOn ? Qt.rgba(Theme.champagne.r, Theme.champagne.g, Theme.champagne.b, 0.11) : Qt.rgba(1, 1, 1, 0.03)
+        border.width: isSwitching ? 1.5 : 1
+        border.color: isSwitching ? Theme.cyan
+                    : isOn ? Qt.rgba(Theme.champagne.r, Theme.champagne.g, Theme.champagne.b, 0.44)
+                    : Qt.rgba(1, 1, 1, 0.08)
 
         // Warm bottom illumination glow proportional to brightness
         Rectangle {
@@ -249,11 +348,11 @@ Item {
                 }
                 Item { Layout.fillWidth: true }
                 TerminalText {
-                    text: rTile.isOn ? (rTile.level + "%") : "OFF"
+                    text: rTile.isSwitching ? "···" : (rTile.isOn ? (rTile.level + "%") : "OFF")
                     font.family: Theme.mono
                     font.pixelSize: 14
                     font.weight: Font.DemiBold
-                    color: rTile.isOn ? Theme.champagne : Theme.muted
+                    color: rTile.isSwitching ? Theme.cyan : rTile.isOn ? Theme.champagne : Theme.muted
                 }
             }
 
@@ -269,9 +368,12 @@ Item {
             }
             TerminalText {
                 Layout.fillWidth: true
-                text: rTile.areaData?.offline ? "Offline" : rTile.isOn ? (rTile.onCount + " lit · Tap to toggle") : "Tap to illuminate"
+                text: rTile.areaData?.offline ? "Offline"
+                    : rTile.isSwitching ? "Updating…"
+                    : rTile.areaData?.kind === "light" ? (rTile.areaData.subtitle || (rTile.isOn ? "On" : "Off"))
+                    : rTile.isOn ? (rTile.onCount + " lit") : "Off"
                 font.pixelSize: 11
-                color: Theme.muted
+                color: rTile.isSwitching ? Theme.cyan : Theme.muted
                 elide: Text.ElideRight
             }
         }
@@ -279,42 +381,84 @@ Item {
         MouseArea {
             anchors.fill: parent
             cursorShape: Qt.PointingHandCursor
-            onClicked: screen.toggleArea(rTile.areaData)
+            onClicked: screen.toggleLightItem(rTile.areaData)
             onPressAndHold: screen.navigate("lighting")
         }
         Accessible.role: Accessible.Button
         Accessible.name: (rTile.areaData?.name || "Room") + " lighting, " + (rTile.isOn ? (rTile.level + "% on") : "off")
     }
 
-    // 2. Front-and-center RELAY Intercom Pill/Card
+    // 2. Front-and-center RELAY Intercom Card (taller with large breathing circular red-glow push button, no text on button)
     component RelayHeroBar: Rectangle {
         id: rBar
-        implicitHeight: 62
-        radius: 16
+        implicitHeight: 82
+        Layout.preferredHeight: 82
+        Layout.minimumHeight: 82
+        radius: 18
+        clip: false
         color: rBarTap.pressed
-               ? Qt.rgba(Theme.cyan.r, Theme.cyan.g, Theme.cyan.b, 0.24)
-               : Qt.rgba(Theme.cyan.r, Theme.cyan.g, Theme.cyan.b, 0.11)
+               ? Qt.rgba(Theme.cyan.r, Theme.cyan.g, Theme.cyan.b, 0.20)
+               : Qt.rgba(Theme.cyan.r, Theme.cyan.g, Theme.cyan.b, 0.09)
         border.width: 1.5
-        border.color: Qt.rgba(Theme.cyan.r, Theme.cyan.g, Theme.cyan.b, 0.52)
+        border.color: Qt.rgba(Theme.cyan.r, Theme.cyan.g, Theme.cyan.b, 0.48)
 
         RowLayout {
             anchors.fill: parent
-            anchors.leftMargin: 14; anchors.rightMargin: 14
-            spacing: 12
+            anchors.leftMargin: 16; anchors.rightMargin: 16
+            spacing: 14
             Rectangle {
-                width: 36; height: 36; radius: 18; color: Theme.cyan
-                Glyph { anchors.centerIn: parent; width: 18; height: 18; name: "signal"; ink: "#050A12" }
+                width: 40; height: 40; radius: 20
+                color: Qt.rgba(Theme.cyan.r, Theme.cyan.g, Theme.cyan.b, 0.18)
+                border.width: 1; border.color: Qt.rgba(Theme.cyan.r, Theme.cyan.g, Theme.cyan.b, 0.55)
+                Glyph { anchors.centerIn: parent; width: 19; height: 19; name: "signal"; ink: Theme.cyan }
             }
             ColumnLayout {
-                Layout.fillWidth: true; Layout.minimumWidth: 0; spacing: 1
-                TerminalText { Layout.fillWidth: true; text: "RELAY INTERCOM"; font.family: Theme.display; font.pixelSize: 14; font.weight: Font.DemiBold; font.letterSpacing: 1.4; elide: Text.ElideRight }
-                TerminalText { Layout.fillWidth: true; text: screen.relaySummary; font.pixelSize: 12; color: Theme.cyan; elide: Text.ElideRight }
+                Layout.fillWidth: true; Layout.minimumWidth: 0; spacing: 2
+                TerminalText { Layout.fillWidth: true; text: "RELAY INTERCOM"; font.family: Theme.display; font.pixelSize: 16; font.weight: Font.DemiBold; font.letterSpacing: 1.8; elide: Text.ElideRight }
+                TerminalText { Layout.fillWidth: true; text: screen.relaySummary; font.pixelSize: 13; color: Theme.cyan; elide: Text.ElideRight }
             }
-            Rectangle {
-                implicitHeight: 30; implicitWidth: 68; radius: 15
-                color: Qt.rgba(Theme.cyan.r, Theme.cyan.g, Theme.cyan.b, 0.20)
-                border.width: 1; border.color: Theme.cyan
-                TerminalText { anchors.centerIn: parent; text: "Talk"; font.pixelSize: 13; font.weight: Font.DemiBold }
+
+            // Large circular breathing button with soft red shadow halo (no text label on button)
+            Item {
+                Layout.preferredWidth: 64; Layout.preferredHeight: 64
+                Layout.alignment: Qt.AlignVCenter
+
+                // Outer breathing crimson shadow halo
+                Rectangle {
+                    id: redAura
+                    anchors.centerIn: parent
+                    width: 66; height: 66; radius: 33
+                    color: Qt.rgba(0.95, 0.22, 0.30, 0.30)
+                    SequentialAnimation on scale {
+                        running: Theme.motion && rBar.visible && !rBarTap.pressed
+                        loops: Animation.Infinite
+                        NumberAnimation { from: 0.94; to: 1.18; duration: 2200; easing.type: Easing.InOutSine }
+                        NumberAnimation { from: 1.18; to: 0.94; duration: 2200; easing.type: Easing.InOutSine }
+                    }
+                    SequentialAnimation on opacity {
+                        running: Theme.motion && rBar.visible && !rBarTap.pressed
+                        loops: Animation.Infinite
+                        NumberAnimation { from: 0.35; to: 0.85; duration: 2200; easing.type: Easing.InOutSine }
+                        NumberAnimation { from: 0.85; to: 0.35; duration: 2200; easing.type: Easing.InOutSine }
+                    }
+                }
+
+                // Inner breathing intercom circle
+                Rectangle {
+                    anchors.centerIn: parent
+                    width: 56; height: 56; radius: 28
+                    color: rBarTap.pressed ? "#E13B4B" : "#1C1420"
+                    border.width: 2
+                    border.color: rBarTap.pressed ? Theme.text : "#F04A5A"
+                    scale: rBarTap.pressed ? 0.94 : 1.0
+                    Behavior on scale { NumberAnimation { duration: 100 } }
+                    Glyph {
+                        anchors.centerIn: parent
+                        width: 24; height: 24
+                        name: "voice"
+                        ink: rBarTap.pressed ? "#050A12" : "#FF6B7A"
+                    }
+                }
             }
         }
         MouseArea { id: rBarTap; anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: screen.openRelay() }
@@ -449,69 +593,167 @@ Item {
         Accessible.role: Accessible.Button; Accessible.name: "Open Today's Agenda"
     }
 
-    // 6. Integrated Home ASTRA Conversation Surface (replaces legacy floating HandsFreeOverlay)
+    // 6. Persistent Living ASTRA Intelligence Widget on Home (fixed-height containers — zero text wobble)
     component IntegratedAstraCard: Rectangle {
         id: aCard
         readonly property bool isActive: screen.assistant.recording || screen.assistant.busy || screen.assistant.stateLabel === "SPEAKING" || screen.assistant.handsFreeInteraction
-        visible: isActive
-        implicitHeight: aCardCol.implicitHeight + 22
-        radius: 16
-        color: "#0C1624"
-        border.width: 1.5
-        border.color: screen.assistant.recording ? Theme.accent : Theme.cyan
+        readonly property string orbMode: screen.astraState === "thinking" ? "reasoning" : screen.astraState
+        implicitHeight: 114
+        Layout.preferredHeight: 114
+        Layout.minimumHeight: 114
+        Layout.maximumHeight: 114
+        radius: 18
+        clip: true
+        gradient: Gradient {
+            GradientStop { position: 0.0; color: aCard.isActive ? "#0E1D31" : "#0A1422" }
+            GradientStop { position: 1.0; color: "#070E19" }
+        }
+        border.width: aCard.isActive ? 1.5 : 1
+        border.color: screen.assistant.recording ? Theme.champagne
+                    : aCard.isActive ? Theme.cyan
+                    : Qt.rgba(Theme.cyan.r, Theme.cyan.g, Theme.cyan.b, 0.32)
 
-        ColumnLayout {
+        // Subtle atmospheric corner glow behind the orb
+        Rectangle {
+            width: 140; height: 140; radius: 70
+            x: -24; y: (parent.height - height) / 2
+            color: Qt.rgba(Theme.cyan.r, Theme.cyan.g, Theme.cyan.b, aCard.isActive ? 0.16 : 0.08)
+        }
+
+        // Whole card is tappable to talk/stop; press-and-hold opens full ASTRA view
+        MouseArea {
+            anchors.fill: parent
+            cursorShape: Qt.PointingHandCursor
+            onClicked: {
+                if (screen.assistant.recording || screen.assistant.busy) screen.assistant.cancel()
+                else if (screen.assistant.pushToTalk) screen.assistant.pushToTalk()
+                else screen.navigate("voice")
+            }
+            onPressAndHold: screen.navigate("voice")
+        }
+        Accessible.role: Accessible.Button
+        Accessible.name: aCard.isActive ? "Stop ASTRA" : "Talk to ASTRA"
+
+        RowLayout {
             id: aCardCol
             anchors.fill: parent
-            anchors.margins: 12
-            spacing: 8
+            anchors.leftMargin: 16; anchors.rightMargin: 16
+            anchors.topMargin: 12; anchors.bottomMargin: 12
+            spacing: 26
 
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: 8
-                Rectangle { width: 8; height: 8; radius: 4; color: screen.assistant.recording ? Theme.accent : Theme.cyan }
-                TerminalText {
+            // Left: Persistent Animated Neural/Orbital ASTRA Core
+            Item {
+                Layout.preferredWidth: 84; Layout.preferredHeight: 84
+                Layout.minimumWidth: 84; Layout.maximumWidth: 84
+                Layout.alignment: Qt.AlignVCenter
+                AstraOrb {
+                    anchors.centerIn: parent
+                    width: 82; height: 82
+                    stateName: aCard.orbMode
+                    level: screen.assistant.level || 0
+                }
+            }
+
+            // Right: Fixed-height containers for Status, Equalizer/Waveform, and Response (zero bounce!)
+            ColumnLayout {
+                Layout.fillWidth: true; Layout.minimumWidth: 0
+                Layout.fillHeight: true
+                Layout.leftMargin: 8
+                spacing: 4
+
+                // Container 1: Fixed-height status header (18px)
+                Item {
                     Layout.fillWidth: true
-                    text: screen.assistant.recording ? "ASTRA · LISTENING"
-                        : screen.assistant.stateLabel === "SPEAKING" ? "ASTRA · SPEAKING"
-                        : screen.assistant.busy ? "ASTRA · REASONING"
-                        : "ASTRA"
-                    font.pixelSize: 11; font.letterSpacing: 1.6; font.weight: Font.DemiBold
-                    color: screen.assistant.recording ? Theme.accent : Theme.cyan
+                    Layout.preferredHeight: 18; Layout.minimumHeight: 18; Layout.maximumHeight: 18
+                    RowLayout {
+                        anchors.fill: parent; spacing: 8
+                        Rectangle {
+                            width: 7; height: 7; radius: 4
+                            color: screen.assistant.recording ? Theme.champagne
+                                 : aCard.isActive ? Theme.cyan
+                                 : screen.core.connected ? Theme.success : Theme.warning
+                        }
+                        TerminalText {
+                            Layout.fillWidth: true
+                            text: screen.assistant.recording ? "ASTRA · LISTENING"
+                                : screen.assistant.stateLabel === "SPEAKING" ? "ASTRA · SPEAKING"
+                                : screen.assistant.busy ? "ASTRA · REASONING"
+                                : screen.core.connected ? "ASTRA · INTELLIGENCE READY" : "ASTRA · CORE OFFLINE"
+                            font.family: Theme.display
+                            font.pixelSize: 12; font.letterSpacing: 1.8; font.weight: Font.DemiBold
+                            color: screen.assistant.recording ? Theme.champagne : Theme.cyan
+                            elide: Text.ElideRight
+                        }
+                    }
                 }
-                TerminalButton {
-                    implicitHeight: 28; leftPadding: 10; rightPadding: 10; subtle: true
-                    text: "Expand"
-                    onClicked: screen.navigate("voice")
-                }
-                TerminalButton {
-                    implicitHeight: 28; leftPadding: 10; rightPadding: 10
-                    text: "Stop"
-                    onClicked: screen.assistant.cancel()
-                }
-            }
 
-            Waveform {
-                Layout.fillWidth: true
-                Layout.preferredHeight: 28
-                visible: screen.assistant.recording
-                active: screen.assistant.recording
-                level: screen.assistant.level
-            }
+                // Container 2: Fixed-height equalizer / waveform stage (24px, clipped — never affects sibling layout)
+                Item {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 24; Layout.minimumHeight: 24; Layout.maximumHeight: 24
+                    clip: true
 
-            TerminalText {
-                Layout.fillWidth: true
-                visible: text !== ""
-                text: screen.assistant.recording
-                      ? (screen.assistant.recognizedCommand || "Listening…")
-                      : screen.assistant.busy
-                        ? (screen.assistant.message || "Thinking…")
-                        : screen.latestResponse
-                font.pixelSize: 14
-                color: Theme.text
-                wrapMode: Text.Wrap
-                maximumLineCount: 4
-                elide: Text.ElideRight
+                    Waveform {
+                        anchors.fill: parent
+                        visible: screen.assistant.recording
+                        active: screen.assistant.recording
+                        level: screen.assistant.level
+                    }
+
+                    Item {
+                        anchors.fill: parent
+                        visible: !screen.assistant.recording
+                        Repeater {
+                            model: 12
+                            delegate: Rectangle {
+                                id: hBar
+                                required property int index
+                                x: 8 + index * 8
+                                width: 3
+                                radius: 1.5
+                                anchors.verticalCenter: parent.verticalCenter
+                                color: aCard.isActive ? Theme.cyan : Qt.rgba(Theme.cyan.r, Theme.cyan.g, Theme.cyan.b, 0.50)
+                                height: 6
+                                SequentialAnimation on height {
+                                    running: Theme.motion && aCard.visible && !screen.assistant.recording && screen.core.connected
+                                    loops: Animation.Infinite
+                                    NumberAnimation {
+                                        to: aCard.isActive ? (12 + ((hBar.index * 5) % 10)) : (6 + ((hBar.index * 3) % 10))
+                                        duration: (aCard.isActive ? 260 : 920) + (hBar.index % 4) * (aCard.isActive ? 85 : 210)
+                                        easing.type: Easing.InOutSine
+                                    }
+                                    NumberAnimation {
+                                        to: aCard.isActive ? 4 : 3
+                                        duration: (aCard.isActive ? 260 : 920) + (hBar.index % 3) * (aCard.isActive ? 80 : 200)
+                                        easing.type: Easing.InOutSine
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Container 3: Fixed-height response / prompt area (38px — never shifts)
+                Item {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 38; Layout.minimumHeight: 38; Layout.maximumHeight: 38
+                    clip: true
+                    TerminalText {
+                        anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
+                        text: screen.assistant.recording
+                              ? (screen.assistant.recognizedCommand || "Listening — speak naturally…")
+                              : screen.assistant.busy
+                                ? (screen.assistant.message || "Reasoning…")
+                                : screen.latestResponse !== ""
+                                  ? ("“" + screen.latestResponse + "”")
+                                  : "Tap to speak with ASTRA."
+                        font.pixelSize: 13
+                        color: aCard.isActive ? Theme.text : Theme.titanium
+                        wrapMode: Text.Wrap
+                        maximumLineCount: 2
+                        elide: Text.ElideRight
+                    }
+                }
             }
         }
     }
@@ -566,8 +808,21 @@ Item {
                         border.color: Qt.rgba(Theme.cyan.r, Theme.cyan.g, Theme.cyan.b, 0.22)
                         visible: AppearanceSettings.decorations
                     }
-                    AstraOrb { anchors.centerIn: parent; state: screen.astraState; implicitWidth: 132; implicitHeight: 132 }
-                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: screen.navigate("voice") }
+                    AstraOrb {
+                        anchors.centerIn: parent
+                        width: 138; height: 138
+                        stateName: screen.astraState === "thinking" ? "reasoning" : screen.astraState
+                        level: screen.assistant.level || 0
+                    }
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            if (screen.assistant.recording || screen.assistant.busy) screen.assistant.cancel()
+                            else if (screen.assistant.pushToTalk) screen.assistant.pushToTalk()
+                            else screen.navigate("voice")
+                        }
+                    }
                     Accessible.role: Accessible.Button; Accessible.name: "Talk to ASTRA"
                 }
                 ColumnLayout {
@@ -680,14 +935,16 @@ Item {
                     border.width: 1
                     border.color: Qt.rgba(Theme.cyan.r, Theme.cyan.g, Theme.cyan.b, 0.34)
 
-                    // Live HLS stream (production)
+                    // Live HLS stream (production — hideHeader prevents overlapping controls with Guardian HUD)
                     Loader {
+                        id: guardianLiveLoader
                         anchors.fill: parent
                         active: screen.layoutMode === "guardian" && screen.liveStreamAllowed
                         sourceComponent: LiveCameraView {
                             initialEntity: screen.featuredEntity
                             initialName: screen.featuredName
                             preview: true
+                            hideHeader: true
                             previewMuted: true
                         }
                     }
@@ -707,32 +964,112 @@ Item {
                         asynchronous: true
                     }
 
-                    // Top floating HUD overlay (Camera name + SENTINEL Armed + Fullscreen)
+                    // Single clean, non-overlapping top HUD bar (Name+LIVE left; Audio, SENTINEL, Fullscreen spaced right)
                     RowLayout {
                         anchors.top: parent.top; anchors.left: parent.left; anchors.right: parent.right
-                        anchors.margins: 12; spacing: 8
+                        anchors.margins: 10; spacing: 8
+
+                        // Camera Name + LIVE badge (shrinks/elides cleanly before ever colliding with right controls)
                         Rectangle {
-                            height: 28; width: gCamLbl.implicitWidth + 20; radius: 14
-                            color: Qt.rgba(0.02, 0.05, 0.09, 0.80); border.color: Qt.rgba(1, 1, 1, 0.16)
+                            Layout.fillWidth: true
+                            Layout.maximumWidth: gCamLbl.implicitWidth + 24
+                            Layout.minimumWidth: 100
+                            height: 30; radius: 15
+                            color: Qt.rgba(0.02, 0.05, 0.09, 0.84)
+                            border.width: 1; border.color: Qt.rgba(1, 1, 1, 0.16)
                             RowLayout {
-                                id: gCamLbl; anchors.centerIn: parent; spacing: 6
+                                id: gCamLbl
+                                anchors.fill: parent; anchors.leftMargin: 10; anchors.rightMargin: 10
+                                spacing: 6
                                 Rectangle { width: 7; height: 7; radius: 4; color: Theme.success }
-                                TerminalText { text: screen.featuredName.toUpperCase() + " · LIVE"; font.pixelSize: 11; font.weight: Font.DemiBold; font.letterSpacing: 1.0 }
+                                TerminalText {
+                                    Layout.fillWidth: true
+                                    text: screen.featuredName.toUpperCase()
+                                    font.pixelSize: 11; font.weight: Font.DemiBold; font.letterSpacing: 0.9
+                                    elide: Text.ElideRight
+                                }
                             }
                         }
-                        Rectangle {
-                            visible: screen.featuredEntity !== "" && screen.core.cameraMonitoring && screen.core.monitoredCamera === screen.featuredEntity
-                            height: 28; width: gSentLbl.implicitWidth + 18; radius: 14
-                            color: Qt.rgba(Theme.cyan.r, Theme.cyan.g, Theme.cyan.b, 0.22); border.color: Theme.cyan
-                            TerminalText { id: gSentLbl; anchors.centerIn: parent; text: "SENTINEL ARMED"; font.pixelSize: 11; font.weight: Font.DemiBold; color: Theme.cyan }
-                        }
+
                         Item { Layout.fillWidth: true }
+
+                        // Always-visible Volume / Mute button on Home live camera feed
+                        Rectangle {
+                            id: gMuteBtn
+                            readonly property var camView: guardianLiveLoader.item
+                            readonly property bool audioOn: !!camView && !camView.isMuted
+                            visible: screen.featuredEntity !== "" && Theme.homeCameraMode === "live"
+                            height: 30; implicitWidth: gMuteRow.implicitWidth + 18; radius: 15
+                            color: audioOn
+                                   ? Qt.rgba(Theme.cyan.r, Theme.cyan.g, Theme.cyan.b, 0.28)
+                                   : Qt.rgba(0.02, 0.05, 0.09, 0.84)
+                            border.width: 1
+                            border.color: audioOn ? Theme.cyan : Qt.rgba(1, 1, 1, 0.22)
+                            RowLayout {
+                                id: gMuteRow; anchors.centerIn: parent; spacing: 5
+                                Glyph {
+                                    width: 13; height: 13
+                                    name: "audio"
+                                    ink: gMuteBtn.audioOn ? Theme.cyan : Theme.muted
+                                }
+                                TerminalText {
+                                    text: (gMuteBtn.camView && gMuteBtn.camView.live && !gMuteBtn.camView.hasAudio)
+                                          ? "NO AUDIO"
+                                          : gMuteBtn.audioOn ? "AUDIO ON" : "MUTED"
+                                    font.pixelSize: 11; font.weight: Font.DemiBold
+                                    color: gMuteBtn.audioOn ? Theme.cyan : Theme.titanium
+                                }
+                            }
+                            MouseArea {
+                                anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                enabled: !!gMuteBtn.camView && (!gMuteBtn.camView.live || gMuteBtn.camView.hasAudio)
+                                onClicked: gMuteBtn.camView.toggleMute()
+                            }
+                            Accessible.role: Accessible.Button
+                            Accessible.name: gMuteBtn.audioOn ? "Mute camera audio" : "Unmute camera audio"
+                        }
+
+                        // Independent SENTINEL Arm / Disarm pill for this camera
+                        Rectangle {
+                            id: gSentinelBtn
+                            readonly property bool armed: screen.featuredEntity !== "" && screen.core.cameraMonitoring && screen.core.monitoredCamera === screen.featuredEntity
+                            visible: screen.featuredEntity !== ""
+                            height: 30; implicitWidth: gSentLbl.implicitWidth + 18; radius: 15
+                            color: armed ? Qt.rgba(Theme.cyan.r, Theme.cyan.g, Theme.cyan.b, 0.28) : Qt.rgba(0.02, 0.05, 0.09, 0.84)
+                            border.width: 1; border.color: armed ? Theme.cyan : Qt.rgba(1, 1, 1, 0.18)
+                            RowLayout {
+                                id: gSentLbl; anchors.centerIn: parent; spacing: 5
+                                Rectangle { width: 6; height: 6; radius: 3; color: gSentinelBtn.armed ? Theme.cyan : Theme.muted }
+                                TerminalText {
+                                    text: gSentinelBtn.armed ? "SENTINEL ON" : "SENTINEL"
+                                    font.pixelSize: 11; font.weight: Font.DemiBold
+                                    color: gSentinelBtn.armed ? Theme.cyan : Theme.titanium
+                                }
+                            }
+                            MouseArea {
+                                anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    if (gSentinelBtn.armed) {
+                                        screen.core.cameraMonitoring = false
+                                    } else {
+                                        screen.core.monitoredCamera = screen.featuredEntity
+                                        screen.core.cameraMonitoring = true
+                                    }
+                                }
+                            }
+                            Accessible.role: Accessible.Button
+                            Accessible.name: gSentinelBtn.armed ? "Disarm SENTINEL" : "Arm SENTINEL on this camera"
+                        }
+
+                        // Fullscreen pill
                         Rectangle {
                             visible: screen.featuredEntity !== ""
-                            height: 28; width: 92; radius: 14
-                            color: Qt.rgba(0.02, 0.05, 0.09, 0.80); border.color: Qt.rgba(1, 1, 1, 0.18)
-                            TerminalText { anchors.centerIn: parent; text: "Fullscreen"; font.pixelSize: 12 }
+                            height: 30; implicitWidth: 86; radius: 15
+                            color: Qt.rgba(0.02, 0.05, 0.09, 0.84)
+                            border.width: 1; border.color: Qt.rgba(1, 1, 1, 0.18)
+                            TerminalText { anchors.centerIn: parent; text: "Fullscreen"; font.pixelSize: 11; font.weight: Font.Medium }
                             MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: screen.openCameraFullscreen(screen.featuredEntity, screen.featuredName) }
+                            Accessible.role: Accessible.Button; Accessible.name: "Open fullscreen camera"
                         }
                     }
                 }
@@ -772,7 +1109,7 @@ Item {
                             id: gTimeCol; anchors.left: parent.left; anchors.right: parent.right; spacing: 1
                             Text {
                                 text: ClockPreferences.formatTime(screen.now, false, true)
-                                font.family: Theme.display; font.pixelSize: Math.min(72, Math.max(52, screen.width * 0.048))
+                                font.family: Theme.display; font.pixelSize: Math.min(64, Math.max(46, screen.width * 0.042))
                                 font.weight: Font.Light; color: gTimeTap.pressed ? Theme.cyan : Theme.text
                             }
                             Text {
@@ -783,11 +1120,59 @@ Item {
                         MouseArea { id: gTimeTap; anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: screen.navigate("clock") }
                         Accessible.role: Accessible.Button; Accessible.name: "Open Clock Studio"
                     }
-                    Item {
-                        width: 86; height: 86
-                        AstraOrb { anchors.centerIn: parent; state: screen.astraState; implicitWidth: 82; implicitHeight: 82 }
-                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: screen.navigate("voice") }
-                        Accessible.role: Accessible.Button; Accessible.name: "Talk to ASTRA"
+
+                    // Branded ASTRA HORIZON Logo Crest on the right side next to the time
+                    RowLayout {
+                        Layout.alignment: Qt.AlignVCenter | Qt.AlignRight
+                        spacing: 10
+                        Canvas {
+                            width: 44; height: 44
+                            onPaint: {
+                                const ctx = getContext("2d")
+                                ctx.reset()
+                                const cx = 22, cy = 22
+                                // Outer geometric star/orbital ring
+                                ctx.strokeStyle = "#80DEF4"
+                                ctx.lineWidth = 1.6
+                                ctx.beginPath(); ctx.arc(cx, cy, 19, 0, Math.PI * 2); ctx.stroke()
+                                // Stylized 'A' chevron spire
+                                ctx.strokeStyle = "#F1F6FA"
+                                ctx.lineWidth = 2.2
+                                ctx.lineJoin = "round"
+                                ctx.beginPath()
+                                ctx.moveTo(cx - 10, cy + 10)
+                                ctx.lineTo(cx, cy - 12)
+                                ctx.lineTo(cx + 10, cy + 10)
+                                ctx.stroke()
+                                // Horizon crossbar + glowing core dot
+                                ctx.strokeStyle = "#DFB981"
+                                ctx.lineWidth = 1.8
+                                ctx.beginPath()
+                                ctx.moveTo(cx - 7, cy + 3)
+                                ctx.lineTo(cx + 7, cy + 3)
+                                ctx.stroke()
+                                ctx.fillStyle = "#80DEF4"
+                                ctx.beginPath(); ctx.arc(cx, cy - 12, 2.4, 0, Math.PI * 2); ctx.fill()
+                            }
+                        }
+                        ColumnLayout {
+                            spacing: 0
+                            Text {
+                                text: "ASTRA"
+                                font.family: Theme.display
+                                font.pixelSize: 22
+                                font.weight: Font.DemiBold
+                                font.letterSpacing: 4.0
+                                color: Theme.text
+                            }
+                            Text {
+                                text: "HORIZON"
+                                font.family: Theme.sans
+                                font.pixelSize: 9
+                                font.letterSpacing: 3.2
+                                color: Theme.cyan
+                            }
+                        }
                     }
                 }
 
@@ -824,8 +1209,13 @@ Item {
                 Layout.preferredWidth: screen.width * 0.54
                 spacing: 8
                 RowLayout {
-                    Layout.fillWidth: true
+                    Layout.fillWidth: true; spacing: 12
                     TerminalText { text: "ROOM ILLUMINATION"; font.pixelSize: 11; font.letterSpacing: 1.8; color: Theme.muted; Layout.fillWidth: true }
+                    TerminalText {
+                        text: "Customize"
+                        font.pixelSize: 12; color: Theme.titanium
+                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: screen.navigate("settings") }
+                    }
                     TerminalText {
                         text: "All Rooms →"; font.pixelSize: 12; color: Theme.cyan
                         MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: screen.navigate("lighting") }
@@ -964,8 +1354,11 @@ Item {
                 }
                 Item {
                     width: 62; height: 62
-                    AstraOrb { anchors.centerIn: parent; state: screen.astraState; implicitWidth: 58; implicitHeight: 58 }
-                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: screen.navigate("voice") }
+                    AstraOrb { anchors.centerIn: parent; width: 58; height: 58; stateName: screen.astraState === "thinking" ? "reasoning" : screen.astraState; level: screen.assistant.level || 0 }
+                    MouseArea {
+                        anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                        onClicked: screen.assistant.pushToTalk ? screen.assistant.pushToTalk() : screen.navigate("voice")
+                    }
                 }
                 RelayHeroBar { Layout.fillWidth: true }
             }
@@ -1038,8 +1431,8 @@ Item {
         RowLayout {
             Layout.fillWidth: true; spacing: 16
             AstraOrb {
-                compact: true; implicitWidth: 42; implicitHeight: 42; state: screen.astraState
-                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: screen.navigate("voice") }
+                compact: true; implicitWidth: 42; implicitHeight: 42; stateName: screen.astraState === "thinking" ? "reasoning" : screen.astraState; level: screen.assistant.level || 0
+                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: screen.assistant.pushToTalk ? screen.assistant.pushToTalk() : screen.navigate("voice") }
             }
             TerminalText { text: "SURVEILLANCE"; font.family: Theme.display; font.pixelSize: 22; font.letterSpacing: 2.2; font.weight: Font.DemiBold }
             TerminalText { text: screen.cameras.length + " cameras · Tap any feed for fullscreen live audio"; font.pixelSize: 14; color: Theme.titanium; Layout.fillWidth: true; elide: Text.ElideRight }

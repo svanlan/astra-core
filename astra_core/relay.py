@@ -46,7 +46,7 @@ class RelayRequest(BaseModel):
     kind: Literal['conversation', 'content', 'playback', 'intercom', 'announcement']
     target: str = Field(min_length=1, max_length=80)
     text: str = Field(default='', max_length=600)
-    instant: bool = False
+    instant: bool = True
 
 
 class RelayControl(BaseModel):

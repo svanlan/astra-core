@@ -602,6 +602,20 @@ ApplicationWindow {
                 VoiceController.core.ackRemoteCommand(id, "succeeded", "Terminal state & diagnostics reported.", st)
                 return
             }
+            if (command === "ota_install") {
+                const jobId = String(args.job_id || "")
+                const ticket = String(args.ticket || "")
+                const sha = String(args.sha256 || "")
+                const buildNum = String(args.build || "")
+                if (jobId && ticket && typeof tabletStatus !== "undefined" && tabletStatus.installOtaApk) {
+                    const url = VoiceController.core.address + "/v1/ota/download/" + encodeURIComponent(jobId) + "?ticket=" + encodeURIComponent(ticket)
+                    tabletStatus.installOtaApk(url, sha)
+                    VoiceController.core.ackRemoteCommand(id, "succeeded", "Downloading ASTRA Build " + buildNum + " over Wi-Fi.", { job_id: jobId, build: buildNum })
+                } else {
+                    VoiceController.core.ackRemoteCommand(id, "failed", "OTA download parameters unavailable on this terminal.", {})
+                }
+                return
+            }
             if (command === "sentinel_config") {
                 if (args.camera !== undefined) VoiceController.core.monitoredCamera = String(args.camera)
                 if (args.armed !== undefined) VoiceController.core.cameraMonitoring = Boolean(args.armed)
@@ -796,6 +810,8 @@ ApplicationWindow {
             onHomeScreen: window.sectionKey === "command"
             sentinelArmed: VoiceController.core.cameraMonitoring === true
             sentinelAlert: window.automaticCamera
+            sentinelWarning: VoiceController.core.cameraMonitoringWarning === true
+            sentinelStatus: VoiceController.core.cameraMonitoringStatus || ""
             relayActive: VoiceController.relay.active
             activeTimer: (VoiceController.core.timers || []).length > 0 ? VoiceController.core.timers[0] : null
             serverNow: Date.now() / 1000 + (VoiceController.core.clockState?.client_offset || 0)
@@ -807,6 +823,7 @@ ApplicationWindow {
             onOpenRelay: { window.leaveClock(); relayPanel.open() }
             onOpenCortex: { window.leaveClock(); VoiceController.core.cortexRequest("state", window.cortexId); cortexPanel.open() }
             onOpenSearch: window.openSearch()
+            onOpenSettings: window.route("settings")
             onOpenAstra: window.route("voice")
         }
 
@@ -939,29 +956,6 @@ ApplicationWindow {
         property: "cameraWarningMuted"
         value: window.previewKind === "camera"
     }
-    Rectangle {
-        anchors.top: parent.top
-        anchors.horizontalCenter: parent.horizontalCenter
-        anchors.topMargin: Theme.padding
-        width: Math.min(parent.width - 2 * Theme.padding, sentinelWarning.implicitWidth + 2 * Theme.padding)
-        height: sentinelWarning.implicitHeight + Theme.padding
-        z: 100
-        visible: VoiceController.core.cameraMonitoringWarning
-        color: Theme.panel
-        border.color: Theme.warning
-        radius: 6
-        Accessible.role: Accessible.StaticText
-        Accessible.name: sentinelWarning.text
-        TerminalText {
-            id: sentinelWarning
-            width: parent.width - 2 * Theme.padding
-            anchors.centerIn: parent
-            horizontalAlignment: Text.AlignHCenter
-            wrapMode: Text.WordWrap
-            text: qsTr("SENTINEL · %1").arg(VoiceController.core.cameraMonitoringStatus)
-            color: Theme.warning
-        }
-    }
 
     GlobalSearch {
         id: globalSearch
@@ -1052,7 +1046,7 @@ ApplicationWindow {
             onNavigate: section => window.route(section)
             onOpenRelay: { window.leaveClock(); relayPanel.open() }
             onExpandRequested: window.mediaExpanded = true
-            onOpenCameraFullscreen: (entity, name) => window.openLiveCamera(entity, name, false)
+            onOpenCameraFullscreen: (entity, name) => VoiceController.core.cameraRequested(entity, name)
         }
     }
     Component {

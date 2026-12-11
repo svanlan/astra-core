@@ -9,7 +9,7 @@
 #include <QUuid>
 namespace { QAudioFormat pcmFormat(){QAudioFormat f;f.setSampleRate(16000);f.setChannelCount(1);f.setSampleFormat(QAudioFormat::Int16);return f;} }
 RelayClient::RelayClient(CoreClient*core,QObject*parent):QObject(parent),m_core(core){
- m_poll.setInterval(1500);m_audioPoll.setInterval(120);m_talkLimit.setSingleShot(true);m_talkLimit.setInterval(30000);
+ m_poll.setInterval(800);m_audioPoll.setInterval(120);m_talkLimit.setSingleShot(true);m_talkLimit.setInterval(30000);
  connect(&m_poll,&QTimer::timeout,this,&RelayClient::poll);
  connect(&m_audioPoll,&QTimer::timeout,this,&RelayClient::audioPoll);
  connect(&m_talkLimit,&QTimer::timeout,this,[this]{talk(false);});
@@ -42,7 +42,18 @@ void RelayClient::poll(){
  });
 }
 void RelayClient::request(const QString&kind,const QString&target,const QString&text){
- send("/v1/relay/request",{{"id",QUuid::createUuid().toString(QUuid::WithoutBraces)},{"kind",kind},{"target",target},{"text",text}},[this](QVariantMap result){if(!result.isEmpty())m_message=tr("Request sent.");emit changed();poll();});
+ send("/v1/relay/request",{{"id",QUuid::createUuid().toString(QUuid::WithoutBraces)},{"kind",kind},{"target",target},{"text",text},{"instant",kind=="intercom"}},[this](QVariantMap result){
+  if(!result.isEmpty()){
+   const QString sid=result.value("id").toString();
+   if(result.value("kind").toString()=="intercom"&&result.value("status").toString()=="active"&&!sid.isEmpty()&&!m_sentinel){
+    if(sid!=m_call){stopAudio();m_call=sid;m_sequence=0;m_audioPoll.start();}
+    m_message.clear();
+   }else{
+    m_message=tr("Request sent.");
+   }
+  }
+  emit changed();poll();
+ });
 }
 void RelayClient::control(const QString&id,const QString&action){
  if(action=="mute"||action=="disconnect"||action=="decline")stopCapture();
@@ -60,6 +71,7 @@ void RelayClient::fetch(const QString&id){
  });
 }
 void RelayClient::talk(bool held){
+ if(held&&m_held&&(m_source||active()))return;
  const auto epoch=++m_talkEpoch;
  m_held=held;
  emit changed();
@@ -67,12 +79,13 @@ void RelayClient::talk(bool held){
  if(!active()||m_sentinel){m_held=false;emit changed();return;}
  QMicrophonePermission permission;
  const auto status=qApp->checkPermission(permission);
- if(status==Qt::PermissionStatus::Undetermined){qApp->requestPermission(permission,this,[this,epoch](const QPermission&p){if(p.status()==Qt::PermissionStatus::Granted&&m_held&&epoch==m_talkEpoch)talk(true);});return;}
+ if(status==Qt::PermissionStatus::Undetermined){qApp->requestPermission(permission,this,[this,epoch](const QPermission&p){if(p.status()==Qt::PermissionStatus::Granted&&m_held&&epoch==m_talkEpoch){m_held=false;talk(true);}else if(epoch==m_talkEpoch){m_held=false;emit changed();}});return;}
  if(status!=Qt::PermissionStatus::Granted){m_held=false;m_message=tr("Microphone permission is required for push to talk.");emit changed();return;}
  const auto id=m_call;
  send("/v1/relay/session/"+id+"/control",{{"action","talk_start"}},[this,id,epoch](QVariantMap result){
-  if(m_call==id&&epoch==m_talkEpoch&&m_held&&!m_sentinel&&result.value("talker").toString()==m_core->terminalId())capture();
-  else if(!result.isEmpty()&&!m_held&&m_call==id)control(id,"talk_stop");
+  if(m_call==id&&epoch==m_talkEpoch&&m_held&&!m_sentinel&&result.value("talker").toString()==m_core->terminalId()){capture();}
+  else if(!result.isEmpty()&&!m_held&&m_call==id){control(id,"talk_stop");}
+  else if(epoch==m_talkEpoch&&m_held){m_held=false;emit changed();}
  });
 }
 void RelayClient::capture(){

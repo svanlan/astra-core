@@ -523,13 +523,9 @@ def install_nexus_sentinel(app, store, lighting, terminals, headers, read_json, 
         if not isinstance(runtime, dict):
             return []
         waiting = runtime.get("waiting") or {}
-        cursors = (runtime.get("events").cursors if runtime.get("events") else {}) or {}
         found: set[str] = set()
         for tid, pair in list(waiting.items()):
             if isinstance(pair, tuple) and pair[0] == sensor:
-                found.add(_terminal_label(str(tid)))
-        for (tid, _tok, c_sensor) in list(cursors.keys()):
-            if c_sensor == sensor:
                 found.add(_terminal_label(str(tid)))
         return sorted(found)
 
