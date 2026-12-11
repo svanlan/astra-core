@@ -32,6 +32,13 @@ MEDIA = re.compile(r"/camera/hls/([A-Za-z0-9_-]{32})([a-f0-9]{32})/"
 CORE_TICKET = re.compile(r"/v1/cameras/hls/([A-Za-z0-9_-]{32})/(playlist\.m3u8|master_playlist\.m3u8)")
 MEDIA_LIMIT = 17 * 1024 * 1024
 MEDIA_SLOTS = BoundedSemaphore(6)
+BRIDGE_PREFIXES = (
+    "v1/media/plex",
+    "v1/media/audio/",
+    "v1/music/",
+    "v1/relay/",
+    "v1/observatory/",
+)
 DIAGNOSTIC_EVENTS = {"startup", "playing", "waiting", "stalled", "media_error", "autoplay_blocked",
                      "reload_same", "renew_ticket", "open_failed", "offline", "foreground"}
 DIAGNOSTIC_LOCK = Lock()
@@ -74,6 +81,8 @@ class TerminalHandler(Handler):
     def operation(self, method):
         url = urlsplit(self.path)
         route = url.path.removeprefix("/mobile-api/terminal")
+        if route.startswith("/bridge/"):
+            return self.handle_bridge(method, route.removeprefix("/bridge/"), url.query)
         media = MEDIA.fullmatch(route) if method in {"GET", "HEAD"} else None
         diagnostic = method == "POST" and route == "/camera/diagnostics"
         if url.query or (not media and not diagnostic and (method == "HEAD" or route not in OPERATIONS
@@ -241,6 +250,64 @@ class TerminalHandler(Handler):
         self.end_headers()
         if self.command != "HEAD":
             self.wfile.write(payload)
+
+    def handle_bridge(self, method, subpath, query):
+        clean = subpath.lstrip("/")
+        if ".." in clean or not any(clean == p or clean.startswith(p) for p in BRIDGE_PREFIXES):
+            return self.reply(404, {"error": "not_found"})
+        opener = build_opener(ProxyHandler({}), NoRedirect())
+        try:
+            check = Request("http://127.0.0.1:18765/session",
+                            headers={"Cookie": self.headers.get("Cookie", "")})
+            with opener.open(check, timeout=2) as session:
+                csrf = json.loads(session.read(256))["csrf_token"]
+        except (OSError, ValueError, KeyError):
+            return self.reply(401, {"error": "authentication_required"})
+
+        body = None
+        if method == "POST":
+            supplied = self.headers.get("X-CSRF-Token", "").encode()
+            if self.headers.get("Origin") != ORIGIN or not hmac.compare_digest(supplied, csrf.encode()):
+                return self.reply(403, {"error": "invalid_origin_or_csrf"})
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                if length < 0 or length > 1024 * 1024:
+                    return self.reply(413, {"error": "request_too_large"})
+                body = self.rfile.read(length) if length else b""
+            except (OSError, ValueError):
+                return self.reply(400, {"error": "invalid_request"})
+
+        cipher = self.server.mobile
+        tname = (self.headers.get("X-Astra-Device-Name") or "VANGUARD")[:32]
+        token = cipher.encrypt(json.dumps({"path": clean, "tid": "mobile-terminal", "tname": tname}).encode()).decode("ascii")
+        target = f"{CORE}/v1/mobile/bridge/{clean}" + (f"?{query}" if query else "")
+        headers = {"X-Astra-Mobile-Bridge": token}
+        for hdr in ("Range", "Content-Type", "Accept"):
+            val = self.headers.get(hdr)
+            if val:
+                headers[hdr] = val
+        req = Request(target, data=body, method=method, headers=headers)
+        try:
+            resp = opener.open(req, timeout=30)
+        except HTTPError as exc:
+            resp = exc
+        except OSError:
+            return self.reply(502, {"error": "bridge_unavailable"})
+
+        with resp:
+            self.send_response(resp.code)
+            for hdr in ("Content-Type", "Content-Length", "Content-Range", "Accept-Ranges"):
+                val = resp.headers.get(hdr)
+                if val:
+                    self.send_header(hdr, val)
+            self.send_header("Cache-Control", "private, no-store")
+            self.end_headers()
+            if method != "HEAD":
+                while True:
+                    chunk = resp.read(65536)
+                    if not chunk:
+                        break
+                    self.wfile.write(chunk)
 
     def do_HEAD(self):
         self.operation("HEAD")

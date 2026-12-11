@@ -1,4 +1,4 @@
-const CACHE_NAME = "astra-mobile-2100-greenfield-v5";
+const CACHE_NAME = "astra-mobile-2100-full-v6";
 const SHELL_ASSETS = [
   "/",
   "/index.html",
@@ -6,6 +6,7 @@ const SHELL_ASSETS = [
   "/app.css",
   "/app.js",
   "/visuals.js",
+  "/media_bridge.js",
   "/manifest.webmanifest",
   "/icons/icon-180.png",
   "/icons/icon-192.png",

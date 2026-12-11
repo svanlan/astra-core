@@ -1,6 +1,7 @@
 """Fixed, encrypted FILES-to-CORE operations for the mobile TERMINAL."""
 import asyncio
 import json
+import os
 from pathlib import Path
 import re
 import time
@@ -9,7 +10,8 @@ from uuid import UUID
 
 from cryptography.fernet import Fernet, InvalidToken
 from fastapi import Request
-from fastapi.responses import Response
+from fastapi.responses import Response, StreamingResponse
+import httpx
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from .downloads import ARR_SERVICES, HASH_RE, TORRENT_ACTIONS, AddMediaRequest
@@ -209,3 +211,72 @@ def install(app, lighting, router, admin):
             return reply({"error": exc.code}, exc.status)
         except TimeoutError:
             return reply({"error": "command_timeout"}, 504)
+
+    BRIDGE_PREFIXES = (
+        "v1/media/plex",
+        "v1/media/audio/",
+        "v1/music/",
+        "v1/relay/",
+        "v1/observatory/",
+    )
+
+    @app.api_route("/v1/mobile/bridge/{subpath:path}", methods=["GET", "HEAD", "POST"], include_in_schema=False)
+    async def mobile_bridge(request: Request, subpath: str):
+        if request.client is None or request.client.host != SOURCE:
+            return Response(status_code=403)
+        clean = subpath.lstrip("/")
+        if ".." in clean or not any(clean == p or clean.startswith(p) for p in BRIDGE_PREFIXES):
+            return Response(status_code=404)
+        token = request.headers.get("x-astra-mobile-bridge", "")
+        if not token:
+            return Response(status_code=401)
+        try:
+            cipher = Fernet(KEY.read_bytes().strip())
+            meta = json.loads(cipher.decrypt(token.encode("ascii"), ttl=45))
+            if meta.get("path") != clean:
+                return Response(status_code=403)
+        except (OSError, ValueError, InvalidToken):
+            return Response(status_code=401)
+
+        api_key = os.environ.get("ASTRA_API_KEY", "").strip()
+        tid = re.sub(r"[^A-Za-z0-9_-]", "", str(meta.get("tid") or "mobile-terminal"))[:48] or "mobile-terminal"
+        tname = str(meta.get("tname") or "VANGUARD")[:32]
+        headers = {
+            "X-Astra-Terminal-Id": tid,
+            "X-Astra-Terminal-Name": tname,
+        }
+        if api_key:
+            headers["Authorization"] = f"Bearer {api_key}"
+        for hdr in ("range", "content-type", "accept"):
+            val = request.headers.get(hdr)
+            if val:
+                headers[hdr] = val
+
+        target = f"http://127.0.0.1:8765/{clean}"
+        if request.url.query:
+            target = f"{target}?{request.url.query}"
+        body = await request.body() if request.method == "POST" else None
+
+        client = httpx.AsyncClient(timeout=httpx.Timeout(30.0, read=120.0))
+        try:
+            req = client.build_request(request.method, target, headers=headers, content=body)
+            upstream = await client.send(req, stream=True)
+        except httpx.HTTPError:
+            await client.aclose()
+            return Response(status_code=502)
+
+        resp_headers = {"Cache-Control": "private, no-store"}
+        for hdr in ("content-type", "content-length", "content-range", "accept-ranges"):
+            val = upstream.headers.get(hdr)
+            if val:
+                resp_headers[hdr] = val
+
+        async def body_iter():
+            try:
+                async for chunk in upstream.aiter_bytes(65536):
+                    yield chunk
+            finally:
+                await upstream.aclose()
+                await client.aclose()
+
+        return StreamingResponse(body_iter(), status_code=upstream.status_code, headers=resp_headers)

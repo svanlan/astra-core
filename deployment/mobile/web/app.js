@@ -1,6 +1,8 @@
-/* ASTRA MOBILE — YEAR 2100 HOLOGRAPHIC OS (Greenfield Rewrite)
- * Pure light-field UI for iPhone 16 Pro & Apple Room Terminals.
- * Connects to all real FILES/CORE endpoints with zero legacy UI code.
+/* ASTRA MOBILE — YEAR 2100 HOLOGRAPHIC OS (Full Feature Parity)
+ * Pure 2100 light-field UI for iPhone 16 Pro & Apple Room Terminals.
+ * Real HLS Cameras, All-Cameras view, Plex Library & Video Playback,
+ * Loveline & Space Radio Audio Streaming, Real RELAY Push-to-Talk Intercom,
+ * Home Assistant 2051 Photonic Deck, Clock Studio, Ambient Art & Full Settings.
  */
 
 import {
@@ -13,6 +15,19 @@ import {
   drawAstrolabe,
   drawPlasmaWave,
 } from "./visuals.js";
+import {
+  getDeviceHex,
+  bridgeUrl,
+  bridgeGet,
+  bridgePost,
+  getAudioPlayer,
+  playAudioStream,
+  stopAudioStream,
+  mountCameraVideo,
+  resetCameraVideo,
+  startRelayMic,
+  stopRelayMic,
+} from "./media_bridge.js";
 
 const STORAGE_PREFS = "astra_mobile_2100_prefs_v1";
 const STORAGE_TIMERS = "astra_mobile_2100_timers_v1";
@@ -58,22 +73,26 @@ const state = {
   authenticated: false,
   csrfToken: "",
   mode: "terminal",
-  terminalScreen: "command", // command | lighting | voice | entertainment | downloads | apps | clock | relay | settings | cameras
-  nexusTab: "home",          // home | incidents | status | alerts
+  terminalScreen: "command",
+  nexusTab: "home",
   offline: !navigator.onLine,
   health: null,
   incidents: [],
   loginError: "",
   loginBusy: false,
   subscriptionId: localStorage.getItem(STORAGE_SUB) || "",
-  pushNotice: "",
   prefs: {
     deviceName: "VANGUARD",
+    roomName: "Mobile Terminal",
     profile: "Family",
     theme: "obsidian",
+    homeLayout: "guardian",
     clock24h: false,
     reducedMotion: false,
     wake: true,
+    volume: 85,
+    cameraDefaultMuted: true,
+    relayInstant: true,
     ambientEnabled: false,
     ambientTimeoutMin: 5,
     ambientArt: "atomic",
@@ -90,6 +109,7 @@ const state = {
   activeCameraId: "",
   cameraUrl: "",
   cameraMuted: true,
+  cameraLoading: false,
   cameraError: "",
   sentinel: {
     armed: false,
@@ -101,9 +121,14 @@ const state = {
   envTab: "lights",
   entTab: "music",
   clockTab: "timers",
+  // Real Plex state
+  plex: { loaded: false, loading: false, sections: [], items: [], continueList: [], query: "", activeSection: "", playingUrl: "", playingTitle: "", error: "" },
+  // Real Loveline / Audio state
+  audio: { source: "", title: "SOLARIS ECHO", sub: "Space Radio · Loveline · Audio", playing: false, lovelineStatus: null, error: "" },
+  // Real RELAY state
+  relay: { peers: [], targetId: "", targetName: "ATLAS", live: false, status: "Ready — hold TALK to transmit", sid: "" },
+  // Real Downloads state
   downloads: null,
-  dlQuery: "",
-  dlResults: [],
   turns: [],
   draft: "",
   thinking: false,
@@ -114,12 +139,12 @@ const state = {
   newTimer: { h: 0, m: 10, s: 0, label: "" },
   newAlarm: { h: 7, m: 0, label: "Morning", days: [1, 2, 3, 4, 5] },
   stopwatch: { running: false, elapsedMs: 0, startedAt: 0, laps: [] },
-  relayTarget: "ATLAS",
-  relayLive: false,
   ambientOpen: false,
-  lastActive: Date.now(),
   wakeLock: null,
 };
+
+const isPreview = () => (location.hostname === "127.0.0.1" || location.hostname === "localhost")
+  && new URLSearchParams(location.search).get("preview") === "1";
 
 /* ---------- DOM & Format Helpers ---------- */
 function el(tag, attrs = {}, ...children) {
@@ -201,7 +226,7 @@ async function syncWakeLock() {
   } catch (_) {}
 }
 
-/* ---------- API Layer (FILES <-> CORE) ---------- */
+/* ---------- API Layer ---------- */
 async function apiGet(path) {
   const res = await fetch(path, { credentials: "same-origin", cache: "no-store" });
   const data = await res.json().catch(() => ({}));
@@ -217,8 +242,7 @@ async function apiPost(path, body, csrf = true) {
 }
 
 async function checkSession() {
-  // Support ?preview=1 ONLY on localhost for local visual verification
-  if ((location.hostname === "127.0.0.1" || location.hostname === "localhost") && new URLSearchParams(location.search).get("preview") === "1") {
+  if (isPreview()) {
     state.authenticated = true;
     state.health = { core: "online", data_state: "current" };
     state.home = {
@@ -242,14 +266,6 @@ async function checkSession() {
       { id: "tmr_pasta", label: "Pasta Timer", totalSec: 600, remainingSec: 258, running: true, endsAt: Date.now() + 258000 },
       { id: "tmr_laundry", label: "Laundry", totalSec: 1800, remainingSec: 1720, running: true, endsAt: Date.now() + 1720000 },
     ];
-    state.downloads = {
-      vpn: { protected: true, label: "VPN Protected" },
-      transfer: { dl_info_speed: 18350080, up_info_speed: 1258291 },
-      torrents: [
-        { hash: "a1", name: "Dune Part Two (2024) 4K HDR", progress: 0.42, state: "downloading", dlspeed: 18350080 },
-        { hash: "a2", name: "Andor S02E05 2160p", progress: 0.67, state: "uploading", dlspeed: 0 },
-      ],
-    };
     return true;
   }
   try {
@@ -257,6 +273,7 @@ async function checkSession() {
     if (res.ok && res.data.authenticated) {
       state.authenticated = true;
       state.csrfToken = res.data.csrf_token || "";
+      state.cameraMuted = state.prefs.cameraDefaultMuted !== false;
       return true;
     }
   } catch (_) {
@@ -267,7 +284,7 @@ async function checkSession() {
 }
 
 async function refreshAll() {
-  if (!state.authenticated || location.hostname === "127.0.0.1" || location.hostname === "localhost") return;
+  if (!state.authenticated || isPreview()) return;
   try {
     const [h, inc, home, cams] = await Promise.all([
       apiGet("/mobile-api/health"),
@@ -279,11 +296,12 @@ async function refreshAll() {
     if (inc.ok) state.incidents = inc.data.incidents || [];
     if (home.ok && home.data?.areas) state.home = home.data;
     if (cams.ok && Array.isArray(cams.data?.cameras)) {
-      state.cameras = cams.data.cameras;
-      if (!state.activeCameraId && state.cameras.length) {
-        const chosen = state.cameras.find(c => c.id === state.defaultCamera) || state.cameras[0];
-        state.activeCameraId = chosen.id;
-        openCameraStream(chosen.id);
+      // Deduplicate dead _hd_stream/_sd_stream aliases
+      state.cameras = cams.data.cameras.filter(c => c.stream !== false && !/_(?:hd|sd)_stream$/i.test(c.id || ""));
+      if (!state.cameras.length) state.cameras = cams.data.cameras;
+      const desired = state.cameras.find(c => c.id === state.defaultCamera) || state.cameras[0];
+      if (desired && (!state.cameraUrl || state.activeCameraId !== desired.id)) {
+        openCameraStream(desired.id);
       }
     }
     state.offline = false;
@@ -295,25 +313,31 @@ async function refreshAll() {
 }
 
 async function openCameraStream(entityId) {
-  if (!entityId || location.hostname === "127.0.0.1" || location.hostname === "localhost") return;
+  if (!entityId || isPreview() || state.cameraLoading) return;
   state.activeCameraId = entityId;
   state.defaultCamera = entityId;
+  state.cameraLoading = true;
+  state.cameraError = "";
   try { localStorage.setItem(STORAGE_CAM, entityId); } catch (_) {}
   try {
-    const res = await apiPost(terminalApi + "/camera/play", { entity: entityId });
+    const res = await apiPost(terminalApi + "/camera/play", { entity: entityId, device: getDeviceHex() });
     if (res.ok && res.data?.path) {
       state.cameraUrl = res.data.path;
       state.cameraError = "";
-      render();
+    } else {
+      state.cameraError = res.data?.error || "Camera stream unavailable";
     }
   } catch (_) {
-    state.cameraError = "Stream unavailable";
+    state.cameraError = "Camera stream failed";
+  } finally {
+    state.cameraLoading = false;
+    render();
   }
 }
 
 async function setLight(entityId, change) {
   if (state.lightBusy) return;
-  if (location.hostname === "127.0.0.1" || location.hostname === "localhost") {
+  if (isPreview()) {
     for (const a of state.home?.areas || []) {
       for (const l of a.lights || []) {
         if (l.entity_id === entityId) {
@@ -338,17 +362,163 @@ async function setLight(entityId, change) {
 }
 
 async function loadDownloads() {
-  if (location.hostname === "127.0.0.1" || location.hostname === "localhost") return;
+  if (isPreview()) return;
   const res = await apiGet(terminalApi + "/downloads");
   if (res.ok) { state.downloads = res.data; render(); }
 }
 
+async function loadPlex(force = false) {
+  if (isPreview() || (state.plex.loaded && !force) || state.plex.loading) return;
+  state.plex.loading = true; state.plex.error = ""; render();
+  try {
+    const [ov, cont] = await Promise.all([
+      bridgeGet("v1/media/plex", state.prefs.deviceName),
+      bridgeGet("v1/media/plex/continue", state.prefs.deviceName),
+    ]);
+    if (ov.ok) {
+      state.plex.sections = ov.data.sections || ov.data.libraries || [];
+      state.plex.items = ov.data.recent || ov.data.items || [];
+      state.plex.loaded = true;
+    } else {
+      state.plex.error = "Plex bridge unavailable — deploy updated Core & FILES bridge.";
+    }
+    if (cont.ok) state.plex.continueList = cont.data.items || cont.data.continue || [];
+  } catch (_) {
+    state.plex.error = "Unable to reach Plex library.";
+  } finally {
+    state.plex.loading = false;
+    render();
+  }
+}
+
+async function browsePlexSection(sec) {
+  if (isPreview()) return;
+  state.plex.loading = true; state.plex.activeSection = sec.title || sec.key; render();
+  const res = await bridgeGet(`v1/media/plex/browse/${encodeURIComponent(sec.type || "movie")}/${encodeURIComponent(sec.key)}/0`, state.prefs.deviceName);
+  if (res.ok) state.plex.items = res.data.items || [];
+  state.plex.loading = false;
+  render();
+}
+
+async function searchPlex(query) {
+  if (isPreview() || !query.trim()) return;
+  state.plex.loading = true; render();
+  const res = await bridgePost("v1/media/plex/search", { query: query.trim() }, state.csrfToken, state.prefs.deviceName);
+  if (res.ok) state.plex.items = res.data.items || res.data.results || [];
+  state.plex.loading = false;
+  render();
+}
+
+async function playPlexItem(item) {
+  if (isPreview()) return;
+  const id = item.id || item.rating_key || item.key;
+  if (!id) return;
+  stopAudioStream();
+  state.audio.playing = false;
+  const res = await bridgePost(`v1/media/plex/play/${encodeURIComponent(id)}`, {}, state.csrfToken, state.prefs.deviceName);
+  if (res.ok && res.data?.path) {
+    state.plex.playingUrl = bridgeUrl(res.data.path);
+    state.plex.playingTitle = item.title || "Plex Playback";
+    render();
+  } else {
+    state.plex.error = res.data?.message || "Could not start Plex playback.";
+    render();
+  }
+}
+
+async function startLoveline() {
+  state.audio.error = "";
+  if (isPreview()) { state.audio.playing = true; state.audio.title = "LOVELINE ARCHIVE"; render(); return; }
+  const res = await bridgePost("v1/music/loveline/play", {}, state.csrfToken, state.prefs.deviceName);
+  if (res.ok) {
+    const st = await bridgeGet("v1/music/loveline/status", state.prefs.deviceName);
+    const ep = st.ok ? (st.data?.episode?.title || st.data?.title || "Loveline Stream") : "Loveline Stream";
+    const streamPath = res.data?.stream_path || res.data?.path || "v1/media/audio/loveline";
+    state.audio.source = "loveline";
+    state.audio.title = ep;
+    state.audio.sub = "Loveline · Streaming Live";
+    state.audio.playing = true;
+    await playAudioStream(bridgeUrl(streamPath), state.prefs.volume / 100);
+  } else {
+    state.audio.error = "Loveline stream unavailable.";
+  }
+  render();
+}
+
+async function startSpaceRadio() {
+  state.audio.error = "";
+  state.audio.source = "space_radio";
+  state.audio.title = "SPACE RADIO";
+  state.audio.sub = "Deep-Space Ambient Stream";
+  state.audio.playing = true;
+  if (!isPreview()) await playAudioStream(bridgeUrl("v1/media/audio/space_radio"), state.prefs.volume / 100);
+  render();
+}
+
+async function refreshRelayPeers() {
+  if (isPreview()) return;
+  const res = await bridgePost("v1/relay/state", { sentinel: state.sentinel.armed, busy: false, activity: state.terminalScreen, build: 118 }, state.csrfToken, state.prefs.deviceName);
+  if (res.ok && Array.isArray(res.data?.peers)) {
+    state.relay.peers = res.data.peers;
+    if (!state.relay.targetId && state.relay.peers.length) {
+      state.relay.targetId = state.relay.peers[0].id;
+      state.relay.targetName = state.relay.peers[0].name;
+    }
+    render();
+  }
+}
+
+async function beginRelayPtt() {
+  if (state.relay.live) return;
+  state.relay.live = true;
+  state.relay.status = `Recording for ${state.relay.targetName}…`;
+  render();
+  if (isPreview()) return;
+  try {
+    await startRelayMic();
+    if (state.relay.targetId) {
+      const req = await bridgePost("v1/relay/request", {
+        target: state.relay.targetId,
+        kind: "intercom",
+        instant: Boolean(state.prefs.relayInstant),
+      }, state.csrfToken, state.prefs.deviceName);
+      if (req.ok && req.data?.id) state.relay.sid = req.data.id;
+    }
+  } catch (_) {
+    state.relay.live = false;
+    state.relay.status = "Microphone permission required in Safari.";
+    render();
+  }
+}
+
+async function endRelayPtt() {
+  if (!state.relay.live) return;
+  state.relay.live = false;
+  state.relay.status = `Transmitting audio to ${state.relay.targetName}…`;
+  render();
+  if (isPreview()) { state.relay.status = "Ready — hold TALK to transmit"; render(); return; }
+  const wav = await stopRelayMic();
+  if (wav && state.relay.sid) {
+    const res = await bridgePost(`v1/relay/session/${encodeURIComponent(state.relay.sid)}/audio`, null, state.csrfToken, state.prefs.deviceName, wav, "audio/wav");
+    state.relay.status = res.ok ? `Delivered to ${state.relay.targetName}` : "RELAY delivery failed";
+  } else {
+    state.relay.status = state.relay.targetId ? "No audio captured" : "Select an online tablet first";
+  }
+  render();
+}
+
 async function toggleSentinel() {
   state.sentinel.armed = !state.sentinel.armed;
-  state.sentinel.entity = state.activeCameraId || state.cameras[0]?.id || "";
+  state.sentinel.entity = state.sentinel.entity || state.activeCameraId || state.cameras[0]?.id || "";
   saveJson(STORAGE_SENTINEL, state.sentinel);
-  if (state.sentinel.armed && state.sentinel.entity && location.hostname !== "127.0.0.1") {
-    apiPost(terminalApi + "/camera/listen", { entity: state.sentinel.entity, ack: "0" }).catch(() => {});
+  if (state.sentinel.armed && state.sentinel.entity && !isPreview()) {
+    apiPost(terminalApi + "/camera/listen", {
+      entity: state.sentinel.entity,
+      device: getDeviceHex(),
+      arm: getDeviceHex(),
+      core_session: "",
+      ack: "0",
+    }).catch(() => {});
   }
   render();
 }
@@ -409,20 +579,17 @@ function renderLogin() {
   );
 }
 
-function renderHome() {
-  const rooms = (state.home?.areas || []).filter(r => r.count).slice(0, 2);
+function buildCameraHoloBox() {
   const camName = state.cameras.find(c => c.id === state.activeCameraId)?.name || "LIVE VIEW";
-
-  const camBox = el("div", { className: "cam-holo-wrap" },
-    state.cameraUrl
-      ? el("video", { src: state.cameraUrl, autoplay: "true", playsinline: "true", muted: state.cameraMuted ? "true" : null })
-      : el("div", { className: "cam-placeholder" }, el("span", { text: camName })),
+  const box = el("div", { id: "cam-holo-mount", className: "cam-holo-wrap" },
+    !state.cameraUrl ? el("div", { className: "cam-placeholder" },
+      el("span", { text: state.cameraLoading ? `CONNECTING ${camName}…` : (state.cameraError || camName) })) : null,
     el("span", { className: "cam-bracket tl" }),
     el("span", { className: "cam-bracket tr" }),
     el("span", { className: "cam-bracket bl" }),
     el("span", { className: "cam-bracket br" }),
     el("div", { className: "cam-hud-top" },
-      el("span", { className: "cam-live-tag" }, el("span", { className: "cam-live-dot" }), "LIVE"),
+      el("span", { className: "cam-live-tag" }, el("span", { className: "cam-live-dot" }), camName),
       el("button", {
         type: "button", className: "cam-sentinel-tag",
         text: state.sentinel.armed ? "SENTINEL · ARMED" : "SENTINEL",
@@ -435,28 +602,38 @@ function renderHome() {
         text: state.cameraMuted ? "🔇 MUTED" : "🔊 AUDIO",
         onClick: () => { state.cameraMuted = !state.cameraMuted; render(); },
       }),
-      state.cameras.length > 1 ? el("button", {
-        type: "button", className: "cam-hud-btn", text: "SWITCH ↻",
-        onClick: () => {
-          const idx = state.cameras.findIndex(c => c.id === state.activeCameraId);
-          const next = state.cameras[(idx + 1) % state.cameras.length];
-          if (next) openCameraStream(next.id);
-        },
-      }) : null
+      el("div", { className: "row-wrap" },
+        state.cameras.length > 1 ? el("button", {
+          type: "button", className: "cam-hud-btn", text: "NEXT ↻",
+          onClick: () => {
+            const idx = state.cameras.findIndex(c => c.id === state.activeCameraId);
+            const next = state.cameras[(idx + 1) % state.cameras.length];
+            if (next) { resetCameraVideo(); openCameraStream(next.id); }
+          },
+        }) : null,
+        el("button", {
+          type: "button", className: "cam-hud-btn", text: "ALL ⊞",
+          onClick: () => { state.envTab = "cameras"; go("lighting"); },
+        })
+      )
     )
   );
+  if (state.cameraUrl) mountCameraVideo(box, state.cameraUrl, state.cameraMuted);
+  return box;
+}
 
+function renderHome() {
+  const rooms = (state.home?.areas || []).filter(r => r.count).slice(0, 2);
   const bulbCol = el("div", { className: "bulb-orbit-col" },
     ...rooms.map((r, idx) => {
       const lit = r.on > 0;
       const pct = lit ? Math.round(r.lights.filter(l => l.state === "on").reduce((s, l) => s + (l.brightness_percent ?? 100), 0) / Math.max(1, r.on)) : 0;
-      const halo = el("span", { className: "bulb-halo" }, bulbSvg(lit, 42));
       return el("button", {
         type: "button",
         className: "float-bulb-btn" + (lit ? " is-lit" : "") + (idx === 1 ? " stagger" : ""),
         onClick: () => { if (r.lights[0]) setLight(r.lights[0].entity_id, { power: !lit }); },
       },
-        halo,
+        el("span", { className: "bulb-halo" }, bulbSvg(lit, 42)),
         el("div", {},
           el("div", { className: "bulb-room-name", text: r.name }),
           el("div", { className: "bulb-room-pct", text: lit ? `${pct}%` : "OFF" })
@@ -467,7 +644,7 @@ function renderHome() {
 
   const relayBtn = el("button", {
     type: "button", className: "relay-sonar-btn", "aria-label": "Open RELAY Intercom",
-    onClick: () => go("relay"),
+    onClick: () => { go("relay"); refreshRelayPeers(); },
   },
     el("canvas", { id: "relay-sonar", className: "relay-sonar-canvas", width: 236, height: 236 }),
     el("span", { className: "relay-sonar-lbl", text: "RELAY" })
@@ -478,26 +655,44 @@ function renderHome() {
       el("canvas", { id: "core-canvas", className: "core-canvas", width: 740, height: 348 }),
       el("div", { className: "core-label", text: state.thinking ? "ASTRA · REASONING" : "ASTRA · INTELLIGENCE ACTIVE" })
     ),
-    camBox,
+    buildCameraHoloBox(),
     el("div", { className: "home-lower-field" }, bulbCol, relayBtn)
   );
 }
 
 function renderEnvironment() {
+  const tabs = el("div", { className: "beam-tabs" },
+    el("button", { type: "button", className: "beam-tab", "aria-pressed": String(state.envTab === "lights"), text: "Photonic Deck", onClick: () => { state.envTab = "lights"; render(); } }),
+    el("button", { type: "button", className: "beam-tab", "aria-pressed": String(state.envTab === "cameras"), text: `All Cameras (${state.cameras.length})`, onClick: () => { state.envTab = "cameras"; render(); } })
+  );
+
+  if (state.envTab === "cameras") {
+    return el("section", { className: "screen" },
+      tabs,
+      buildCameraHoloBox(),
+      el("div", { className: "hex-grid" },
+        ...state.cameras.map(c => el("button", {
+          type: "button", className: "hex-pod",
+          onClick: () => { resetCameraVideo(); openCameraStream(c.id); },
+        },
+          el("span", { text: c.id === state.activeCameraId ? "●" : "○" }),
+          el("div", {}, el("strong", { text: c.name }), el("small", { text: c.id === state.defaultCamera ? "Home Camera" : "Tap to View" }))
+        ))
+      )
+    );
+  }
+
   const rooms = (state.home?.areas || []).filter(r => r.count);
   const allLights = rooms.flatMap(r => r.lights || []);
   const lit = allLights.filter(l => l.state === "on");
   const avg = lit.length ? Math.round(lit.reduce((s, l) => s + (l.brightness_percent ?? 100), 0) / lit.length) : 0;
-
   const applyAll = async (pct) => {
-    for (const l of allLights.slice(0, 6)) {
-      await setLight(l.entity_id, pct <= 0 ? { power: false } : { brightness: pct });
-    }
+    for (const l of allLights.slice(0, 6)) await setLight(l.entity_id, pct <= 0 ? { power: false } : { brightness: pct });
   };
-
   const firstDim = allLights.find(l => l.can_dim);
 
   return el("section", { className: "screen" },
+    tabs,
     el("div", { className: "env-reactor-stage" },
       el("canvas", { id: "reactor-canvas", className: "reactor-canvas", width: 440, height: 412, "data-pct": avg }),
       el("div", { className: "reactor-center-txt" },
@@ -511,12 +706,10 @@ function renderEnvironment() {
     ),
     createIsometricHouseSvg(rooms),
     el("div", { className: "env-bottom-row" },
-      el("div", { className: "row-wrap" },
-        el("input", {
-          type: "range", min: 0, max: 100, value: avg, className: "plasma-slider", "aria-label": "Master brightness",
-          onChange: e => { if (firstDim) setLight(firstDim.entity_id, Number(e.target.value) <= 0 ? { power: false } : { brightness: Number(e.target.value) }); },
-        })
-      ),
+      el("input", {
+        type: "range", min: 0, max: 100, value: avg, className: "plasma-slider", "aria-label": "Master brightness",
+        onChange: e => { if (firstDim) setLight(firstDim.entity_id, Number(e.target.value) <= 0 ? { power: false } : { brightness: Number(e.target.value) }); },
+      }),
       el("div", { className: "spectrum-row" },
         ...["so-1", "so-2", "so-3", "so-4", "so-5"].map(c => el("button", { type: "button", className: `spec-orb ${c}`, "aria-label": "Chromatic preset", onClick: () => applyAll(75) }))
       )
@@ -631,7 +824,6 @@ function renderClock() {
     );
   }
 
-  // Stopwatch
   const sw = state.stopwatch;
   const ms = sw.running ? sw.elapsedMs + (Date.now() - sw.startedAt) : sw.elapsedMs;
   return el("section", { className: "screen" },
@@ -674,7 +866,7 @@ function renderTerminalDownloads() {
         el("strong", { text: t.name }),
         el("span", { className: "micro", text: `${Math.round((t.progress || 0) * 100)}%` })
       ),
-      el("div", { className: "dl-bar" }, el("div", { className: "dl-fill", style: null }))
+      el("div", { className: "dl-bar" }, el("div", { className: "dl-fill" }))
     ))
   );
 }
@@ -684,37 +876,86 @@ function renderEntertainment() {
     ...[["cinema", "Cinema"], ["music", "Music"], ["space", "Space"], ["downloads", "Transfers"]].map(([k, lbl]) =>
       el("button", {
         type: "button", className: "beam-tab", "aria-pressed": String(state.entTab === k), text: lbl,
-        onClick: () => { state.entTab = k; if (k === "downloads") loadDownloads(); render(); },
+        onClick: () => {
+          state.entTab = k;
+          if (k === "downloads") loadDownloads();
+          if (k === "cinema") loadPlex();
+          render();
+        },
       })
     )
   );
 
-  if (state.entTab === "downloads") {
-    return el("section", { className: "screen" }, tabs, renderTerminalDownloads());
+  if (state.entTab === "downloads") return el("section", { className: "screen" }, tabs, renderTerminalDownloads());
+
+  if (state.entTab === "cinema") {
+    const px = state.plex;
+    const searchForm = el("form", {
+      className: "row-between",
+      onSubmit: e => { e.preventDefault(); searchPlex(px.query); },
+    },
+      el("input", { type: "text", className: "holo-input", value: px.query, placeholder: "Search Plex movies & shows…", onInput: e => { px.query = e.target.value; } }),
+      el("button", { type: "submit", className: "holo-btn primary", text: "Go" })
+    );
+
+    return el("section", { className: "screen" },
+      tabs,
+      px.playingUrl ? el("div", { className: "holo-pane" },
+        el("div", { className: "row-between" },
+          el("strong", { text: px.playingTitle }),
+          el("button", { type: "button", className: "chip", text: "Close", onClick: () => { px.playingUrl = ""; render(); } })
+        ),
+        el("video", { src: px.playingUrl, controls: "true", autoplay: "true", playsinline: "true" })
+      ) : null,
+      searchForm,
+      px.sections.length ? el("div", { className: "row-wrap" },
+        ...px.sections.map(s => el("button", {
+          type: "button", className: "chip" + (px.activeSection === (s.title || s.key) ? " active" : ""),
+          text: s.title || s.name,
+          onClick: () => browsePlexSection(s),
+        }))
+      ) : null,
+      px.error ? el("p", { className: "ent-sub", text: px.error }) : null,
+      px.loading ? el("p", { className: "ent-sub", text: "Loading Plex library…" }) : null,
+      el("div", { className: "swatch-grid" },
+        ...(px.items.length ? px.items : px.continueList).slice(0, 16).map(item => el("button", {
+          type: "button", className: "art-card",
+          onClick: () => playPlexItem(item),
+        },
+          el("img", { src: item.art || item.thumb ? bridgeUrl(`v1/media/plex/artwork/${String(item.thumb || item.art).replace(/^\/+/, "")}`) : "/ambient/atomic.jpg", alt: item.title || "Plex title" }),
+          el("span", { text: item.title || "Play" })
+        ))
+      )
+    );
   }
 
-  const ask = (q) => { state.draft = q; go("voice"); };
-  const imgSrc = state.entTab === "cinema" ? "/ambient/atomic.jpg" : state.entTab === "space" ? "/ambient/heliopause.jpg" : "/ambient/deepspace.jpg";
   const dlSpeed = state.downloads?.transfer?.dl_info_speed ? `${(state.downloads.transfer.dl_info_speed / 1048576).toFixed(1)} MB/s · VPN` : "VPN Active";
 
   return el("section", { className: "screen" },
     tabs,
     el("div", { className: "prism-stage" },
-      el("div", { className: "prism-holo-box" }, el("img", { src: imgSrc, alt: "Holographic projection" })),
+      el("div", { className: "prism-holo-box" }, el("img", { src: state.entTab === "space" ? "/ambient/heliopause.jpg" : "/ambient/deepspace.jpg", alt: "Holographic projection" })),
       el("div", { className: "emitter-base", "aria-hidden": "true" }),
       el("canvas", { id: "wave-canvas", className: "wave-canvas", width: 740, height: 136 }),
-      el("h2", { className: "ent-title", text: state.entTab === "cinema" ? "PLEX CINEMA" : state.entTab === "space" ? "OBSERVATORY" : "SOLARIS ECHO" }),
-      el("p", { className: "ent-sub", text: state.entTab === "cinema" ? "Household Media Vault" : state.entTab === "space" ? "Deep-Space Telemetry" : "Space Radio · Household Audio" }),
+      el("h2", { className: "ent-title", text: state.audio.title }),
+      el("p", { className: "ent-sub", text: state.audio.error || state.audio.sub }),
       el("div", { className: "orb-transport" },
-        el("button", { type: "button", className: "orb-btn", "aria-label": "Previous", text: "⏮", onClick: () => ask("Previous track") }),
-        el("button", { type: "button", className: "orb-btn main", "aria-label": "Play or Pause", text: "⏸", onClick: () => ask("Play Space Radio") }),
-        el("button", { type: "button", className: "orb-btn", "aria-label": "Next", text: "⏭", onClick: () => ask("Next track") })
+        el("button", { type: "button", className: "orb-btn", "aria-label": "Space Radio", text: "⏮", onClick: startSpaceRadio }),
+        el("button", {
+          type: "button", className: "orb-btn main", "aria-label": "Play or Pause",
+          text: state.audio.playing ? "⏸" : "▶",
+          onClick: () => {
+            if (state.audio.playing) { stopAudioStream(); state.audio.playing = false; render(); }
+            else startLoveline();
+          },
+        }),
+        el("button", { type: "button", className: "orb-btn", "aria-label": "Next Loveline", text: "⏭", onClick: startLoveline })
       )
     ),
     el("div", { className: "hex-grid" },
-      el("button", { type: "button", className: "hex-pod", onClick: () => ask("Play Space Radio") }, el("span", { text: "📡" }), el("div", {}, el("strong", { text: "Space Radio" }))),
-      el("button", { type: "button", className: "hex-pod", onClick: () => ask("What movies are on Plex?") }, el("span", { text: "🎬" }), el("div", {}, el("strong", { text: "Plex Cinema" }))),
-      el("button", { type: "button", className: "hex-pod", onClick: () => ask("Play Loveline") }, el("span", { text: "♡" }), el("div", {}, el("strong", { text: "Loveline" }))),
+      el("button", { type: "button", className: "hex-pod", onClick: startSpaceRadio }, el("span", { text: "📡" }), el("div", {}, el("strong", { text: "Space Radio" }))),
+      el("button", { type: "button", className: "hex-pod", onClick: () => { state.entTab = "cinema"; loadPlex(); render(); } }, el("span", { text: "🎬" }), el("div", {}, el("strong", { text: "Plex Cinema" }))),
+      el("button", { type: "button", className: "hex-pod", onClick: startLoveline }, el("span", { text: "♡" }), el("div", {}, el("strong", { text: "Loveline" }), el("small", { text: "Live Stream" }))),
       el("button", { type: "button", className: "hex-pod", onClick: () => { state.entTab = "downloads"; loadDownloads(); render(); } },
         el("span", { text: "⇅" }), el("div", {}, el("strong", { text: "Transfers" }), el("small", { text: dlSpeed })))
     )
@@ -731,7 +972,7 @@ function renderAstra() {
       state.turns.push({ role: "user", text: msg });
       state.draft = ""; state.thinking = true; render();
       let reply = "ASTRA Core processed your request.";
-      if (location.hostname !== "127.0.0.1" && location.hostname !== "localhost") {
+      if (!isPreview()) {
         try {
           const res = await apiPost(terminalApi + "/command", { text: msg });
           reply = res.ok && res.data?.response ? res.data.response : "Core did not return a reply.";
@@ -756,19 +997,29 @@ function renderAstra() {
 }
 
 function renderRelay() {
-  const targets = ["ATLAS", "SOVEREIGN", "ALL ROOMS"];
+  const peers = state.relay.peers.length ? state.relay.peers : [
+    { id: "atlas", name: "ATLAS", online: true },
+    { id: "sovereign", name: "SOVEREIGN", online: true },
+  ];
   return el("section", { className: "screen" },
     el("div", { className: "core-hero" },
-      el("span", { className: "micro", text: "RELAY // HOUSEHOLD INTERCOM" }),
-      el("h2", { className: "ent-title", text: state.relayTarget }),
-      el("div", { className: "row-wrap" }, ...targets.map(t => el("button", { type: "button", className: "chip" + (state.relayTarget === t ? " active" : ""), text: t, onClick: () => { state.relayTarget = t; render(); } }))),
+      el("span", { className: "micro", text: "RELAY // INSTANT INTERCOM" }),
+      el("h2", { className: "ent-title", text: state.relay.targetName }),
+      el("div", { className: "row-wrap" },
+        ...peers.map(p => el("button", {
+          type: "button", className: "chip" + (state.relay.targetName === p.name ? " active" : ""),
+          text: `${p.name}${p.online ? " ●" : ""}`,
+          onClick: () => { state.relay.targetId = p.id; state.relay.targetName = p.name; render(); },
+        }))
+      ),
       el("button", {
-        type: "button", className: "ptt-ring" + (state.relayLive ? " live" : ""),
-        onPointerDown: () => { state.relayLive = true; render(); },
-        onPointerUp: () => { state.relayLive = false; render(); },
-        onPointerCancel: () => { state.relayLive = false; render(); },
-      }, el("span", { text: "🎙" }), el("span", { text: state.relayLive ? "LIVE" : "HOLD TALK" })),
-      el("p", { className: "ent-sub", text: state.relayLive ? `Transmitting to ${state.relayTarget}…` : "Mic stays private until held." })
+        type: "button", className: "ptt-ring" + (state.relay.live ? " live" : ""),
+        onPointerDown: beginRelayPtt,
+        onPointerUp: endRelayPtt,
+        onPointerCancel: endRelayPtt,
+      }, el("span", { text: "🎙" }), el("span", { text: state.relay.live ? "LIVE" : "HOLD TALK" })),
+      el("p", { className: "ent-sub", text: state.relay.status }),
+      el("button", { type: "button", className: "chip", text: "Refresh Tablets", onClick: refreshRelayPeers })
     )
   );
 }
@@ -777,11 +1028,12 @@ function renderApps() {
   const items = [
     ["◷", "Clock Studio", () => go("clock")],
     ["✦", "Ambient Art", openAmbient],
-    ["🎙", "RELAY", () => go("relay")],
-    ["⇅", "Transfers", () => { state.entTab = "downloads"; go("entertainment"); }],
-    ["📅", "Agenda & Lunch", () => { state.draft = "What is on my calendar and Jensen's school lunch today?"; go("voice"); }],
-    ["⚙", "Settings", () => go("settings")],
-    ["◈", "NEXUS", () => { state.mode = "nexus"; render(); }],
+    ["🎙", "RELAY Intercom", () => { go("relay"); refreshRelayPeers(); }],
+    ["▣", "All Cameras", () => { state.envTab = "cameras"; go("lighting"); }],
+    ["🎬", "Plex Cinema", () => { state.entTab = "cinema"; loadPlex(); go("entertainment"); }],
+    ["♡", "Loveline", () => { state.entTab = "music"; go("entertainment"); startLoveline(); }],
+    ["⇅", "Transfers", () => { state.entTab = "downloads"; loadDownloads(); go("entertainment"); }],
+    ["⚙", "All Settings", () => go("settings")],
   ];
   return el("section", { className: "screen" },
     el("span", { className: "micro", text: "ASTRA 2100 // APPLICATIONS" }),
@@ -794,9 +1046,41 @@ function renderApps() {
 function renderSettings() {
   const p = state.prefs;
   return el("section", { className: "screen" },
+    // 1. Terminal Identity & Profile
     el("div", { className: "holo-pane" },
-      el("span", { className: "micro", text: "TERMINAL IDENTITY" }),
-      el("input", { type: "text", className: "holo-input", maxlength: 20, value: p.deviceName, placeholder: "VANGUARD", onInput: e => { p.deviceName = e.target.value; savePrefs(); } }),
+      el("span", { className: "micro", text: "1 · TERMINAL IDENTITY & PROFILE" }),
+      el("input", { type: "text", className: "holo-input", maxlength: 20, value: p.deviceName, placeholder: "Terminal Name (e.g. VANGUARD)", onInput: e => { p.deviceName = e.target.value; savePrefs(); } }),
+      el("input", { type: "text", className: "holo-input", maxlength: 28, value: p.roomName, placeholder: "Room Assignment", onInput: e => { p.roomName = e.target.value; savePrefs(); } }),
+      el("div", { className: "row-wrap" },
+        ...["Family", "Adult"].map(prof => el("button", { type: "button", className: "chip" + (p.profile === prof ? " active" : ""), text: `${prof} Profile`, onClick: () => { p.profile = prof; savePrefs(); render(); } }))
+      )
+    ),
+    // 2. Cameras & SENTINEL
+    el("div", { className: "holo-pane" },
+      el("span", { className: "micro", text: "2 · CAMERAS & SENTINEL" }),
+      state.cameras.length ? el("div", { className: "row-wrap" },
+        ...state.cameras.map(c => el("button", {
+          type: "button", className: "chip" + (state.defaultCamera === c.id ? " active" : ""),
+          text: c.name,
+          onClick: () => { resetCameraVideo(); openCameraStream(c.id); },
+        }))
+      ) : el("span", { className: "ent-sub", text: "Loading camera inventory…" }),
+      el("div", { className: "row-wrap" },
+        el("button", { type: "button", className: "chip" + (p.cameraDefaultMuted ? " active" : ""), text: p.cameraDefaultMuted ? "Default Audio: Muted" : "Default Audio: On", onClick: () => { p.cameraDefaultMuted = !p.cameraDefaultMuted; state.cameraMuted = p.cameraDefaultMuted; savePrefs(); render(); } }),
+        el("button", { type: "button", className: "chip" + (state.sentinel.armed ? " active" : ""), text: state.sentinel.armed ? "SENTINEL: ARMED" : "SENTINEL: Disarmed", onClick: toggleSentinel })
+      )
+    ),
+    // 3. Appearance & 8 HORIZON Themes
+    el("div", { className: "holo-pane" },
+      el("span", { className: "micro", text: "3 · APPEARANCE & 8 HORIZON THEMES" }),
+      el("div", { className: "swatch-grid" },
+        ...THEMES.map(t => el("button", { type: "button", className: "swatch-btn", "aria-pressed": String(p.theme === t.key), onClick: () => { p.theme = t.key; savePrefs(); render(); } },
+          el("span", { className: `swatch-bar sw-${t.key}` }), el("strong", { text: t.label })))
+      )
+    ),
+    // 4. Display, Clock & Motion
+    el("div", { className: "holo-pane" },
+      el("span", { className: "micro", text: "4 · DISPLAY, CLOCK & ACCESSIBILITY" }),
       el("div", { className: "row-wrap" },
         el("button", { type: "button", className: "chip" + (!p.clock24h ? " active" : ""), text: "12h AM/PM", onClick: () => { p.clock24h = false; savePrefs(); render(); } }),
         el("button", { type: "button", className: "chip" + (p.clock24h ? " active" : ""), text: "24h", onClick: () => { p.clock24h = true; savePrefs(); render(); } }),
@@ -804,26 +1088,40 @@ function renderSettings() {
         el("button", { type: "button", className: "chip" + (p.reducedMotion ? " active" : ""), text: p.reducedMotion ? "Reduced Motion" : "Full Motion", onClick: () => { p.reducedMotion = !p.reducedMotion; savePrefs(); render(); } })
       )
     ),
+    // 5. Ambient Art Clock
     el("div", { className: "holo-pane" },
-      el("span", { className: "micro", text: "8 HORIZON THEMES" }),
-      el("div", { className: "swatch-grid" },
-        ...THEMES.map(t => el("button", { type: "button", className: "swatch-btn", "aria-pressed": String(p.theme === t.key), onClick: () => { p.theme = t.key; savePrefs(); render(); } },
-          el("span", { className: `swatch-bar sw-${t.key}` }), el("strong", { text: t.label })))
-      )
-    ),
-    el("div", { className: "holo-pane" },
-      el("span", { className: "micro", text: "AMBIENT ART CLOCK" }),
+      el("span", { className: "micro", text: "5 · AMBIENT ART CLOCK" }),
       el("button", { type: "button", className: "holo-btn primary", text: "Start Ambient Clock Now", onClick: openAmbient }),
+      el("div", { className: "row-wrap" },
+        el("button", { type: "button", className: "chip" + (p.ambientEnabled ? " active" : ""), text: p.ambientEnabled ? `Auto: ${p.ambientTimeoutMin}m` : "Auto: OFF", onClick: () => { p.ambientEnabled = !p.ambientEnabled; savePrefs(); render(); } }),
+        el("button", { type: "button", className: "chip" + (p.ambientShowSeconds ? " active" : ""), text: p.ambientShowSeconds ? "Seconds: ON" : "Seconds: OFF", onClick: () => { p.ambientShowSeconds = !p.ambientShowSeconds; savePrefs(); render(); } }),
+        el("button", { type: "button", className: "chip" + (p.ambientNightDim ? " active" : ""), text: p.ambientNightDim ? "Night Dim: ON" : "Night Dim: OFF", onClick: () => { p.ambientNightDim = !p.ambientNightDim; savePrefs(); render(); } })
+      ),
       el("div", { className: "swatch-grid" },
         ...ARTWORKS.map(a => el("button", { type: "button", className: "art-card", "aria-pressed": String(p.ambientArt === a.key), onClick: () => { p.ambientArt = a.key; savePrefs(); render(); } },
           el("img", { src: a.src, alt: a.label }), el("span", { text: a.label })))
       )
     ),
+    // 6. Audio & RELAY
     el("div", { className: "holo-pane" },
-      el("button", {
-        type: "button", className: "holo-btn", text: "Sign Out",
-        onClick: async () => { await apiPost("/mobile-api/logout", {}); state.authenticated = false; render(); },
-      })
+      el("span", { className: "micro", text: "6 · AUDIO & RELAY INTERCOM" }),
+      el("div", { className: "row-between" }, el("span", { text: "Master Volume" }), el("strong", { text: `${p.volume}%` })),
+      el("input", {
+        type: "range", min: 0, max: 100, value: p.volume, className: "plasma-slider",
+        onInput: e => { p.volume = Number(e.target.value); getAudioPlayer().volume = p.volume / 100; savePrefs(); },
+      }),
+      el("div", { className: "row-wrap" },
+        el("button", { type: "button", className: "chip" + (p.relayInstant ? " active" : ""), text: p.relayInstant ? "Instant Intercom: ON" : "Instant Intercom: OFF", onClick: () => { p.relayInstant = !p.relayInstant; savePrefs(); render(); } }),
+        el("button", { type: "button", className: "chip", text: "Stop Audio", onClick: () => { stopAudioStream(); state.audio.playing = false; render(); } })
+      )
+    ),
+    // 7. System & Session
+    el("div", { className: "holo-pane" },
+      el("span", { className: "micro", text: "7 · SYSTEM, NEXUS & SESSION" }),
+      el("div", { className: "row-wrap" },
+        el("button", { type: "button", className: "holo-btn", text: "Open NEXUS", onClick: () => { state.mode = "nexus"; render(); } }),
+        el("button", { type: "button", className: "holo-btn", text: "Sign Out", onClick: async () => { await apiPost("/mobile-api/logout", {}); state.authenticated = false; render(); } })
+      )
     )
   );
 }
@@ -889,10 +1187,7 @@ function renderRibbon() {
   const badge = document.getElementById("bell-badge");
   const sw = document.getElementById("mode-switch");
   const dot = document.getElementById("core-dot");
-  if (bell) {
-    bell.hidden = !state.authenticated;
-    bell.onclick = () => { state.mode = "nexus"; state.nexusTab = "incidents"; render(); };
-  }
+  if (bell) { bell.hidden = !state.authenticated; bell.onclick = () => { state.mode = "nexus"; state.nexusTab = "incidents"; render(); }; }
   if (badge) { badge.hidden = state.incidents.length === 0; badge.textContent = String(state.incidents.length); }
   if (sw) {
     sw.hidden = !state.authenticated;
