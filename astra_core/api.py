@@ -22,6 +22,7 @@ from .nexus_admin import AdminStore, install_admin_routes
 from .speech_text import clean_response, normalize_wake_prefix
 from .engines import KokoroWorker, Kokoro, Piper, Whisper
 from .conversation import install_routes
+from .speech_delivery import encode_wav
 from .intelligence import AIConfig, Router
 from .operations import check_storage
 from .home.client import HomeAssistant, HomeConfig
@@ -320,9 +321,9 @@ def create_app(config=None, recognizer=None, synthesizer=None, router=None, ligh
     async def speak(request: Request):
         authenticate(request)
         speech = await read_json(request, Speech)
-        return await render_speech(speech)
+        return await render_speech(speech, request.headers.get("accept-encoding", ""))
 
-    async def render_speech(speech):
+    async def render_speech(speech, accept_encoding=""):
         _, current = await asyncio.to_thread(admin.settings)
         shared_voice = current.voice or config.shared_voice
         voice = shared_voice or speech.voice or config.default_voice
@@ -346,10 +347,17 @@ def create_app(config=None, recognizer=None, synthesizer=None, router=None, ligh
                 output.setparams((1, 2, 24000, 0, "NONE", "not compressed"))
                 output.writeframes(bytes(1920))
             audio = buffer.getvalue()
+        synthesized = time.perf_counter()
+        raw_bytes = len(audio)
+        audio, delivery_headers = await asyncio.to_thread(encode_wav, audio, accept_encoding)
+        encoded = time.perf_counter()
         if text:
             app.state.performance.append({"stage": "Synthesis", "host": "ASTRA-CORE",
-                                          "ms": round((time.perf_counter()-start)*1000), "at": time.time()})
-        return Response(audio, media_type="audio/wav", headers={
+                                          "ms": round((time.perf_counter()-start)*1000), "at": time.time(),
+                                          "timings": {"tts_generation_ms": round((synthesized-start)*1000,3),
+                                                      "audio_encode_ms": round((encoded-synthesized)*1000,3),
+                                                      "audio_raw_bytes": raw_bytes, "audio_wire_bytes": len(audio)}})
+        return Response(audio, media_type="audio/wav", headers={**delivery_headers,
             "Cache-Control": "no-store", "X-Astra-Voice": voice,
             "Server-Timing": f"tts;dur={(time.perf_counter()-start)*1000:.3f}",
             "X-Astra-Audio-Format": "wav", "X-Astra-Speaking-Rate": str(rate),
