@@ -72,6 +72,25 @@ public:
 #endif
     }
 
+    Q_INVOKABLE void installOtaApk(const QString &url, const QString &expectedSha256)
+    {
+#ifdef Q_OS_ANDROID
+        const QJniObject ctx = QNativeInterface::QAndroidApplication::context();
+        const QJniObject jUrl = QJniObject::fromString(url);
+        const QJniObject jSha = QJniObject::fromString(expectedSha256);
+        QJniObject::callStaticMethod<void>(
+            "org/astra/terminal/TabletStatus",
+            "installOtaApk",
+            "(Landroid/content/Context;Ljava/lang/String;Ljava/lang/String;)V",
+            ctx.object<jobject>(),
+            jUrl.object<jstring>(),
+            jSha.object<jstring>());
+#else
+        Q_UNUSED(url)
+        Q_UNUSED(expectedSha256)
+#endif
+    }
+
 signals:
     void userActivity();
     void thermalChanged();

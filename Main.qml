@@ -602,6 +602,20 @@ ApplicationWindow {
                 VoiceController.core.ackRemoteCommand(id, "succeeded", "Terminal state & diagnostics reported.", st)
                 return
             }
+            if (command === "ota_install") {
+                const jobId = String(args.job_id || "")
+                const ticket = String(args.ticket || "")
+                const sha = String(args.sha256 || "")
+                const buildNum = String(args.build || "")
+                if (jobId && ticket && typeof tabletStatus !== "undefined" && tabletStatus.installOtaApk) {
+                    const url = VoiceController.core.address + "/v1/ota/download/" + encodeURIComponent(jobId) + "?ticket=" + encodeURIComponent(ticket)
+                    tabletStatus.installOtaApk(url, sha)
+                    VoiceController.core.ackRemoteCommand(id, "succeeded", "Downloading ASTRA Build " + buildNum + " over Wi-Fi.", { job_id: jobId, build: buildNum })
+                } else {
+                    VoiceController.core.ackRemoteCommand(id, "failed", "OTA download parameters unavailable on this terminal.", {})
+                }
+                return
+            }
             if (command === "sentinel_config") {
                 if (args.camera !== undefined) VoiceController.core.monitoredCamera = String(args.camera)
                 if (args.armed !== undefined) VoiceController.core.cameraMonitoring = Boolean(args.armed)

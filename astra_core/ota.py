@@ -30,7 +30,7 @@ class DeployParams(BaseModel):
     model_config = ConfigDict(extra="forbid")
     terminal_id: str = Field(min_length=2, max_length=80)
     build: int = Field(ge=1, le=999999999)
-    transport: str = Field(default="installer", pattern="^(installer|wireless_adb)$")
+    transport: str = Field(default="app_push", pattern="^(app_push|installer|wireless_adb)$")
 
 
 class JobParams(BaseModel):
@@ -248,18 +248,49 @@ def install_ota(app, store, terminals, check_origin, require_admin, ApiError):
     with ota.db() as db:
         db.execute("UPDATE apk_deployments SET status='interrupted',ticket_hash='',message='Core restarted. Inspect terminal and explicitly retry.' WHERE status IN ('connecting','installing','relaunching','verifying')")
 
+    def queue_ota_install(tid: str, job_id: str, build: int, sha256_hex: str, ticket_val: str):
+        created = now()
+        expires = datetime.fromtimestamp(time.time() + 900, timezone.utc).isoformat(timespec="seconds")
+        with ota.db() as db:
+            db.execute(
+                "INSERT INTO terminal_commands(id,terminal_id,command,args_json,status,created_at,expires_at) VALUES(?,?,?,?, 'queued',?,?)",
+                ("tcmd_" + uuid4().hex[:12], tid, "ota_install",
+                 json.dumps({"job_id": job_id, "build": build, "sha256": sha256_hex, "ticket": ticket_val}),
+                 created, expires),
+            )
+
+    def sentinel_clear_for(tid: str):
+        if sentinel_active():
+            raise ValueError("SENTINEL is armed or active; disarm SENTINEL before updating.")
+        state, _ = report(tid)
+        sec = state.get("security") or {}
+        if sec.get("sentinelArmed") is True or sec.get("sentinelActive") is True:
+            raise ValueError("SENTINEL is armed on this terminal; disarm before updating.")
+        return state
+
     async def start(params, target, request):
         tid, build, transport = params["terminal_id"], params["build"], params["transport"]
         try:
-            state = safe(tid)
-            await asyncio.to_thread(approved_release, ota.root, build)
+            meta, _ = await asyncio.to_thread(approved_release, ota.root, build)
+            if transport == "app_push":
+                state = sentinel_clear_for(tid)
+                # Clear any stale awaiting_install/expired jobs for this terminal so 1-click never jams
+                with ota.db() as db:
+                    db.execute("UPDATE apk_deployments SET status='canceled',ticket_hash='',message='Superseded by new update.' WHERE terminal_id=? AND status IN ('awaiting_install','expired','failed','interrupted')", (tid,))
+            else:
+                state = safe(tid)
             if int(state.get("build_code", 0)) > build:
                 raise ValueError("Android downgrade refused. Use a higher-numbered forward recovery release.")
             if transport == "wireless_adb":
                 binding(tid)
                 if not shutil.which("adb"):
-                    raise ValueError("Core wireless ADB is unavailable; use Android installer.")
+                    raise ValueError("Core wireless ADB is unavailable; use 1-Click In-App Update.")
             job = ota.create(tid, build, transport)
+            if transport == "app_push":
+                tok = ota.ticket(job, short=False)
+                queue_ota_install(tid, job, build, meta.get("sha256", ""), tok)
+                ota.update(job, "awaiting_install", f"Sent Build {build} directly to terminal over Wi-Fi. Tap Update on the tablet screen when prompted.")
+                return {"verified": True, "summary": f"Update Build {build} pushed to tablet over Wi-Fi.", "details": {"job_id": job}}
             if transport == "wireless_adb":
                 task = asyncio.create_task(deploy_wireless(job, tid, build))
                 tasks.add(task)
@@ -409,6 +440,7 @@ def install_ota(app, store, terminals, check_origin, require_admin, ApiError):
         reply.headers['Cache-Control']='no-store'
         return reply
 
+    @app.api_route("/v1/ota/download/{job}", methods=["GET", "HEAD"], include_in_schema=False)
     @app.api_route("/v1/apk/{job}", methods=["GET", "HEAD"], include_in_schema=False)
     async def download(request: Request, job: str, ticket: str = ""):
         try:
