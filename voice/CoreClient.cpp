@@ -558,6 +558,7 @@ void CoreClient::converse(const QString &id,const QString &text,const QString &l
         if(m_turnStream!=reply)return;auto data=reply->readAll();state->bytes+=data.size();state->pending+=data;
         if(state->bytes>256*1024){state->error=tr("Stream exceeded the reply limit.");reply->abort();return;}
         while(state->pending.contains('\n')){
+            if(m_turnStream!=reply)return;
             const int n=state->pending.indexOf('\n');const auto line=state->pending.left(n);state->pending.remove(0,n+1);
             QJsonParseError parse;const auto packet=QJsonDocument::fromJson(line,&parse).object();
             if(parse.error!=QJsonParseError::NoError){state->error=tr("Core returned invalid streamed data.");reply->abort();return;}
@@ -606,8 +607,10 @@ void CoreClient::transcribe(const QByteArray &wav)
         return;
     }
     cancelSpeech();
+    const auto generation=m_speechGeneration;
     m_speech = send(QStringLiteral("/v1/stt"), wav, "audio/wav", 120000, 128 * 1024,
-        [this](const QByteArray &body, const QString &error) {
+        [this,generation](const QByteArray &body, const QString &error) {
+        if(generation!=m_speechGeneration)return;
         m_speech = nullptr;
         if (!error.isEmpty()) {
             emit speechFailed(error);
@@ -626,11 +629,13 @@ void CoreClient::transcribe(const QByteArray &wav)
 void CoreClient::synthesize(const QString &text, qreal rate)
 {
     stop(m_speech);
+    const auto generation=++m_speechGeneration;
     QJsonObject data{{"text", text}, {"speed", rate}};
     if (m_voices.contains(m_voice))
         data.insert("voice", m_voice);
     m_speech = send(QStringLiteral("/v1/tts"), json(data), "application/json", 90000, 12 * 1024 * 1024,
-        [this](const QByteArray &body, const QString &error) {
+        [this,generation](const QByteArray &body, const QString &error) {
+        if(generation!=m_speechGeneration)return;
         m_speech = nullptr;
         if (!error.isEmpty())
             emit speechFailed(error);
@@ -727,6 +732,7 @@ void CoreClient::stop(QPointer<QNetworkReply> &reply)
 
 void CoreClient::cancelSpeech()
 {
+    ++m_speechGeneration;
     stop(m_turnStream);
     stop(m_speech);
 }

@@ -14,7 +14,8 @@ public:
  void cancel();
  void finish();
  void startFollowUp(int timeoutSeconds=8);
- void setBargeIn(bool enabled){m_bargeIn=enabled;if(m_fallback)m_fallback->setBargeIn(enabled);}
+ void setBargeIn(bool enabled);
+ void setPlaybackText(const std::string &text);
  bool capturing()const{return m_capturing||(m_fallback&&m_fallback->capturing());}
  size_t retainedSamples()const{return m_ring.size()+m_audio.size()+(m_fallback?m_fallback->retainedSamples():0);}
 private:
@@ -25,7 +26,7 @@ private:
  const SherpaOnnxKeywordSpotter *m_spotter=nullptr;
  const SherpaOnnxOnlineStream *m_stream=nullptr;
  const SherpaOnnxVoiceActivityDetector *m_vad=nullptr;
- std::string m_wakeKeywords,m_stopKeywords;
+ std::string m_wakeKeywords,m_stopKeywords,m_busyKeywords,m_playbackText;
  std::vector<float> m_ring,m_audio;
  long long m_total=0,m_origin=0,m_activation=0,m_keywordEnd=0,m_lastVoice=0;
  long long m_lastGateVoice=-16000;

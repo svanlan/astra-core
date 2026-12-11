@@ -349,6 +349,7 @@ private:
     QPointer<QNetworkReply> m_registration;
     QPointer<QNetworkReply> m_voiceRequest;
     QString m_visualContext;
+    quint64 m_speechGeneration = 0;
     QPointer<QNetworkReply> m_speech, m_turnStream, m_wakeRequest;
     QString m_wakeClaim;
     QPointer<QNetworkReply> m_aiRequest;

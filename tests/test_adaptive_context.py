@@ -14,9 +14,9 @@ FACTS = [{'name':'food','value':'Prefer sourdough bread'},
 
 @pytest.mark.parametrize('query',['What did I prefer?', 'Explain that again.', 'Actually, not ORBIT: MINT.',
  'Recommend dinner.', 'Compare these two approaches.', 'What about the garage?', 'Which one?', 'Help me troubleshoot Plex.', 'What is the corrected codename?', 'What is the first thing?'])
-def test_uncertain_and_contextual_requests_retain_bounded_facts(query):
+def test_uncertain_requests_do_not_inject_every_preference(query):
  assert selection_mode(query)=='full'
- assert select_facts(query,FACTS)==FACTS
+ assert select_facts(query,FACTS)==([FACTS[0],FACTS[2]] if query=="Recommend dinner." else [FACTS[2]])
 
 
 def test_only_unrelated_facts_removed_without_mutating_input():
@@ -33,7 +33,7 @@ def test_profile_fields_narrowed_only_after_authorized_retrieval():
  result={'retrieved':[{'source':'personal_profile','text':'Favorite foods: pasta; Interests: telescope astronomy; Communication preferences: concise'},
                       {'source':'knowledge_entries','text':'Telescope guide'}], 'context_block':'UNCHANGED'}
  assert select_knowledge('Explain telescope optics.',result)=='- Interests: telescope astronomy; Communication preferences: concise\n- Telescope guide'
- assert select_knowledge('Explain that again.',result)=='UNCHANGED'
+ assert select_knowledge('Explain that again.',result)=='- Communication preferences: concise\n- Telescope guide'
  assert result['context_block']=='UNCHANGED'
  assert select_knowledge('Explain telescope optics.',{'context_block':'Legacy retrieval'})=='Legacy retrieval'
 
@@ -91,3 +91,13 @@ def test_safety_and_explicit_constraints_are_never_filtered_as_irrelevant():
  assert select_facts('Explain planetary orbits around stars.',constraints)==constraints
  result={'retrieved':[{'source':'personal_profile','text':'Medical: gluten intolerance; Favorite foods: pasta'}]}
  assert select_knowledge('Explain planetary orbits around stars.',result)=='- Medical: gluten intolerance'
+
+
+def test_unrelated_personal_pronouns_and_jokes_do_not_pull_food_or_bars():
+ facts=[{'name':'food','value':'Enjoy pizza'}, {'name':'nightlife','value':'Like dive bars'}]
+ for text in ['Tell me a joke.', 'What do you think of black holes?', 'Explain that again.', 'Recommend a novel.', 'Why is my screen dark?']:
+  assert select_facts(text,facts)==[]
+ assert select_facts('What food do I like?',facts)==facts[:1]
+ assert select_facts('What about that?',facts,previous_request='Which bars do I like?')==facts[1:]
+ assert select_facts('What do you know about me?',facts)==facts
+ assert len(facts)==2

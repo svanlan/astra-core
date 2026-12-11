@@ -237,3 +237,35 @@ def test_count_request_is_local_without_changing_list_semantics():
     assert count.name == "lighting" and count.arguments["count_only"] and count.arguments["only_on"]
     listing = parse_command("Which lights are on?")
     assert listing.name == "lighting" and not listing.arguments["count_only"]
+
+
+def test_completed_spoken_reply_closes_provider_stream_without_continuation():
+ from astra_core.speech_text import SpokenStream
+ consumed=[]
+ class Stream(httpx.AsyncByteStream):
+  async def __aiter__(self):
+   for text in ['The Earth rotates. ', 'That creates day and night. ', 'Unsolicited tangent about pizza. ']:
+    consumed.append(text)
+    yield (json.dumps({'message':{'content':text}})+'\n').encode()
+  async def aclose(self):consumed.append('closed')
+ def transport(request):
+  if request.method=='GET':return httpx.Response(200,json={'models':[{'name':'test:latest'}]})
+  return httpx.Response(200,stream=Stream())
+ spoken=SpokenStream('Why is there day and night?',early_clause=True);chunks=[]
+ async def check():
+  async def emit(text,provider):
+   chunks.append(spoken.push(text));return not spoken.complete
+  return await Ollama('http://localhost:11434','test',10,httpx.MockTransport(transport)).answer_stream('prompt',[],emit)
+ result=asyncio.run(check())
+ assert ''.join(chunks)=='The Earth rotates. That creates day and night.'
+ assert result.metrics['response_bounded'] and consumed[-1]=='closed'
+ assert len(consumed)==3 and 'pizza' not in result.text
+
+
+def test_early_clause_never_drops_rest_of_completed_answer():
+ from astra_core.speech_text import SpokenStream
+ stream=SpokenStream('Explain stars.',early_clause=True)
+ answer='Stars generate light through nuclear fusion, while planets reflect it. Their energy comes from their cores.'
+ chunks=[stream.push(answer),stream.push('',final=True)]
+ assert ''.join(chunks)==answer
+ assert stream.complete

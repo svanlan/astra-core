@@ -25,6 +25,7 @@ public:
  void setEnabled(bool);void setSensitivity(int);void setPriority(int);void setBusy(bool);void setSuspended(bool);
  bool startFollowUp(int timeoutSeconds=8);
  void setBargeIn(bool enabled);
+ void setPlaybackText(const QString &text);
  Q_INVOKABLE void finishCapture();Q_INVOKABLE void cancelCapture();
  void acceptPcm(const QByteArray &,int epoch);void microphoneStatus(int,int epoch);
  signals:void changed();void activated(float levelDb);void activity(float level);void commandReady(const QByteArray &wav);void captureTiming(int speechMs, const QString &reason);void stopRequested();void expired();void fault(const QString &message);

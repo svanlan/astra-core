@@ -1,6 +1,7 @@
 #include "VoiceController.h"
 #include <QtTest>
 #include "WakeWordEngine.h"
+#include "StopCommands.h"
 #include <QDir>
 #include <QFileInfo>
 #include <QTcpServer>
@@ -70,6 +71,21 @@ class VoiceTest : public QObject {
     Q_OBJECT
     QTemporaryDir settings;
 private slots:
+    void naturalStopCommandsNeverCallInferenceOrSpeak(){
+        for(const auto &text:QStringList{"stop", "ASTRA, cancel", "Please shut the fuck up now!", "stop fucking talking", "be quiet", "enough", "shut up, ASTRA"}){
+            QVERIFY2(StopCommands::matches(text),qPrintable(text));
+            VoiceController voice;voice.m_state=VoiceController::Speaking;voice.m_streaming=true;
+            voice.m_prefetchedSpeech="queued";voice.m_remainingSpeech="More speech.";
+            QSignalSpy finished(&voice,&VoiceController::responseSpeechFinished);
+            voice.sendText(text);QCOMPARE(voice.state(),VoiceController::Idle);
+            QVERIFY(voice.m_prefetchedSpeech.isEmpty());QVERIFY(voice.m_remainingSpeech.isEmpty());
+            QVERIFY(!voice.m_streaming);QCOMPARE(finished.size(),1);
+            emit voice.core()->speechReady("RIFFstale");QCOMPARE(voice.state(),VoiceController::Idle);
+        }
+        QVERIFY(!StopCommands::matches("Stop the music"));
+        QVERIFY(!StopCommands::matches("Cancel my timer"));
+        QVERIFY(!StopCommands::matches("Explain how stop signs work"));
+    }
     void earlySpeechKeepsEveryWordAndNaturalBoundary(){
         VoiceController voice;voice.m_streaming=true;
         const QString first="Stars produce their own light through nuclear fusion,";

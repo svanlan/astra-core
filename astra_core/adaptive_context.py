@@ -27,13 +27,39 @@ def selection_mode(text):
     return 'full'
 
 
-def select_facts(text, facts, budget=800):
-    mode = selection_mode(text)
-    query = terms(text)
+_TOPICS = (
+    frozenset('food foods meal meals dinner lunch breakfast eat eating recipe recipes cook cooking restaurant restaurants pizza bread dietary allergy allergies'.split()),
+    frozenset('bar bars dive drinks drinking beer pub pubs nightlife cocktail cocktails'.split()),
+    frozenset('movie movies film films cinema watch watching television tv entertainment plex'.split()),
+    frozenset('music song songs album albums listen listening artist artists'.split()),
+)
+_GENERIC = frozenset('i me my mine we us our ours you your it its that this those these them their same again more actually instead one two thing things prefer preferred preference preferences favorite favourites saved remember recall did know about like likes enjoy enjoys love loves want wants recommend suggest'.split())
+
+
+def relevance_terms(text):
+    query = terms(text) - _GENERIC
+    expanded = set(query)
+    for topic in _TOPICS:
+        if query & topic:
+            expanded.update(topic)
+    return expanded
+
+
+def relevant_reference(query, blob):
+    return bool(relevance_terms(query) & relevance_terms(blob))
+
+
+def select_facts(text, facts, budget=800, *, previous_request=''):
+    # Pronouns and a request for a recommendation are not permission to inject
+    # every preference. Only an explicit request for a profile overview is broad.
+    broad = bool(re.search(r"\b(?:what (?:do you know|have you saved|have you remembered) about me|list (?:my |all )?(?:saved )?preferences)\b", text, re.I))
+    query = text
+    if not relevance_terms(text) and previous_request:
+        query += ' ' + previous_request
     selected = []
     for fact in facts:
         blob = ' '.join(str(fact.get(key, '')) for key in ('name', 'value'))
-        if mode != 'full' and not (_STYLE.search(blob) or _REQUIRED.search(blob)) and not query.intersection(terms(blob)):
+        if not (broad or _STYLE.search(blob) or _REQUIRED.search(blob) or relevant_reference(query, blob)):
             continue
         cost = len(str(fact))
         if cost <= budget:
@@ -49,17 +75,26 @@ def needs_knowledge(text):
 
 
 def select_knowledge(text, result):
-    """Narrow only the already-authorized personal-profile candidate's fields."""
-    if selection_mode(text) != 'self_contained':
-        return result.get('context_block', '')
-    query = terms(text)
+    """Filter personal fields even for personal/pronominal/unknown requests."""
     selected = []
     for item in result.get('retrieved', []):
         content = item['text']
         if item.get('source') == 'personal_profile':
-            content = '; '.join(line for line in content.split('; ') if _STYLE.search(line) or _REQUIRED.search(line) or query.intersection(terms(line)))
+            lines = content.split('; ')
+            facts = [{'name': '', 'value': line} for line in lines]
+            content = '; '.join(f['value'] for f in select_facts(text, facts))
         if content:
             selected.append('- ' + content)
-    # Custom/older retrievers may expose only context_block. Do not silently
-    # discard their reference data merely because candidate metadata is absent.
     return '\n'.join(selected) if 'retrieved' in result else result.get('context_block', '')
+
+
+def select_history(text, messages):
+    """Keep references/corrections intact; don't teach a new topic old tangents."""
+    if re.search(r"\b(?:this|that|it|these|those|them|again|earlier|previous|said|say|told|mention\w*|remember|recall|instead|correction|continue)\b", text, re.I):
+        return messages
+    selected=[]
+    for index in range(0,len(messages)-1,2):
+        pair=messages[index:index+2]
+        if relevant_reference(text,pair[0].get('content','')):
+            selected.extend(pair)
+    return selected

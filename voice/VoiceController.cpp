@@ -1,4 +1,5 @@
 #include "VoiceController.h"
+#include "StopCommands.h"
 #include "PcmWav.h"
 
 #include <QGuiApplication>
@@ -165,11 +166,15 @@ VoiceController::VoiceController(QObject *parent)
         if (m_state == Speaking && status == QMediaPlayer::EndOfMedia) {
             qInfo().noquote() << "ASTRA_VOICE playback_complete session=" << m_wakeEvent;
             const auto ready = m_prefetchedSpeech;
+            const auto readyText = m_prefetchedText;
+            const auto pendingText = m_synthesisText;
             stopPlayback();
             if (!ready.isEmpty()) {
                 transition(Thinking, tr("Preparing speech for ASTRA’s response."));
+                m_synthesisText=readyText;
                 playback(ready);
             } else if (m_ttsPending) {
+                m_synthesisText=pendingText;
                 transition(Thinking, tr("Preparing speech for ASTRA’s response."));
             } else nextSpeech();
         }
@@ -208,6 +213,7 @@ VoiceController::VoiceController(QObject *parent)
             fail(tr("I didn’t catch a command. Try speaking again."));
             return;
         }
+        if(StopCommands::matches(command)){cancel();return;}
         m_recognizedCommand = command;
         if (handsFreeInteraction() && !hasPrefix && !m_confirmedCapture && !safeQuestion.match(command).hasMatch()) {
             m_reviewLanguage = language;
@@ -445,8 +451,7 @@ void VoiceController::transition(State state, const QString &message)
     if(state!=Idle)m_followUpGuard.stop();
     m_state = state;
     m_handsFree.setBargeIn(!priorityBlocked() && m_bargeInEnabled && m_spoken && (state==Speaking||state==Thinking));
-    if(priorityBlocked() || (state==Speaking && !m_handsFree.echoCancellation()))m_handsFree.setSuspended(true);
-    else if(state!=Speaking)m_handsFree.setSuspended(priorityBlocked() || (state==Idle&&m_followUpGuard.isActive()));
+    m_handsFree.setSuspended(priorityBlocked() || (state==Idle&&m_followUpGuard.isActive()));
     m_handsFree.setBusy(state == Speaking || state == Review ||
                         ((state == Thinking || state == Transcribing) && m_spoken));
     if (state == Idle || state == Error || state == Cancelled) {
@@ -462,17 +467,14 @@ void VoiceController::transition(State state, const QString &message)
 
 void VoiceController::sendText(const QString &text, bool allowCloud)
 {
-    QString command=text.trimmed().toLower();
-    command.remove(QRegularExpression("^astra[, :]*"));
-    command.remove(QRegularExpression("[.!?]+$"));
-    if(command=="stop talking" || command=="stop speaking" || command=="cancel response" || command=="shut up") {cancel();return;}
+    if(StopCommands::matches(text)){cancel();return;}
     if (priorityBlocked() || recording() || busy() || m_requesting || m_core.aiBusy() || text.trimmed().isEmpty()) return;
     submitTurn(text.trimmed(), {}, allowCloud || cloudPermitted(), false);
 }
 
 void VoiceController::submitTurn(const QString &text, const QString &language, bool allowCloud, bool spoken)
 {
-    if(QRegularExpression("^(?:astra[, :]+)?(?:stop (?:talking|speaking)|shut up(?:[, ]+astra)?)[.!?]*$",QRegularExpression::CaseInsensitiveOption).match(text.trimmed()).hasMatch()){cancel();return;}
+    if(StopCommands::matches(text)){cancel();return;}
     const auto command = text.trimmed().toLower().remove(QRegularExpression("[.!?]+$"));
     const auto brightness = QRegularExpression("^(?:set (?:the )?(?:screen )?brightness to )([1-9][0-9]?|100) ?(?:percent|%)$").match(command);
     if (spoken && m_pendingConfirmation.isEmpty() &&
@@ -614,6 +616,7 @@ void VoiceController::nextSpeech()
     if(chunk.isEmpty())return;
     transition(Thinking, tr("Preparing speech for ASTRA’s response."));
     m_ttsPending=true;
+    m_synthesisText=chunk;
     m_core.synthesize(chunk, m_rate);
 }
 
@@ -653,6 +656,7 @@ void VoiceController::prefetchSpeech()
     const auto chunk=takeSpeechChunk();
     if(chunk.isEmpty())return;
     m_ttsPending=true;
+    m_synthesisText=chunk;
     m_core.synthesize(chunk,m_rate);
 }
 
@@ -676,7 +680,7 @@ void VoiceController::retry()
 void VoiceController::playback(const QByteArray &wav)
 {
     m_ttsPending=false;
-    if(m_state==Speaking && m_playback.isOpen()){m_prefetchedSpeech=wav;return;}
+    if(m_state==Speaking && m_playback.isOpen()){m_prefetchedSpeech=wav;m_prefetchedText=m_synthesisText;return;}
     if (m_state != Thinking)
         return;
     const auto output = selectedOutput();
@@ -695,12 +699,14 @@ void VoiceController::playback(const QByteArray &wav)
     m_player.setSourceDevice(&m_playback, QUrl(QStringLiteral("memory.wav")));
     m_media.suspendForVoice();
     if(!m_media.acquireVoiceFocus()){fail(tr("Android audio focus is unavailable."));return;}
+    m_handsFree.setPlaybackText(m_synthesisText);
     m_player.play();
 }
 
 void VoiceController::stopPlayback()
 {
-    m_prefetchedSpeech.clear();
+    m_prefetchedSpeech.clear();m_prefetchedText.clear();m_synthesisText.clear();
+    m_handsFree.setPlaybackText({});
     m_playbackDeadline.stop();
     m_player.stop();
     m_player.setSource({});
@@ -714,8 +720,9 @@ void VoiceController::cancel()
     m_followUpGuard.stop();
     m_startAfterPermission = false;m_ttsPending=false;
     m_handsFree.cancelCapture();m_wakeCapture=false;m_pendingWakeAudio.clear();m_streaming=false;m_liveResponse.clear();
-    if (!recording() && !busy() && m_state != Error)
-        return;
+    m_core.cancelSpeech();
+    stopPlayback();
+    if (!recording() && !busy() && m_state != Error) {m_turnId.clear();m_remainingSpeech.clear();return;}
     const bool wasRecording = recording();
     m_action.clear(); m_actionDeadline.stop();
     m_turnId.clear();

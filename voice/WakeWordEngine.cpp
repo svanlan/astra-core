@@ -5,6 +5,7 @@
 #include <cstring>
 #include <fstream>
 #include <sstream>
+#include <cctype>
 namespace {
 constexpr int sampleRate = 16000;
 constexpr int preRollSamples = sampleRate * 3;
@@ -18,7 +19,7 @@ const char *stop="AE1 S T R AH0 S T AA1 P T AO1 K IH0 NG @STOP\nAE1 S T R AH0 S 
 WakeWordEngine::WakeWordEngine(const std::string &dir,float threshold){
  auto e=dir+"/encoder.onnx",d=dir+"/decoder.onnx",j=dir+"/joiner.onnx",t=dir+"/tokens.txt",v=dir+"/silero_vad.onnx";
  auto read=[&](const char*name,const char*fallback){std::ifstream file(dir+"/"+name);if(!file)return std::string(fallback);std::ostringstream value;value<<file.rdbuf();return value.str();};
- m_wakeKeywords=read("keywords-wake.txt",wake);m_stopKeywords=read("keywords-stop.txt",stop);
+ m_wakeKeywords=read("keywords-wake.txt",wake);m_stopKeywords=read("keywords-stop.txt",stop);m_busyKeywords=m_stopKeywords;
  SherpaOnnxKeywordSpotterConfig c{};c.feat_config.sample_rate=16000;c.feat_config.feature_dim=80;
  c.model_config.transducer.encoder=e.c_str();c.model_config.transducer.decoder=d.c_str();c.model_config.transducer.joiner=j.c_str();c.model_config.tokens=t.c_str();c.model_config.provider="cpu";c.model_config.num_threads=1;
  const bool ensemble=bool(std::ifstream(dir+"/english/encoder.onnx"));
@@ -29,7 +30,19 @@ WakeWordEngine::WakeWordEngine(const std::string &dir,float threshold){
  if(ensemble)m_fallback=std::make_unique<WakeWordEngine>(dir+"/english",threshold*.4f);
 }
 WakeWordEngine::~WakeWordEngine(){if(m_stream)SherpaOnnxDestroyOnlineStream(m_stream);if(m_spotter)SherpaOnnxDestroyKeywordSpotter(m_spotter);if(m_vad)SherpaOnnxDestroyVoiceActivityDetector(m_vad);}
-void WakeWordEngine::resetStream(){if(m_stream)SherpaOnnxDestroyOnlineStream(m_stream);m_stream=m_spotter?SherpaOnnxCreateKeywordStreamWithKeywords(m_spotter,m_busy?m_stopKeywords.c_str():m_wakeKeywords.c_str()):nullptr;m_origin=m_total;}
+void WakeWordEngine::setBargeIn(bool enabled){
+ if(m_fallback)m_fallback->setBargeIn(enabled);
+ if(m_bargeIn==enabled)return;
+ m_bargeIn=enabled;m_busyKeywords=m_stopKeywords+(enabled?m_wakeKeywords:"");
+ if(m_busy)resetStream();
+}
+void WakeWordEngine::setPlaybackText(const std::string &text){
+ m_playbackText=" ";
+ for(unsigned char c:text)m_playbackText+=std::isalnum(c)?char(std::tolower(c)):' ';
+ m_playbackText+=' ';
+ if(m_fallback)m_fallback->setPlaybackText(text);
+}
+void WakeWordEngine::resetStream(){if(m_stream)SherpaOnnxDestroyOnlineStream(m_stream);m_stream=m_spotter?SherpaOnnxCreateKeywordStreamWithKeywords(m_spotter,m_busy?m_busyKeywords.c_str():m_wakeKeywords.c_str()):nullptr;m_origin=m_total;}
 void WakeWordEngine::setBusy(bool busy){if(m_fallback)m_fallback->setBusy(busy);if(m_busy==busy)return;m_busy=busy;cancel();}
 void WakeWordEngine::cancel(){if(m_fallback)m_fallback->cancel();m_owner=0;m_decoding=false;m_lastGateVoice=m_total-16000;m_capturing=false;m_finish=false;m_audio.clear();m_ring.clear();m_commandVoice=0;m_bargeSpeech=0;m_initialSpeechSamples=initialSpeechSamples;if(m_vad)SherpaOnnxVoiceActivityDetectorReset(m_vad);resetStream();}
 void WakeWordEngine::startFollowUp(int timeoutSeconds)
@@ -78,17 +91,6 @@ std::vector<WakeWordEngine::Event> WakeWordEngine::feedSingle(const float *sampl
  // Run the expensive keyword encoders only around locally detected speech.
  // Replay a bounded pre-roll when opening the gate so onset frames are preserved.
  SherpaOnnxVoiceActivityDetectorAcceptWaveform(m_vad,samples,count);
- if(m_busy && m_bargeIn){
-  m_bargeSpeech=SherpaOnnxVoiceActivityDetectorDetected(m_vad)?m_bargeSpeech+count:0;
-  if(m_bargeSpeech>=sampleRate/3){
-   const auto keep=std::min<size_t>(m_ring.size(),m_bargeSpeech+sampleRate/5);
-   std::vector<float> retained(m_ring.end()-keep,m_ring.end());
-   setBusy(false);
-   m_activation=m_keywordEnd=m_lastVoice=m_total;
-   m_audio=std::move(retained);m_capturing=true;m_commandVoice=sampleRate/3;
-   Event e{Event::Wake};e.levelDb=db;events.push_back(e);return events;
-  }
- }
  if(SherpaOnnxVoiceActivityDetectorDetected(m_vad))m_lastGateVoice=m_total;
  while(!SherpaOnnxVoiceActivityDetectorEmpty(m_vad))SherpaOnnxVoiceActivityDetectorPop(m_vad);
  if(m_total-m_lastGateVoice>=16000){
@@ -108,7 +110,16 @@ std::vector<WakeWordEngine::Event> WakeWordEngine::feedSingle(const float *sampl
  while(SherpaOnnxIsKeywordStreamReady(m_spotter,m_stream)){
   SherpaOnnxDecodeKeywordStream(m_spotter,m_stream);auto r=SherpaOnnxGetKeywordResult(m_spotter,m_stream);
   if(r&&r->keyword&&r->keyword[0]){
-   if(m_busy){events.push_back({Event::Stop});SherpaOnnxDestroyKeywordResult(r);cancel();break;}
+   if(m_busy){
+    // A known word/phrase from current playback is acoustic echo, not a user
+    // command. No VAD-only barge-in and no recognition/endpoint threshold edits.
+    const std::string tag=r->keyword;
+    const char *phrase=tag=="ASTRA"?"astra":tag=="STOP_CANCEL"?"cancel":tag=="STOP_QUIET"?"be quiet":tag=="STOP_ENOUGH"?"enough":tag=="STOP_SHUT"?"shut up":tag=="STOP_PROFANE"?"shut the fuck up":tag=="STOP_FUCKING"?"stop fucking talking":tag=="STOP_SPEAKING"?"stop speaking":tag=="STOP_TALKING"?"stop talking":"stop";
+    const bool echo=m_playbackText.find(std::string(" ")+phrase+" ")!=std::string::npos;
+    SherpaOnnxDestroyKeywordResult(r);
+    if(echo){resetStream();break;}
+    events.push_back({Event::Stop});cancel();break;
+   }
    long long begin=m_total-16000;m_keywordEnd=m_total;
    if(r->count>0){begin=m_origin+static_cast<long long>((r->start_time+r->timestamps[0]-.32)*16000);m_keywordEnd=m_origin+static_cast<long long>((r->start_time+r->timestamps[r->count-1]+.12)*16000);}
    auto keep=std::clamp<long long>(m_total-begin,0,m_ring.size());m_audio.assign(m_ring.end()-keep,m_ring.end());m_activation=m_total;m_lastVoice=m_total;m_commandVoice=0;m_capturing=true;m_finish=false;

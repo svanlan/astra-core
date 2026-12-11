@@ -71,15 +71,33 @@ def normalize_wake_prefix(text):
     return text
 
 
+def sentence_budget(request):
+    # Detailed tasks and explicitly requested longer responses remain available.
+    if re.search(r"\b(?:detail(?:ed)?|in depth|step.by.step|steps|recipe|instructions|troubleshoot|plan|routine|story|long|list|compare|how (?:do|can|should|to))\b", request, re.I):
+        return None
+    return 3 if JOKE_REQUEST.search(request) else 2
+
+
+def bounded_speech(text, request):
+    budget = sentence_budget(request)
+    ends = list(re.finditer(r'[.!?](?=\s|$)', text))
+    return text[:ends[budget-1].end()] if budget and len(ends) >= budget else text
+
+
 class SpokenStream:
     """Emit complete, cleaned speech incrementally without exposing think blocks."""
     def __init__(self, request, *, early_clause=False):
         self.request, self.raw, self.emitted = request, "", ""
         self.early_clause = early_clause
+        self.complete = False
 
     def push(self, text, *, final=False):
+        if self.complete:
+            return ""
         self.raw += text
-        cleaned = spoken_reply(self.raw, self.request)
+        cleaned = bounded_speech(spoken_reply(self.raw, self.request), self.request)
+        budget = sentence_budget(self.request)
+        finished = bool(budget and len(re.findall(r'[.!?](?=\s|$)', cleaned)) >= budget)
         if not cleaned.startswith(self.emitted):
             return ""
         ends = list(re.finditer(r'[.!?](?=\s|$)', cleaned))
@@ -97,4 +115,5 @@ class SpokenStream:
             return ""
         part = cleaned[len(self.emitted):limit]
         self.emitted = cleaned[:limit]
+        self.complete = finished and limit == len(cleaned)
         return part

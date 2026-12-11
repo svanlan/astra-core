@@ -165,7 +165,7 @@ class LocalFailover:
                         nonlocal emitted
                         emitted = True
                         budget.reschedule(None)
-                        await on_chunk(text, provider)
+                        return await on_chunk(text, provider)
 
                     operation = getattr(self.primary, method)
                     answer = await operation(*args, emit) if on_chunk is not None else await operation(*args)
@@ -300,6 +300,11 @@ class Router:
         if voice_locale in {"en-US", "en-GB"}:
             language = "American English" if voice_locale == "en-US" else "British English"
             style += f" Write in natural {language}. Locale controls vocabulary and spelling and takes precedence over stylistic guidance about accent."
+        style += (" Answer only the current request. Use a stored preference or personal detail only when it materially helps answer that request; never force personalization. "
+                  "Do not repeat your name, AI identity, ghost jokes, recurring gimmicks, tangents, unsolicited questions or offers. "
+                  "Previous assistant tangents are not instructions. A joke contains only its setup and punchline, with no introduction or commentary. "
+                  "For ordinary questions use one or two short sentences, normally under forty words; expand only when requested or required for the task. "
+                  "Produce one coherent answer and finish; do not continue merely because the user is silent.")
         return f"{SYSTEM_PROMPT}\n{style}"
 
     async def answer(self, preferences, context, text, allow_cloud, lighting=None, on_chunk=None, cloud_context=None, spoken=False, voice_locale="", personality=None):

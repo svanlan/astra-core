@@ -189,6 +189,7 @@ private:
     QString m_speechText;
     QString m_remainingSpeech;
     QByteArray m_prefetchedSpeech;
+    QString m_synthesisText, m_prefetchedText;
     bool m_firstSpeechChunk = true;
     bool m_allowCloud = false;
     bool m_spoken = false;

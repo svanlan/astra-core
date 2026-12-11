@@ -389,6 +389,8 @@ class KnowledgeStore:
             val = str(prof.get(k) or "").strip()
             if val:
                 prof_lines.append(f"{label}: {val}")
+        from .adaptive_context import select_facts
+        prof_lines = [f['value'] for f in select_facts(query, [{'name':'', 'value':line} for line in prof_lines], budget=1200)]
         if prof_lines:
             ptok = _tokenize(" ".join(prof_lines))
             overlap = len(q_tokens & ptok)

@@ -129,7 +129,7 @@ class Ollama:
         body = {"model":self.model,"stream":True,"think":False,"keep_alive":self.keep_alive() if callable(self.keep_alive) else self.keep_alive,
                 "messages":[{"role":"system","content":instructions},*messages],
                 "options":self.options(conversation=True)}
-        start=time.monotonic();first=None;parts=[];last={};pending="";sentinel="__ASTRA_ESCALATE__"
+        start=time.monotonic();first=None;parts=[];last={};pending="";sentinel="__ASTRA_ESCALATE__";limited=False
         try:
             async with httpx.AsyncClient(base_url=self.url,timeout=self.http_timeout,trust_env=False,transport=self.transport) as client:
                 async with client.stream("POST","/api/chat",json=body) as response:
@@ -147,11 +147,16 @@ class Ollama:
                             parts.append(text);pending+=text
                             if sum(map(len,parts))>6000:raise ProviderError("local_reply_limit","Reply exceeded the configured text limit.",502,False)
                             if not sentinel.startswith(pending.strip()):
-                                await on_chunk(pending,"ollama");pending=""
+                                keep_going=await on_chunk(pending,"ollama");pending=""
+                                if keep_going is False:
+                                    limited=True;break
                     if pending and pending.strip()!=sentinel:await on_chunk(pending,"ollama")
         except httpx.TimeoutException:raise ProviderError("local_timeout","Ollama timed out.",504) from None
         except (httpx.HTTPError,ValueError):raise ProviderError("local_unavailable","Ollama streaming was interrupted.") from None
         text="".join(parts)
+        if limited:
+            return Answer(text,"ollama",last.get("model") or self.model,None,None,
+                          metrics={"first_token_ms":round((first or 0)*1000),"total_ms":round((time.monotonic()-start)*1000),"response_bounded":True})
         if not text.strip() or not last.get("done"):raise ProviderError("local_stream_incomplete","Ollama ended before completing the reply.")
         metrics={"first_token_ms":round((first or 0)*1000),"load_ms":round(last.get("load_duration",0)/1e6),
                  "prompt_ms":round(last.get("prompt_eval_duration",0)/1e6),"generation_ms":round(last.get("eval_duration",0)/1e6),
@@ -217,7 +222,7 @@ class OpenAIResponses:
 
     async def answer_stream(self, instructions, messages, on_chunk):
         async def generate(client):
-            parts=[];response=None;start=time.monotonic();first=None
+            parts=[];response=None;start=time.monotonic();first=None;limited=False
             stream=await client.responses.create(model=self.model,instructions=instructions,input=messages,store=False,max_output_tokens=1200,stream=True)
             async with stream:
                 async for event in stream:
@@ -226,10 +231,14 @@ class OpenAIResponses:
                         if first is None:first=time.monotonic()-start
                         parts.append(text)
                         if sum(map(len,parts))>6000:raise ProviderError("cloud_reply_limit","Reply exceeded the text limit.",502,False)
-                        await on_chunk(text,"openai")
+                        if await on_chunk(text,"openai") is False:
+                            limited=True;break
                     elif event.type=="response.completed":response=event.response
                     elif event.type in {"error","response.failed","response.incomplete"}:
                         raise ProviderError("cloud_stream_error","OpenAI could not complete the reply.",502,False)
+            if limited:
+                return Answer("".join(parts),"openai",self.model,None,None,
+                              metrics={"first_token_ms":round((first or 0)*1000),"total_ms":round((time.monotonic()-start)*1000),"response_bounded":True})
             if response is None or not parts:raise ProviderError("cloud_stream_incomplete","OpenAI ended before completing the reply.")
             usage=response.usage
             return Answer("".join(parts),"openai",response.model or self.model,

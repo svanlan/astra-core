@@ -127,7 +127,7 @@ void HandsFreeController::cancelCapture(){
  reconcile();
 }
 void HandsFreeController::setBargeIn(bool enabled){
- const bool allowed=enabled&&m_echo;
+ const bool allowed=enabled; // Keyword-only interruption; never activate on generic speech.
  QMetaObject::invokeMethod(m_worker,[this,allowed]{if(m_worker->engine)m_worker->engine->setBargeIn(allowed);},Qt::QueuedConnection);
 }
 bool HandsFreeController::startFollowUp(int timeoutSeconds){
@@ -142,3 +142,8 @@ bool HandsFreeController::startFollowUp(int timeoutSeconds){
  return true;
 }
 #include "HandsFreeController.moc"
+
+void HandsFreeController::setPlaybackText(const QString &text){
+ const auto spoken=text.toStdString();
+ QMetaObject::invokeMethod(m_worker,[this,spoken]{if(m_worker->engine)m_worker->engine->setPlaybackText(spoken);},Qt::QueuedConnection);
+}
