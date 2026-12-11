@@ -1,4 +1,4 @@
-const CACHE_NAME = "astra-mobile-2100-relaychunk-v10";
+const CACHE_NAME = "astra-mobile-2100-liveptt-v11";
 const SHELL_ASSETS = [
   "/",
   "/index.html",

@@ -52,7 +52,10 @@ def test_relay_ptt_prevents_selection_and_avoids_dom_destruction():
     assert "unquote(" in FILES_BRIDGE.read_text()
     assert 'action: "talk_start"' in app_js
     assert 'action: "talk_stop"' in app_js
-    assert "off += 6400" in app_js
+    assert "startLiveRelayMic" in app_js
+    assert "playIncomingPcm16k" in app_js
+    assert "x-relay-sequence" in CORE_BRIDGE.read_text()
+    assert "X-Relay-Sequence" in FILES_BRIDGE.read_text()
     assert "jove-jupiter-samples" in app_js
     assert "v1/music/loveline/play" in app_js
     assert "v1/media/plex" in app_js

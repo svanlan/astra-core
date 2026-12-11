@@ -296,7 +296,7 @@ class TerminalHandler(Handler):
 
         with resp:
             self.send_response(resp.code)
-            for hdr in ("Content-Type", "Content-Length", "Content-Range", "Accept-Ranges"):
+            for hdr in ("Content-Type", "Content-Length", "Content-Range", "Accept-Ranges", "X-Relay-Sequence", "X-Relay-Talker"):
                 val = resp.headers.get(hdr)
                 if val:
                     self.send_header(hdr, val)

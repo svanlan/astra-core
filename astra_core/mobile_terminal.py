@@ -294,7 +294,7 @@ def install(app, lighting, router, admin):
             return Response(status_code=502)
 
         resp_headers = {"Cache-Control": "private, no-store"}
-        for hdr in ("content-type", "content-length", "content-range", "accept-ranges"):
+        for hdr in ("content-type", "content-length", "content-range", "accept-ranges", "x-relay-sequence", "x-relay-talker"):
             val = upstream.headers.get(hdr)
             if val:
                 resp_headers[hdr] = val

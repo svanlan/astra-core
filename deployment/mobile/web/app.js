@@ -25,8 +25,10 @@ import {
   stopAudioStream,
   mountCameraVideo,
   resetCameraVideo,
-  startRelayMic,
-  stopRelayMic,
+  unlockRelayAudioOut,
+  playIncomingPcm16k,
+  startLiveRelayMic,
+  stopLiveRelayMic,
 } from "./media_bridge.js";
 
 const STORAGE_PREFS = "astra_mobile_2100_prefs_v2";
@@ -168,7 +170,7 @@ const state = {
   clockTab: "timers",
   plex: { loaded: false, loading: false, sections: [], items: [], continueList: [], query: "", activeSection: "", playingUrl: "", playingTitle: "", error: "" },
   audio: { source: "", title: "SOLARIS ECHO", sub: "Loveline · NASA Space Radio", playing: false, error: "" },
-  relay: { peers: [], permissions: {}, targetId: "", targetName: "ATLAS", live: false, starting: false, status: "Hold TALK to transmit live audio", sid: "" },
+  relay: { peers: [], permissions: {}, targetId: "", targetName: "ATLAS", live: false, starting: false, status: "Hold TALK to connect & speak live", sid: "", lastSeq: 0, rxTimer: null },
   downloads: null,
   dlLoading: false,
   dlStatusMsg: "",
@@ -524,17 +526,56 @@ async function startSpaceRadio(recId = "jove-jupiter-samples") {
 
 async function refreshRelayPeers() {
   if (isPreview()) return;
-  const res = await bridgePost("v1/relay/state", { sentinel: state.sentinel.armed, busy: false, activity: state.terminalScreen, build: 118 }, state.csrfToken, state.prefs.deviceName);
+  const res = await bridgePost("v1/relay/state", { sentinel: false, busy: false, activity: state.terminalScreen, build: 118 }, state.csrfToken, state.prefs.deviceName);
   if (res.ok) {
     state.relay.peers = res.data?.peers || [];
     state.relay.permissions = res.data?.settings || {};
-    if (!state.relay.targetId && state.relay.peers.length) {
-      const online = state.relay.peers.find(p => p.online) || state.relay.peers[0];
-      state.relay.targetId = online.id;
-      state.relay.targetName = online.name;
+    // Always bind targetId strictly to the selected targetName (never silently switch to another tablet)
+    const matched = state.relay.peers.find(p => p.id === state.relay.targetId)
+      || state.relay.peers.find(p => String(p.name || "").toUpperCase() === String(state.relay.targetName || "").toUpperCase())
+      || state.relay.peers.find(p => p.online)
+      || state.relay.peers[0];
+    if (matched) {
+      state.relay.targetId = matched.id;
+      state.relay.targetName = matched.name;
     }
-    render();
+    // Sync active session if ATLAS or SOVEREIGN called VANGUARD or session is still open
+    const active = (res.data?.sessions || []).find(s => s.kind === "intercom" && s.status === "active");
+    if (active && active.id !== state.relay.sid) {
+      state.relay.sid = active.id;
+      state.relay.lastSeq = 0;
+      startRelayRxLoop();
+    } else if (!active && state.relay.sid && !state.relay.live && !state.relay.starting) {
+      stopRelayRxLoop();
+      state.relay.sid = "";
+    }
+    if (!state.relay.live && !state.relay.starting) render();
   }
+}
+
+function startRelayRxLoop() {
+  if (state.relay.rxTimer) return;
+  state.relay.rxTimer = setInterval(async () => {
+    if (!state.relay.sid || state.relay.live || isPreview()) return;
+    try {
+      const url = bridgeUrl(`v1/relay/session/${encodeURIComponent(state.relay.sid)}/audio`) + `?after=${state.relay.lastSeq}`;
+      const res = await fetch(url, { credentials: "same-origin", cache: "no-store", headers: { "X-Astra-Device-Name": state.prefs.deviceName } });
+      if (res.status === 200) {
+        const seq = Number(res.headers.get("X-Relay-Sequence") || 0);
+        const buf = await res.arrayBuffer();
+        if (seq > state.relay.lastSeq) state.relay.lastSeq = seq;
+        if (buf.byteLength >= 2) {
+          playIncomingPcm16k(buf);
+          state.relay.status = `Receiving live audio from ${state.relay.targetName}…`;
+          updateRelayDom();
+        }
+      }
+    } catch (_) {}
+  }, 220);
+}
+
+function stopRelayRxLoop() {
+  if (state.relay.rxTimer) { clearInterval(state.relay.rxTimer); state.relay.rxTimer = null; }
 }
 
 function updateRelayDom() {
@@ -546,26 +587,37 @@ function updateRelayDom() {
   if (st) st.textContent = state.relay.status;
 }
 
+let sendQueue = Promise.resolve();
+function enqueueRelayChunk(chunk) {
+  if (!state.relay.sid || !chunk || chunk.byteLength < 2) return;
+  const sid = encodeURIComponent(state.relay.sid);
+  const evenLen = chunk.byteLength - (chunk.byteLength % 2);
+  const body = chunk.slice(0, evenLen);
+  sendQueue = sendQueue.then(async () => {
+    if (!state.relay.sid) return;
+    const res = await bridgePost(`v1/relay/session/${sid}/audio`, null, state.csrfToken, state.prefs.deviceName, body, "application/octet-stream");
+    if (!res.ok) {
+      state.relay.status = `Audio error: ${res.data?.error?.message || res.status}`;
+      updateRelayDom();
+    }
+  }).catch(() => {});
+}
+
 let micStartPromise = null;
 async function beginRelayPtt(ev) {
   if (ev) ev.preventDefault();
   if (state.relay.live || state.relay.starting) return;
+  unlockRelayAudioOut();
   state.relay.starting = true;
   state.relay.live = true;
-  state.relay.status = `Listening — speak for ${state.relay.targetName}…`;
+  state.relay.status = `Live to ${state.relay.targetName}…`;
   updateRelayDom();
   if (isPreview()) { state.relay.starting = false; return; }
   micStartPromise = (async () => {
     try {
-      await startRelayMic();
       await bridgePost("v1/relay/state", { sentinel: false, busy: false, activity: "relay", build: 118 }, state.csrfToken, state.prefs.deviceName);
       if (!state.relay.targetId) await refreshRelayPeers();
-      if (state.relay.targetId) {
-        // Disconnect any previous session cleanly so we never hit "already in a call"
-        if (state.relay.sid) {
-          await bridgePost(`v1/relay/session/${encodeURIComponent(state.relay.sid)}/control`, { action: "disconnect" }, state.csrfToken, state.prefs.deviceName).catch(() => {});
-          state.relay.sid = "";
-        }
+      if (!state.relay.sid && state.relay.targetId) {
         const req = await bridgePost("v1/relay/request", {
           id: "mob_" + Date.now(),
           target: state.relay.targetId,
@@ -574,13 +626,24 @@ async function beginRelayPtt(ev) {
         }, state.csrfToken, state.prefs.deviceName);
         if (req.ok && req.data?.id) {
           state.relay.sid = req.data.id;
-          const ts = await bridgePost(`v1/relay/session/${encodeURIComponent(state.relay.sid)}/control`, { action: "talk_start" }, state.csrfToken, state.prefs.deviceName);
-          if (!ts.ok) {
-            state.relay.status = ts.data?.error?.message || `talk_start failed (${ts.status})`;
-          }
+          state.relay.lastSeq = 0;
+          startRelayRxLoop();
         } else {
           state.relay.status = req.data?.error?.message || req.data?.message || `RELAY session error (${req.status})`;
+          state.relay.live = false;
+          updateRelayDom();
+          return;
         }
+      }
+      if (state.relay.sid) {
+        const ts = await bridgePost(`v1/relay/session/${encodeURIComponent(state.relay.sid)}/control`, { action: "talk_start" }, state.csrfToken, state.prefs.deviceName);
+        if (!ts.ok) {
+          state.relay.status = ts.data?.error?.message || `talk_start failed (${ts.status})`;
+          state.relay.live = false;
+          updateRelayDom();
+          return;
+        }
+        await startLiveRelayMic(enqueueRelayChunk);
       }
     } catch (_) {
       state.relay.live = false;
@@ -597,42 +660,26 @@ async function endRelayPtt(ev) {
   if (!state.relay.live && !state.relay.starting) return;
   if (micStartPromise) { await micStartPromise; micStartPromise = null; }
   state.relay.live = false;
-  state.relay.status = `Sending audio to ${state.relay.targetName}…`;
   updateRelayDom();
-  if (isPreview()) { state.relay.status = "Delivered (Preview)"; updateRelayDom(); return; }
-  const pcm = await stopRelayMic();
-  if (pcm && pcm.byteLength >= 320 && state.relay.sid) {
-    let ok = true;
-    let errMsg = "";
-    const sid = encodeURIComponent(state.relay.sid);
-    // Keep presence fresh during upload & pace chunks so relay deque(maxlen=12) never overflows
-    await bridgePost("v1/relay/state", { sentinel: false, busy: false, activity: "relay", build: 118 }, state.csrfToken, state.prefs.deviceName);
-    for (let off = 0; off < pcm.byteLength; off += 6400) {
-      const end = Math.min(off + 6400, pcm.byteLength);
-      const len = end - off;
-      const evenLen = len - (len % 2);
-      if (evenLen <= 0) continue;
-      const chunk = pcm.slice(off, off + evenLen);
-      const res = await bridgePost(`v1/relay/session/${sid}/audio`, null, state.csrfToken, state.prefs.deviceName, chunk, "application/octet-stream");
-      if (!res.ok) {
-        ok = false;
-        errMsg = res.data?.error?.message || res.data?.error || `HTTP ${res.status}`;
-        break;
-      }
-      if (off + 6400 < pcm.byteLength) await new Promise(r => setTimeout(r, 120));
-    }
-    await bridgePost(`v1/relay/session/${sid}/control`, { action: "talk_stop" }, state.csrfToken, state.prefs.deviceName);
-    setTimeout(() => {
-      if (state.relay.sid) {
-        bridgePost(`v1/relay/session/${encodeURIComponent(state.relay.sid)}/control`, { action: "disconnect" }, state.csrfToken, state.prefs.deviceName).catch(() => {});
-        state.relay.sid = "";
-      }
-    }, 1500);
-    state.relay.status = ok ? `✓ Delivered to ${state.relay.targetName}` : `RELAY audio rejected: ${errMsg}`;
-  } else {
-    state.relay.status = !state.relay.targetId ? "No online target tablet selected" : "Hold TALK for at least 1 second while speaking";
+  if (isPreview()) return;
+  await stopLiveRelayMic(enqueueRelayChunk);
+  await sendQueue;
+  if (state.relay.sid) {
+    await bridgePost(`v1/relay/session/${encodeURIComponent(state.relay.sid)}/control`, { action: "talk_stop" }, state.csrfToken, state.prefs.deviceName);
+    state.relay.status = `Connected to ${state.relay.targetName} — listening for reply`;
   }
   updateRelayDom();
+}
+
+async function endRelaySession() {
+  stopRelayRxLoop();
+  if (state.relay.sid && !isPreview()) {
+    await bridgePost(`v1/relay/session/${encodeURIComponent(state.relay.sid)}/control`, { action: "disconnect" }, state.csrfToken, state.prefs.deviceName).catch(() => {});
+  }
+  state.relay.sid = "";
+  state.relay.lastSeq = 0;
+  state.relay.status = "Intercom disconnected";
+  render();
 }
 
 async function toggleSentinel() {
@@ -1189,12 +1236,21 @@ function renderRelay() {
         ...peers.map(p => el("button", {
           type: "button", className: "chip" + (state.relay.targetName === p.name ? " active" : ""),
           text: `${p.name}${p.online ? " ●" : ""}`,
-          onClick: () => { state.relay.targetId = p.id; state.relay.targetName = p.name; render(); },
+          onClick: async () => {
+            if (state.relay.sid && state.relay.targetId !== p.id) await endRelaySession();
+            state.relay.targetId = p.id;
+            state.relay.targetName = p.name;
+            state.relay.status = `Ready — hold TALK for ${p.name}`;
+            render();
+          },
         }))
       ),
       ptt,
       el("p", { id: "relay-status-text", className: "ent-sub", text: state.relay.status }),
-      el("button", { type: "button", className: "chip", text: "Refresh Tablets", onClick: refreshRelayPeers })
+      el("div", { className: "row-wrap" },
+        state.relay.sid ? el("button", { type: "button", className: "holo-btn", text: "End Intercom", onClick: endRelaySession }) : null,
+        el("button", { type: "button", className: "chip", text: "Refresh Tablets", onClick: refreshRelayPeers })
+      )
     )
   );
 }
