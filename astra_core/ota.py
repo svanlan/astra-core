@@ -104,10 +104,14 @@ class DeploymentStore:
         db.row_factory = sqlite3.Row
         return db
 
-    def update(self, job, status, message):
+    def update(self, job, status, message, keep_ticket=False):
         with self.db() as db:
-            db.execute("UPDATE apk_deployments SET status=?, message=?, updated_at=?, ticket_hash='' WHERE id=?",
-                       (status, message[:500], now(), job))
+            if keep_ticket:
+                db.execute("UPDATE apk_deployments SET status=?, message=?, updated_at=? WHERE id=?",
+                           (status, message[:500], now(), job))
+            else:
+                db.execute("UPDATE apk_deployments SET status=?, message=?, updated_at=?, ticket_hash='' WHERE id=?",
+                           (status, message[:500], now(), job))
 
     def jobs(self):
         with self.db() as db:
@@ -120,8 +124,13 @@ class DeploymentStore:
         self.jobs()
         with self.db() as db:
             db.execute("BEGIN IMMEDIATE")
-            if db.execute("SELECT 1 FROM apk_deployments WHERE status IN ('awaiting_install','connecting','installing','relaunching','verifying')").fetchone():
-                raise ValueError("Finish or cancel the current terminal deployment before staging another.")
+            if transport == "app_push":
+                # Allow pushing updates to multiple tablets concurrently; only check same terminal
+                if db.execute("SELECT 1 FROM apk_deployments WHERE terminal_id=? AND status IN ('connecting','installing','relaunching','verifying')", (tid,)).fetchone():
+                    raise ValueError("Finish or cancel the current deployment for this terminal first.")
+            else:
+                if db.execute("SELECT 1 FROM apk_deployments WHERE status IN ('awaiting_install','connecting','installing','relaunching','verifying')").fetchone():
+                    raise ValueError("Finish or cancel the current terminal deployment before staging another.")
             job = "ota_" + uuid4().hex[:16]
             db.execute("INSERT INTO apk_deployments(id,terminal_id,build,transport,status,message,created_at,updated_at,expires) VALUES (?,?,?,?,?,?,?,?,?)",
                        (job, tid, build, transport, "awaiting_install", "Waiting for installation; download is not installation verification.", now(), now(), time.time() + 3600))
@@ -260,8 +269,9 @@ def install_ota(app, store, terminals, check_origin, require_admin, ApiError):
             )
 
     def sentinel_clear_for(tid: str):
-        if sentinel_active():
-            raise ValueError("SENTINEL is armed or active; disarm SENTINEL before updating.")
+        waiting = (getattr(app.state, "sentinel_runtime", None) or {}).get("waiting") or {}
+        if any(str(key) == str(tid) for key in waiting):
+            raise ValueError("SENTINEL is actively listening on this terminal; disarm before updating.")
         state, _ = report(tid)
         sec = state.get("security") or {}
         if sec.get("sentinelArmed") is True or sec.get("sentinelActive") is True:
@@ -289,7 +299,7 @@ def install_ota(app, store, terminals, check_origin, require_admin, ApiError):
             if transport == "app_push":
                 tok = ota.ticket(job, short=False)
                 queue_ota_install(tid, job, build, meta.get("sha256", ""), tok)
-                ota.update(job, "awaiting_install", f"Sent Build {build} directly to terminal over Wi-Fi. Tap Update on the tablet screen when prompted.")
+                ota.update(job, "awaiting_install", f"Sent Build {build} directly to terminal over Wi-Fi. Tap Update on the tablet screen when prompted.", keep_ticket=True)
                 return {"verified": True, "summary": f"Update Build {build} pushed to tablet over Wi-Fi.", "details": {"job_id": job}}
             if transport == "wireless_adb":
                 task = asyncio.create_task(deploy_wireless(job, tid, build))
