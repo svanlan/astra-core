@@ -221,7 +221,7 @@ Rectangle {
                 }
             } else if (s === "🪐") {
                 ctx.fillStyle = "#38BDF8"; ctx.beginPath(); ctx.arc(0, 0, r * 0.56, 0, Math.PI * 2); ctx.fill()
-                ctx.strokeStyle = "#FDE047"; ctx.lineWidth = 3.5; ctx.beginPath(); ctx.ellipse(0, 0, r * 1.05, r * 0.30, -0.35, 0, Math.PI * 2); ctx.stroke()
+                ctx.strokeStyle = "#FDE047"; ctx.lineWidth = 3.5; ctx.beginPath(); ctx.ellipse(-r * 1.05, -r * 0.30, r * 2.10, r * 0.60); ctx.stroke()
             } else if (s === "👑") {
                 ctx.fillStyle = "#FACC15"; ctx.strokeStyle = "#B45309"; ctx.lineWidth = 2.5
                 ctx.beginPath(); ctx.moveTo(-r * 0.8, r * 0.45); ctx.lineTo(-r * 0.9, -r * 0.45); ctx.lineTo(-r * 0.35, 0)
@@ -237,7 +237,7 @@ Rectangle {
             } else if (s === "🦖") {
                 ctx.fillStyle = "#22C55E"; ctx.strokeStyle = "#15803D"; ctx.lineWidth = 2
                 ctx.beginPath(); ctx.arc(r * 0.36, -r * 0.46, r * 0.26, 0, Math.PI * 2); ctx.fill(); ctx.stroke()
-                ctx.beginPath(); ctx.ellipse(-r * 0.12, r * 0.12, r * 0.58, r * 0.34, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke()
+                ctx.beginPath(); ctx.ellipse(-r * 0.70, -r * 0.22, r * 1.16, r * 0.68); ctx.fill(); ctx.stroke()
                 ctx.fillRect(r * 0.18, -r * 0.32, r * 0.24, r * 0.45)
                 ctx.fillRect(-r * 0.40, r * 0.28, r * 0.20, r * 0.42); ctx.fillRect(r * 0.08, r * 0.28, r * 0.20, r * 0.42)
             } else {

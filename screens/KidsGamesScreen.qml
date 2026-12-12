@@ -35,7 +35,7 @@ Rectangle {
         ctx.translate(x, y)
         // Shadow
         ctx.fillStyle = "rgba(0,0,0,0.45)"
-        ctx.beginPath(); ctx.ellipse(0, s * 0.52, s * 0.72, s * 0.24, 0, 0, Math.PI * 2); ctx.fill()
+        ctx.beginPath(); ctx.ellipse(-s * 0.72, s * 0.28, s * 1.44, s * 0.48); ctx.fill()
         // Base square
         ctx.fillStyle = "#EA580C"
         ctx.fillRect(-s * 0.62, s * 0.30, s * 1.24, s * 0.24)
@@ -124,7 +124,7 @@ Rectangle {
         ctx.fillStyle = col
         ctx.beginPath(); ctx.arc(0, 0, r * 0.62, 0, Math.PI * 2); ctx.fill()
         ctx.strokeStyle = "#FEF08A"; ctx.lineWidth = 3
-        ctx.beginPath(); ctx.ellipse(0, 0, r * 1.05, r * 0.32, -0.35, 0, Math.PI * 2); ctx.stroke()
+        ctx.beginPath(); ctx.ellipse(-r * 1.05, -r * 0.32, r * 2.10, r * 0.64); ctx.stroke()
         ctx.restore()
     }
 

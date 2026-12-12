@@ -82,6 +82,9 @@ Item {
         if (tile.key === "listen") { activeView = "listen"; return }
         if (tile.key === "games") { activeView = "games"; return }
         if (tile.key === "create") { activeView = "create"; return }
+        if (tile.key === "learn") { activeView = "learn"; return }
+        if (tile.key === "build") { activeView = "build"; return }
+        if (tile.key === "discover") { activeView = "discover"; return }
         placeholderKey = tile.key
         placeholderTitle = tile.title
         activeView = "placeholder"
@@ -618,6 +621,31 @@ Item {
                     anchors.fill: parent
                     visible: kids.activeView === "create"
                     core: kids.core
+                    onBackRequested: kids.activeView = "home"
+                }
+
+                // ---- 5D. LEARN STUDIO VIEW (ABC Phonics, Math, Shapes & Word Builder) ----
+                KidsLearnScreen {
+                    anchors.fill: parent
+                    visible: kids.activeView === "learn"
+                    voice: kids.voice
+                    onBackRequested: kids.activeView = "home"
+                }
+
+                // ---- 5E. BUILD WORKSHOPS VIEW (Blocks, Rocket Workshop & Supercar Garage) ----
+                KidsBuildScreen {
+                    anchors.fill: parent
+                    visible: kids.activeView === "build"
+                    core: kids.core
+                    onBackRequested: kids.activeView = "home"
+                }
+
+                // ---- 5F. DISCOVER DECK VIEW (Living Solar System, NASA Space, Dinos & Animals) ----
+                KidsDiscoverScreen {
+                    anchors.fill: parent
+                    visible: kids.activeView === "discover"
+                    core: kids.core
+                    voice: kids.voice
                     onBackRequested: kids.activeView = "home"
                 }
 
