@@ -561,10 +561,136 @@ def install_junior_routes(app, store_path: Path, terminals: dict, identity, requ
             return JSONResponse({"handled": False}, headers={"Cache-Control": "no-store"})
         return JSONResponse(res, headers={"Cache-Control": "no-store"})
 
+    plex_tag_cache: dict[str, tuple[float, list[dict]]] = {}
+
+    async def resolve_all_approved_plex(force: bool = False) -> list[dict]:
+        manual = junior.enriched_approved_plex()
+        prof = junior.get_profile(include_pin=False)
+        tags = [str(t).strip() for t in (prof.get("approved_plex_libraries") or []) if str(t).strip()]
+        if not tags:
+            return manual
+        cache_key = "|".join(t.casefold() for t in tags)
+        now_t = time.time()
+        cached = plex_tag_cache.get(cache_key)
+        resolved: list[dict] = []
+        if not force and cached and cached[0] > now_t:
+            resolved = cached[1]
+        else:
+            try:
+                from .plex import media_item, plex_client, plex_playback_config
+                origin, token = plex_playback_config()
+                if origin and token:
+                    async with asyncio.timeout(10), plex_client(origin, token) as client:
+                        sec_resp = await client.get("/library/sections")
+                        sec_resp.raise_for_status()
+                        sections = [
+                            s for s in (sec_resp.json().get("MediaContainer", {}).get("Directory") or [])
+                            if s.get("type") in {"movie", "show"}
+                        ]
+                        seen_ids: set[str] = set()
+                        tag_cf_list = [t.casefold() for t in tags]
+
+                        def _add_rows(rows, lib_name):
+                            for row in rows:
+                                item = media_item(row, token)
+                                if not item or item["id"] in seen_ids:
+                                    continue
+                                seen_ids.add(item["id"])
+                                art_url = str(item.get("artwork_url") or "")
+                                art_ref = art_url.removeprefix("/v1/media/plex/artwork/").lstrip("/") if art_url else ""
+                                entry = {
+                                    "id": item["id"],
+                                    "title": item["name"],
+                                    "year": item.get("year") or "",
+                                    "kind": item.get("type") or "movie",
+                                    "library": lib_name,
+                                    "artwork_ref": art_ref,
+                                    "poster_url": "",
+                                    "nexus_poster_url": "",
+                                }
+                                if art_ref:
+                                    sig = junior._sign_media(art_ref, "plexart")
+                                    entry["poster_url"] = f"/v1/junior/plex-art/{art_ref}?sig={sig}"
+                                    entry["nexus_poster_url"] = f"/nexus-api/junior/plex-art/{art_ref}"
+                                resolved.append(entry)
+
+                        matched_tags: set[str] = set()
+                        for sec in sections:
+                            skey = str(sec.get("key") or "")
+                            sname = str(sec.get("title") or "")
+                            if not skey:
+                                continue
+                            # 1. Library name match
+                            if any(t == sname.casefold() or t in sname.casefold() for t in tag_cf_list):
+                                for t in tag_cf_list:
+                                    if t == sname.casefold() or t in sname.casefold():
+                                        matched_tags.add(t)
+                                r = await client.get(f"/library/sections/{skey}/all", headers={"X-Plex-Container-Start": "0", "X-Plex-Container-Size": "48"})
+                                if r.status_code == 200:
+                                    _add_rows(r.json().get("MediaContainer", {}).get("Metadata") or [], sname)
+                                continue
+
+                            # 2. Check Plex Labels (tags), Collections, Genres, and Content Ratings in this section
+                            for facet, param in (("label", "label"), ("collection", "collection"), ("genre", "genre"), ("contentRating", "contentRating")):
+                                try:
+                                    fr = await client.get(f"/library/sections/{skey}/{facet}")
+                                    if fr.status_code != 200:
+                                        continue
+                                    dirs = fr.json().get("MediaContainer", {}).get("Directory") or []
+                                    for d in dirs:
+                                        dtitle = str(d.get("title") or "").strip().casefold()
+                                        dkey = str(d.get("key") or "").strip()
+                                        if not dtitle or not dkey:
+                                            continue
+                                        if any(t == dtitle or t in dtitle for t in tag_cf_list):
+                                            for t in tag_cf_list:
+                                                if t == dtitle or t in dtitle:
+                                                    matched_tags.add(t)
+                                            mr = await client.get(
+                                                f"/library/sections/{skey}/all",
+                                                params={param: dkey},
+                                                headers={"X-Plex-Container-Start": "0", "X-Plex-Container-Size": "48"},
+                                            )
+                                            if mr.status_code == 200:
+                                                _add_rows(mr.json().get("MediaContainer", {}).get("Metadata") or [], sname)
+                                except Exception:
+                                    continue
+
+                        # 3. Title search fallback for any remaining tag
+                        for orig_tag in tags:
+                            if orig_tag.casefold() in matched_tags:
+                                continue
+                            for sec in sections:
+                                skey = str(sec.get("key") or "")
+                                sname = str(sec.get("title") or "")
+                                try:
+                                    tr = await client.get(
+                                        f"/library/sections/{skey}/all",
+                                        params={"title": orig_tag},
+                                        headers={"X-Plex-Container-Start": "0", "X-Plex-Container-Size": "24"},
+                                    )
+                                    if tr.status_code == 200:
+                                        _add_rows(tr.json().get("MediaContainer", {}).get("Metadata") or [], sname)
+                                except Exception:
+                                    continue
+            except Exception:
+                resolved = []
+            plex_tag_cache[cache_key] = (now_t + 60.0, resolved[:120])
+
+        merged = list(manual)
+        have = {str(x.get("id")) for x in merged}
+        for item in resolved:
+            if str(item.get("id")) not in have:
+                have.add(str(item.get("id")))
+                merged.append(item)
+        return merged[:120]
+
     @app.get("/v1/junior/state", include_in_schema=False)
     async def junior_terminal_state(request: Request):
         tid = await identity(request)
-        return JSONResponse(junior.terminal_payload(tid, terminal_name=_terminal_name(tid)), headers={"Cache-Control": "no-store"})
+        payload = junior.terminal_payload(tid, terminal_name=_terminal_name(tid))
+        payload["approved_plex"] = await resolve_all_approved_plex()
+        return JSONResponse(payload, headers={"Cache-Control": "no-store"})
 
     @app.post("/v1/junior/verify-pin", include_in_schema=False)
     async def junior_verify_pin(request: Request):
@@ -827,6 +953,7 @@ def install_junior_routes(app, store_path: Path, terminals: dict, identity, requ
             "approved_plex_items": items[:120],
             "approved_plex_ids": [x["id"] for x in items[:120]],
         })
+        plex_tag_cache.clear()
         push_kids_terminals()
         return JSONResponse({"ok": True, "approved_plex": junior.enriched_approved_plex(for_nexus=True)}, headers={"Cache-Control": "no-store"})
 
@@ -847,6 +974,7 @@ def install_junior_routes(app, store_path: Path, terminals: dict, identity, requ
         await require_admin(request)
         body = await request.json()
         updated = junior.save_profile(body if isinstance(body, dict) else {})
+        plex_tag_cache.clear()
         # Push updated JUNIOR config immediately to any terminals currently in Kids Mode
         push_kids_terminals()
         return JSONResponse({"ok": True, "profile": updated}, headers={"Cache-Control": "no-store"})

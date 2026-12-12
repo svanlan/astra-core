@@ -170,7 +170,7 @@
             el("label", {}, "Bedtime End (HH:MM)", bedEndIn),
             el("label", {}, "Nighttime Brightness (%)", nightBrightIn),
             el("label", {}, "Daily Screen-Time Limit (min, 0=off)", screenTimeIn),
-            el("label", {}, "Approved Plex Libraries (comma-separated)", plexLibsIn),
+            el("label", {}, "Approved Plex Libraries / Tags / Genres (comma-separated)", plexLibsIn),
             el("label", {}, "Approved Music / Audio (comma-separated)", musicIn),
             el("label", {}, "Permitted Smart-Home Entity IDs", devicesIn),
             el("label", {}, "Allowed Intercom Destinations", intercomIn),

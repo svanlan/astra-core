@@ -81,6 +81,22 @@ void EmbeddedYouTube::reload()
 #endif
 }
 
+void EmbeddedYouTube::enterFullscreen()
+{
+#ifdef Q_OS_ANDROID
+    QJniObject::callStaticMethod<void>(
+        "org/astra/terminal/YouTubeBrowser", "setEmbeddedFullscreen", "(Z)V", jboolean(true));
+#endif
+}
+
+void EmbeddedYouTube::exitFullscreen()
+{
+#ifdef Q_OS_ANDROID
+    QJniObject::callStaticMethod<void>(
+        "org/astra/terminal/YouTubeBrowser", "setEmbeddedFullscreen", "(Z)V", jboolean(false));
+#endif
+}
+
 void EmbeddedYouTube::sync()
 {
 #ifdef Q_OS_ANDROID

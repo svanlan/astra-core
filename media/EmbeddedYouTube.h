@@ -26,6 +26,8 @@ public:
     Q_INVOKABLE void goForward();
     Q_INVOKABLE void goHome();
     Q_INVOKABLE void reload();
+    Q_INVOKABLE void enterFullscreen();
+    Q_INVOKABLE void exitFullscreen();
 
 signals:
     void activeChanged();

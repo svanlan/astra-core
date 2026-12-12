@@ -128,12 +128,16 @@ Rectangle {
                 }
 
                 Rectangle {
-                    implicitHeight: 38; implicitWidth: 118; radius: 19
-                    color: Qt.rgba(0.94, 0.27, 0.27, 0.28); border.width: 1.2; border.color: "#FCA5A5"
+                    implicitHeight: 38; implicitWidth: 122; radius: 19
+                    gradient: Gradient {
+                        GradientStop { position: 0.0; color: "#4F46E5" }
+                        GradientStop { position: 1.0; color: "#EC4899" }
+                    }
+                    border.width: 1.5; border.color: "#FDE68A"
                     Text { anchors.centerIn: parent; text: "⛶ Fullscreen"; color: "#FFFFFF"; font.pixelSize: 13; font.bold: true }
                     MouseArea {
                         anchors.fill: parent
-                        onClicked: if (watch.core && watch.core.openYouTube) watch.core.openYouTube("https://www.youtube.com/", false)
+                        onClicked: ytView.enterFullscreen()
                     }
                 }
             }

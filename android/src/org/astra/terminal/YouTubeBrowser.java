@@ -4,10 +4,12 @@ import android.app.Activity;
 import android.app.Dialog;
 import android.content.Context;
 import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
@@ -35,11 +37,15 @@ public final class YouTubeBrowser {
     private static Dialog active;
     private static WebView embeddedWeb;
     private static FrameLayout embeddedContainer;
+    private static FrameLayout embeddedFullscreenHost;
     private static View embeddedFullscreen;
     private static WebChromeClient.CustomViewCallback embeddedFullscreenCb;
+    private static View embeddedExitPill;
     private static Activity embeddedActivity;
     private static int embeddedOwner = 0;
     private static boolean embeddedLoaded = false;
+    private static boolean embeddedExpanded = false;
+    private static int lastX = 0, lastY = 0, lastW = 800, lastH = 500;
     private static final Set<String> ALLOWED_HOSTS = new HashSet<>(Arrays.asList(
         "youtube.com",
         "www.youtube.com",
@@ -58,19 +64,98 @@ public final class YouTubeBrowser {
 
     private YouTubeBrowser() {}
 
+    private static View buildKidExitPill(Activity activity, String label, Runnable onExit) {
+        float d = activity.getResources().getDisplayMetrics().density;
+        TextView pill = new TextView(activity);
+        pill.setText(label);
+        pill.setTextColor(Color.WHITE);
+        pill.setTextSize(15f);
+        pill.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        int ph = Math.round(18 * d);
+        int pv = Math.round(10 * d);
+        pill.setPadding(ph, pv, ph, pv);
+        GradientDrawable bg = new GradientDrawable(
+            GradientDrawable.Orientation.LEFT_RIGHT,
+            new int[] { Color.parseColor("#E64F46E5"), Color.parseColor("#E6EC4899") }
+        );
+        bg.setCornerRadius(24 * d);
+        bg.setStroke(Math.round(2 * d), Color.parseColor("#FDE68A"));
+        pill.setBackground(bg);
+        pill.setElevation(12 * d);
+        pill.setAlpha(0.92f);
+        pill.setOnClickListener(v -> onExit.run());
+        return pill;
+    }
+
+    private static void removeCustomFullscreenView() {
+        if (embeddedFullscreenHost != null && embeddedActivity != null) {
+            ViewGroup decor = (ViewGroup) embeddedActivity.getWindow().getDecorView();
+            decor.removeView(embeddedFullscreenHost);
+            embeddedFullscreenHost = null;
+        }
+        embeddedFullscreen = null;
+        if (embeddedFullscreenCb != null) {
+            WebChromeClient.CustomViewCallback cb = embeddedFullscreenCb;
+            embeddedFullscreenCb = null;
+            cb.onCustomViewHidden();
+        }
+    }
+
+    private static void applyEmbeddedBounds() {
+        if (embeddedContainer == null || embeddedActivity == null) return;
+        if (embeddedExpanded) {
+            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+            lp.leftMargin = 0;
+            lp.topMargin = 0;
+            embeddedContainer.setLayoutParams(lp);
+            if (embeddedExitPill != null) embeddedExitPill.setVisibility(View.VISIBLE);
+        } else {
+            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+                Math.max(200, lastW), Math.max(200, lastH));
+            lp.leftMargin = Math.max(0, lastX);
+            lp.topMargin = Math.max(0, lastY);
+            embeddedContainer.setLayoutParams(lp);
+            if (embeddedExitPill != null) embeddedExitPill.setVisibility(View.GONE);
+        }
+    }
+
+    public static void setEmbeddedFullscreen(boolean expand) {
+        UI.post(() -> {
+            if (embeddedWeb == null || embeddedContainer == null || embeddedActivity == null) return;
+            embeddedExpanded = expand;
+            if (!expand) {
+                removeCustomFullscreenView();
+                // Exit HTML5 fullscreen inside page if active
+                embeddedWeb.evaluateJavascript(
+                    "(function(){try{if(document.fullscreenElement)document.exitFullscreen();else if(document.webkitFullscreenElement)document.webkitExitFullscreen();}catch(e){}})();",
+                    null
+                );
+                applyEmbeddedBounds();
+                return;
+            }
+            applyEmbeddedBounds();
+            // If currently watching a video, also trigger the YouTube player's own fullscreen mode so the video fills edge-to-edge!
+            embeddedWeb.evaluateJavascript(
+                "(function(){try{"
+                + "var btn=document.querySelector('.ytp-fullscreen-button, button.fullscreen-icon, button[aria-label*=\"Full screen\" i], button[aria-label*=\"Fullscreen\" i]');"
+                + "if(btn){btn.click();return;}"
+                + "var v=document.querySelector('video');"
+                + "if(v && v.requestFullscreen){v.requestFullscreen();}"
+                + "else if(v && v.webkitRequestFullscreen){v.webkitRequestFullscreen();}"
+                + "}catch(e){}})();",
+                null
+            );
+        });
+    }
+
     public static void close() {
         UI.post(() -> {
             if (active != null) active.dismiss();
             if (embeddedWeb != null) {
-                if (embeddedFullscreen != null && embeddedActivity != null) {
-                    ViewGroup decor = (ViewGroup) embeddedActivity.getWindow().getDecorView();
-                    decor.removeView(embeddedFullscreen);
-                    embeddedFullscreen = null;
-                    if (embeddedFullscreenCb != null) {
-                        embeddedFullscreenCb.onCustomViewHidden();
-                        embeddedFullscreenCb = null;
-                    }
-                }
+                embeddedExpanded = false;
+                removeCustomFullscreenView();
+                if (embeddedExitPill != null) embeddedExitPill.setVisibility(View.GONE);
                 embeddedWeb.onPause();
                 embeddedWeb.setVisibility(View.GONE);
                 if (embeddedContainer != null) embeddedContainer.setVisibility(View.GONE);
@@ -136,30 +221,48 @@ public final class YouTubeBrowser {
                         if (embeddedFullscreen != null) { callback.onCustomViewHidden(); return; }
                         embeddedFullscreen = view;
                         embeddedFullscreenCb = callback;
+                        embeddedFullscreenHost = new FrameLayout(activity);
+                        embeddedFullscreenHost.setBackgroundColor(Color.BLACK);
+                        embeddedFullscreenHost.addView(view, new FrameLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+                        float d = activity.getResources().getDisplayMetrics().density;
+                        View exitBtn = buildKidExitPill(activity, "✕  Back to ASTRA-KIDS", () -> setEmbeddedFullscreen(false));
+                        FrameLayout.LayoutParams pillLp = new FrameLayout.LayoutParams(
+                            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                        pillLp.gravity = Gravity.TOP | Gravity.END;
+                        pillLp.topMargin = Math.round(16 * d);
+                        pillLp.rightMargin = Math.round(18 * d);
+                        embeddedFullscreenHost.addView(exitBtn, pillLp);
                         ViewGroup decor = (ViewGroup) activity.getWindow().getDecorView();
-                        decor.addView(view, new FrameLayout.LayoutParams(
+                        decor.addView(embeddedFullscreenHost, new FrameLayout.LayoutParams(
                             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
                     }
                     @Override public void onHideCustomView() {
                         if (embeddedFullscreen == null) return;
-                        ViewGroup decor = (ViewGroup) activity.getWindow().getDecorView();
-                        decor.removeView(embeddedFullscreen);
-                        embeddedFullscreen = null;
-                        CustomViewCallback cb = embeddedFullscreenCb;
-                        embeddedFullscreenCb = null;
-                        if (cb != null) cb.onCustomViewHidden();
+                        removeCustomFullscreenView();
+                        embeddedExpanded = false;
+                        applyEmbeddedBounds();
                     }
                 });
                 embeddedContainer.addView(embeddedWeb, new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+                float d = activity.getResources().getDisplayMetrics().density;
+                embeddedExitPill = buildKidExitPill(activity, "✕  Back to ASTRA-KIDS", () -> setEmbeddedFullscreen(false));
+                embeddedExitPill.setVisibility(View.GONE);
+                FrameLayout.LayoutParams exitLp = new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                exitLp.gravity = Gravity.TOP | Gravity.END;
+                exitLp.topMargin = Math.round(14 * d);
+                exitLp.rightMargin = Math.round(18 * d);
+                embeddedContainer.addView(embeddedExitPill, exitLp);
                 activity.addContentView(embeddedContainer, new FrameLayout.LayoutParams(
                     Math.max(200, width), Math.max(200, height)));
             }
-            FrameLayout.LayoutParams layout = new FrameLayout.LayoutParams(
-                Math.max(200, width), Math.max(200, height));
-            layout.leftMargin = Math.max(0, x);
-            layout.topMargin = Math.max(0, y);
-            embeddedContainer.setLayoutParams(layout);
+            lastX = Math.max(0, x);
+            lastY = Math.max(0, y);
+            lastW = Math.max(200, width);
+            lastH = Math.max(200, height);
+            applyEmbeddedBounds();
             embeddedContainer.setVisibility(View.VISIBLE);
             embeddedWeb.setVisibility(View.VISIBLE);
             embeddedWeb.onResume();
@@ -174,15 +277,9 @@ public final class YouTubeBrowser {
     public static void hideEmbedded(int id) {
         UI.post(() -> {
             if (embeddedOwner != id || embeddedWeb == null) return;
-            if (embeddedFullscreen != null && embeddedActivity != null) {
-                ViewGroup decor = (ViewGroup) embeddedActivity.getWindow().getDecorView();
-                decor.removeView(embeddedFullscreen);
-                embeddedFullscreen = null;
-                if (embeddedFullscreenCb != null) {
-                    embeddedFullscreenCb.onCustomViewHidden();
-                    embeddedFullscreenCb = null;
-                }
-            }
+            embeddedExpanded = false;
+            removeCustomFullscreenView();
+            if (embeddedExitPill != null) embeddedExitPill.setVisibility(View.GONE);
             // Pause any playing HTML5 YouTube video cleanly when hidden
             embeddedWeb.evaluateJavascript(
                 "(function(){try{document.querySelectorAll('video,audio').forEach(function(m){m.pause();});}catch(e){}})();",
