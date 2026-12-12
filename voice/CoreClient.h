@@ -201,6 +201,7 @@ public:
     Q_INVOKABLE void toggleJuniorRoutine(const QString &rid);
     Q_INVOKABLE void toggleJuniorFavorite(const QString &id, const QString &title, const QString &kind, const QString &coverUrl = QString());
     Q_INVOKABLE void saveJuniorArtwork(const QString &title, const QString &pngBase64);
+    Q_INVOKABLE void transformJuniorArtwork(const QString &title, const QString &style, const QString &pngBase64);
     Q_INVOKABLE void deleteJuniorArtwork(const QString &artId);
     Q_INVOKABLE void verifyJuniorPin(const QString &pin);
     Q_INVOKABLE void checkJuniorVoiceCommand(const QString &text);
@@ -269,6 +270,7 @@ signals:
     void juniorStoryPlayRequested(const QVariantMap &story);
     void juniorVoiceHandled(const QString &message);
     void juniorArtworkSaved(bool ok, const QString &message);
+    void juniorMagicArtReady(bool ok, const QString &magicUrl, const QString &originalUrl, const QString &message);
     void kidsPlexEpisodesLoaded(const QString &showId, const QVariantList &episodes, const QString &error);
     void kidsPlexPlayReady(const QString &streamUrl, const QString &title, const QString &error);
 

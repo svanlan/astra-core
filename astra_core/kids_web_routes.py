@@ -186,6 +186,34 @@ def install_kids_web_routes(app, store, router, terminals: dict, lighting, ApiEr
         state = await _full_kids_state()
         return JSONResponse({"ok": True, "artwork": art, "state": state}, headers={"Cache-Control": "no-store"})
 
+    @app.post("/kids-api/artwork/magic", include_in_schema=False)
+    async def kids_web_magic_artwork(request: Request):
+        require_lan(request)
+        from .junior_magic_art import bring_drawing_to_life
+        body = await request.json()
+        title = str(body.get("title") or "My Drawing").strip()[:90] or "My Drawing"
+        style = str(body.get("style") or "pixar").strip().lower()
+        raw_b64 = str(body.get("png_base64") or "")
+        if "," in raw_b64:
+            raw_b64 = raw_b64.split(",", 1)[1]
+        try:
+            png_bytes = base64.b64decode(raw_b64) if raw_b64 else b""
+        except Exception:
+            raise ApiError(422, "invalid_artwork", "Invalid drawing image data.") from None
+        if not png_bytes or len(png_bytes) > 6 * 1024 * 1024:
+            raise ApiError(413, "artwork_too_large", "Drawing must be under 6 MB.")
+        vault = getattr(app.state, "vault", None)
+        try:
+            magic_bytes, _mime = await bring_drawing_to_life(png_bytes, style=style, title=title, vault=vault)
+        except ValueError as exc:
+            raise ApiError(422, "magic_art_config", str(exc)) from None
+        except Exception as exc:
+            raise ApiError(502, "magic_art_failed", str(exc)) from None
+        orig_art = await asyncio.to_thread(junior.save_artwork, title, png_bytes, "IPAD-KIDS")
+        magic_art = await asyncio.to_thread(junior.save_artwork, f"✨ {title} (Magic!)", magic_bytes, "IPAD-KIDS")
+        state = await _full_kids_state()
+        return JSONResponse({"ok": True, "original": orig_art, "magic": magic_art, "state": state}, headers={"Cache-Control": "no-store"})
+
     @app.post("/kids-api/lights/toggle", include_in_schema=False)
     async def kids_web_toggle_light(request: Request):
         require_lan(request)

@@ -874,7 +874,39 @@ def install_junior_routes(app, store_path: Path, terminals: dict, identity, requ
         fpath = (junior.art_dir / art["filename"]).resolve()
         if not str(fpath).startswith(str(junior.art_dir.resolve())) or not fpath.is_file():
             return Response(status_code=404)
-        return FileResponse(fpath, media_type="image/png", headers={"Cache-Control": "private, max-age=300"})
+        head = fpath.read_bytes()[:4]
+        mime = "image/jpeg" if head.startswith(b"\xff\xd8") else "image/png"
+        return FileResponse(fpath, media_type=mime, headers={"Cache-Control": "private, max-age=300"})
+
+    @app.post("/v1/junior/artwork/magic", include_in_schema=False)
+    async def terminal_magic_artwork(request: Request):
+        tid = await identity(request)
+        import base64
+        from .junior_magic_art import bring_drawing_to_life
+        body = await request.json()
+        title = str(body.get("title") or "My Drawing").strip()[:90] or "My Drawing"
+        style = str(body.get("style") or "pixar").strip().lower()
+        raw_b64 = str(body.get("png_base64") or "")
+        if "," in raw_b64:
+            raw_b64 = raw_b64.split(",", 1)[1]
+        try:
+            png_bytes = base64.b64decode(raw_b64) if raw_b64 else b""
+        except Exception:
+            raise ApiError(422, "invalid_artwork", "Invalid drawing image data.") from None
+        if not png_bytes or len(png_bytes) > 6 * 1024 * 1024:
+            raise ApiError(413, "artwork_too_large", "Drawing must be under 6 MB.")
+        vault = getattr(app.state, "vault", None)
+        try:
+            magic_bytes, _mime = await bring_drawing_to_life(png_bytes, style=style, title=title, vault=vault)
+        except ValueError as exc:
+            raise ApiError(422, "magic_art_config", str(exc)) from None
+        except Exception as exc:
+            raise ApiError(502, "magic_art_failed", str(exc)) from None
+        orig_art = await asyncio.to_thread(junior.save_artwork, title, png_bytes, tid)
+        magic_art = await asyncio.to_thread(junior.save_artwork, f"✨ {title} (Magic!)", magic_bytes, tid)
+        payload = junior.terminal_payload(tid, terminal_name=_terminal_name(tid))
+        payload["approved_plex"] = await resolve_all_approved_plex()
+        return JSONResponse({"ok": True, "original": orig_art, "magic": magic_art, "state": payload}, headers={"Cache-Control": "no-store"})
 
     @app.post("/v1/junior/artwork/{art_id}/delete", include_in_schema=False)
     @app.delete("/v1/junior/artwork/{art_id}", include_in_schema=False)
@@ -1049,14 +1081,32 @@ def install_junior_routes(app, store_path: Path, terminals: dict, identity, requ
                 "seen": seen.isoformat(),
                 "online": (datetime.now(timezone.utc) - seen).total_seconds() < 60,
             })
+        from .junior_magic_art import magic_art_status
+        vault = getattr(app.state, "vault", None)
         return JSONResponse({
             "terminals": fleet,
             "profile": junior.get_profile(include_pin=False),
             "stories": junior.list_stories(),
             "approved_plex": junior.enriched_approved_plex(for_nexus=True),
             "artworks": junior.list_artworks(),
+            "magic_art": magic_art_status(vault),
             "all_apps": ALL_KIDS_APPS,
         }, headers={"Cache-Control": "no-store"})
+
+    @app.post("/nexus-api/junior/magic-art/key", include_in_schema=False)
+    async def nexus_save_magic_art_key(request: Request):
+        await require_admin(request)
+        from .junior_magic_art import magic_art_status, save_gemini_key
+        body = await request.json()
+        key = str(body.get("api_key") or "").strip()
+        vault = getattr(app.state, "vault", None)
+        try:
+            await asyncio.to_thread(save_gemini_key, vault, key)
+        except ValueError as exc:
+            raise ApiError(422, "invalid_key", str(exc)) from None
+        except Exception as exc:
+            raise ApiError(503, "vault_error", str(exc)) from None
+        return JSONResponse({"ok": True, "magic_art": magic_art_status(vault)}, headers={"Cache-Control": "no-store"})
 
     @app.get("/v1/junior/plex-art/{reference:path}", include_in_schema=False)
     async def terminal_junior_plex_art(request: Request, reference: str, sig: str = ""):

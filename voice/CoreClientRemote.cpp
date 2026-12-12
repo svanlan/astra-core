@@ -446,6 +446,39 @@ void CoreClient::deleteJuniorArtwork(const QString &artId)
          });
 }
 
+void CoreClient::transformJuniorArtwork(const QString &title, const QString &style, const QString &pngBase64)
+{
+    if (!m_connected || pngBase64.isEmpty()) {
+        emit juniorMagicArtReady(false, QString(), QString(), QStringLiteral("Not connected to ASTRA Core."));
+        return;
+    }
+    QJsonObject payload;
+    payload.insert(QStringLiteral("title"), title.isEmpty() ? QStringLiteral("My Drawing") : title);
+    payload.insert(QStringLiteral("style"), style.isEmpty() ? QStringLiteral("pixar") : style);
+    payload.insert(QStringLiteral("png_base64"), pngBase64);
+    send(QStringLiteral("/v1/junior/artwork/magic"),
+         QJsonDocument(payload).toJson(QJsonDocument::Compact), QByteArray("application/json"), 55000, 2 * 1024 * 1024,
+         [this](const QByteArray &body, const QString &error) {
+             const auto obj = QJsonDocument::fromJson(body).object();
+             if (!error.isEmpty()) {
+                 const auto errObj = obj.value(QStringLiteral("error")).toObject();
+                 const QString msg = errObj.value(QStringLiteral("message")).toString();
+                 emit juniorMagicArtReady(false, QString(), QString(), msg.isEmpty() ? error : msg);
+                 return;
+             }
+             const auto st = obj.value(QStringLiteral("state")).toObject();
+             if (!st.isEmpty())
+                 applyJuniorPayload(st.toVariantMap());
+             const QString mUrl = juniorFullUrl(obj.value(QStringLiteral("magic")).toObject().value(QStringLiteral("image_url")).toString());
+             const QString oUrl = juniorFullUrl(obj.value(QStringLiteral("original")).toObject().value(QStringLiteral("image_url")).toString());
+             if (mUrl.isEmpty()) {
+                 emit juniorMagicArtReady(false, QString(), QString(), QStringLiteral("Magic Art did not return an image."));
+                 return;
+             }
+             emit juniorMagicArtReady(true, mUrl, oUrl, QStringLiteral("Magic Art saved to My Stuff!"));
+         });
+}
+
 void CoreClient::verifyJuniorPin(const QString &pin)
 {
     if (!m_connected) {

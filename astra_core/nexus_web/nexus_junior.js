@@ -553,26 +553,72 @@
         )
       );
 
-      // 5. Saved Kids Art Gallery (from ASTRA-KIDS Create Studio)
+      // 5. Magic Art (Gemini / Nano Banana) Configuration & Saved Kids Art Gallery
+      const magicArt = d.magic_art || {};
+      const geminiKeyIn = el("input", { class: "apex-input", type: "password", placeholder: magicArt.configured ? "Key saved in Vault — paste new key to replace" : "Paste Google Gemini API key (AIza...)" });
+      const saveGeminiBtn = el("button", {
+        type: "button",
+        class: "btn-primary btn-sm",
+        onClick: async () => {
+          const val = geminiKeyIn.value.trim();
+          if (!val) { N().toast("Paste a Gemini API key first.", true); return; }
+          saveGeminiBtn.disabled = true;
+          try {
+            await N().api("/nexus-api/junior/magic-art/key", { method: "POST", body: { api_key: val } });
+            N().toast("Gemini Magic Art key encrypted and saved to NEXUS Credential Vault.");
+            load();
+          } catch (ex) {
+            N().toast(ex?.message || "Could not save Gemini API key.", true);
+            saveGeminiBtn.disabled = false;
+          }
+        },
+      }, "Save Magic Art Key");
+
+      root.appendChild(
+        el("section", { class: "glass-card" },
+          el("div", { class: "card-head" },
+            el("div", {},
+              el("h3", { class: "card-title" },
+                "🪄 Magic Art ('Bring My Drawing to Life!') ",
+                N().statusPill(magicArt.configured ? `Configured (${magicArt.source || "vault"})` : "Key Required", magicArt.configured ? "ok" : "warn")
+              ),
+              el("span", { class: "card-subtitle" }, `Powers the Magic Wand in Create Art Studio on Android & iPad via ${magicArt.model || "gemini-2.5-flash-image"} (stored encrypted in NEXUS Vault)`)
+            )
+          ),
+          el("div", { style: "display:flex;gap:10px;align-items:center;flex-wrap:wrap" },
+            el("div", { style: "flex:1;min-width:260px" }, geminiKeyIn),
+            saveGeminiBtn
+          )
+        )
+      );
+
       const artworks = Array.isArray(d.artworks) ? d.artworks : [];
+      function printArtwork(imgUrl, title) {
+        const w = window.open("", "_blank", "width=900,height=700");
+        if (!w) { N().toast("Allow pop-ups to print artwork.", true); return; }
+        const safeTitle = String(title || "ASTRA-KIDS Artwork").replace(/[<>&"]/g, "");
+        w.document.write(`<!doctype html><html><head><title>${safeTitle}</title><style>body{margin:0;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;font-family:sans-serif}img{max-width:94vw;max-height:86vh;object-fit:contain}h2{margin:12px 0}</style></head><body><h2>${safeTitle}</h2><img src="${imgUrl}" onload="setTimeout(function(){window.print()},250)"></body></html>`);
+        w.document.close();
+      }
       root.appendChild(
         el("section", { class: "glass-card" },
           el("div", { class: "card-head" },
             el("div", {},
               el("h3", { class: "card-title" }, `${p.child_name || "Jensen"}'s Art Gallery (${artworks.length})`),
-              el("span", { class: "card-subtitle" }, "Drawings saved from ASTRA-KIDS Create Studio — view, download, or print")
+              el("span", { class: "card-subtitle" }, "Drawings & Magic Art creations from ASTRA-KIDS Create Studio — view, download, or print")
             )
           ),
           artworks.length
-            ? el("div", { style: "display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px" },
+            ? el("div", { style: "display:grid;grid-template-columns:repeat(auto-fill,minmax(195px,1fr));gap:12px" },
                 ...artworks.map((a) =>
                   el("div", { class: "feed-item", style: "flex-direction:column;align-items:stretch;gap:8px;padding:10px" },
                     el("a", { href: a.nexus_image_url, target: "_blank", rel: "noopener" },
                       el("img", { src: a.nexus_image_url, alt: a.title, style: "width:100%;height:126px;object-fit:cover;border-radius:10px;background:#090D18" })
                     ),
                     el("div", { class: "feed-item-title", style: "font-size:13px" }, a.title),
-                    el("div", { style: "display:flex;gap:6px;justify-content:space-between" },
-                      el("a", { class: "btn-primary btn-xs", href: a.nexus_image_url, download: `${a.title || "drawing"}.png`, style: "text-decoration:none" }, "Download"),
+                    el("div", { style: "display:flex;gap:5px;justify-content:space-between;flex-wrap:wrap" },
+                      el("a", { class: "btn-primary btn-xs", href: a.nexus_image_url, download: `${a.title || "drawing"}.png`, style: "text-decoration:none" }, "Save"),
+                      el("button", { type: "button", class: "btn-ghost btn-xs", onClick: () => printArtwork(a.nexus_image_url, a.title) }, "🖨 Print"),
                       el("button", {
                         type: "button", class: "btn-ghost btn-xs",
                         onClick: async () => {
@@ -585,7 +631,7 @@
                   )
                 )
               )
-            : el("p", { class: "mono-muted" }, "No saved drawings yet — tap Save in ASTRA-KIDS Create Studio and masterpieces appear here!")
+            : el("p", { class: "mono-muted" }, "No saved drawings yet — tap Save or the Magic Wand in ASTRA-KIDS Create Studio and masterpieces appear here!")
         )
       );
     }
