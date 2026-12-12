@@ -968,6 +968,7 @@ ApplicationWindow {
         anchors.fill: parent
         z: 40
         visible: window.kidsActive && !window.automaticCamera && window.previewKind === "" && !window.mediaExpanded && !window.clockMode
+        overlayBlocking: relayPanel.opened || cortexPanel.opened || window.automaticCamera || window.clockMode || window.previewKind !== "" || window.mediaExpanded
         core: VoiceController.core
         voice: VoiceController
         onParentSettingsUnlocked: {
@@ -984,7 +985,8 @@ ApplicationWindow {
         }
         onOpenPlexItemRequested: item => {
             window.parentSettingsOverride = true
-            window.openCinemaRecommendation(item, true, "")
+            const isShow = String(item?.kind || item?.type || "").toLowerCase() === "show"
+            window.openCinemaRecommendation(item, !isShow, "")
         }
     }
 

@@ -292,6 +292,103 @@
             : el("p", { class: "mono-muted" }, "No bedtime stories uploaded yet. Record an MP3, WAV, or M4A above to build Jensen's library.")
         )
       );
+
+      // 4. Approved Plex Movies & Shows Picker (Watch Screen)
+      const approvedPlex = Array.isArray(data.approved_plex) ? data.approved_plex : [];
+      const plexQueryIn = el("input", { class: "apex-input", placeholder: "Search Plex movies & TV shows (e.g. Cars, Toy Story, Bluey)..." });
+      const plexResultsBox = el("div", { style: "display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px;margin-top:12px" });
+      const plexStatus = el("span", { class: "mono-muted" }, "");
+
+      async function runPlexSearch(queryStr) {
+        plexStatus.textContent = "Searching Plex library…";
+        plexResultsBox.innerHTML = "";
+        try {
+          const res = await N().api(`/nexus-api/junior/plex-search?q=${encodeURIComponent(queryStr || "")}`);
+          const items = Array.isArray(res.items) ? res.items : [];
+          plexStatus.textContent = items.length ? `Showing ${items.length} Plex titles` : (res.status === "connected" ? "No matching Plex titles found." : `Plex status: ${res.status}`);
+          items.forEach((it) => {
+            const btn = el("button", {
+              type: "button",
+              class: it.approved ? "btn-ghost btn-xs" : "btn-primary btn-xs",
+              onClick: async () => {
+                btn.disabled = true;
+                try {
+                  await N().api("/nexus-api/junior/approved-plex", {
+                    method: "POST",
+                    body: { action: it.approved ? "remove" : "add", item: it },
+                  });
+                  N().toast(it.approved ? `Removed "${it.title}" from ASTRA-KIDS.` : `Approved "${it.title}" for ASTRA-KIDS Watch!`);
+                  load();
+                } catch (ex) {
+                  N().toast(ex?.message || "Could not update approved Plex title.", true);
+                  btn.disabled = false;
+                }
+              },
+            }, it.approved ? "✓ Approved (Remove)" : "+ Approve");
+            plexResultsBox.appendChild(
+              el("div", { class: "feed-item", style: "flex-direction:column;align-items:stretch;gap:8px;padding:10px" },
+                el("div", { style: "display:flex;gap:10px;align-items:center" },
+                  it.nexus_poster_url
+                    ? el("img", { src: it.nexus_poster_url, alt: it.title, style: "width:44px;height:64px;object-fit:cover;border-radius:8px;flex-shrink:0" })
+                    : el("div", { style: "width:44px;height:64px;border-radius:8px;background:rgba(59,130,246,0.18);display:grid;place-items:center;font-size:20px;flex-shrink:0" }, "🎬"),
+                  el("div", { style: "min-width:0;flex:1" },
+                    el("div", { class: "feed-item-title", style: "font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" }, it.title),
+                    el("div", { class: "feed-item-meta" }, `${(it.kind || "movie").toUpperCase()}${it.year ? " · " + it.year : ""}`)
+                  )
+                ),
+                btn
+              )
+            );
+          });
+        } catch (ex) {
+          plexStatus.textContent = ex?.message || "Could not query Plex.";
+        }
+      }
+
+      plexQueryIn.addEventListener("keydown", (ev) => {
+        if (ev.key === "Enter") { ev.preventDefault(); runPlexSearch(plexQueryIn.value.trim()); }
+      });
+
+      root.appendChild(
+        el("section", { class: "glass-card" },
+          el("div", { class: "card-head" },
+            el("div", {},
+              el("h3", { class: "card-title" }, `Approved Plex Movies & Shows (${approvedPlex.length})`),
+              el("span", { class: "card-subtitle" }, "Pick specific movies and TV shows from Plex for Jensen's ASTRA-KIDS Watch screen")
+            )
+          ),
+          approvedPlex.length
+            ? el("div", { style: "display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px" },
+                ...approvedPlex.map((it) =>
+                  el("div", { class: "feed-item", style: "align-items:center;gap:10px;padding:8px 12px;width:auto" },
+                    it.nexus_poster_url
+                      ? el("img", { src: it.nexus_poster_url, alt: it.title, style: "width:34px;height:50px;object-fit:cover;border-radius:6px" })
+                      : el("span", {}, "🎬"),
+                    el("div", {},
+                      el("div", { class: "feed-item-title", style: "font-size:13px" }, it.title),
+                      el("div", { class: "feed-item-meta" }, `${(it.kind || "movie").toUpperCase()}${it.year ? " · " + it.year : ""}`)
+                    ),
+                    el("button", {
+                      type: "button", class: "btn-ghost btn-xs",
+                      onClick: async () => {
+                        await N().api("/nexus-api/junior/approved-plex", { method: "POST", body: { action: "remove", item: it } });
+                        N().toast(`Removed "${it.title}".`);
+                        load();
+                      },
+                    }, "✕")
+                  )
+                )
+              )
+            : el("p", { class: "mono-muted", style: "margin-bottom:12px" }, "No individual Plex movies or shows approved yet — search below to add favorites for Jensen."),
+          el("div", { style: "display:flex;gap:10px;align-items:center;flex-wrap:wrap" },
+            el("div", { style: "flex:1;min-width:240px" }, plexQueryIn),
+            el("button", { type: "button", class: "btn-primary btn-sm", onClick: () => runPlexSearch(plexQueryIn.value.trim()) }, "Search Plex"),
+            el("button", { type: "button", class: "btn-ghost btn-sm", onClick: () => runPlexSearch("") }, "Browse Library"),
+            plexStatus
+          ),
+          plexResultsBox
+        )
+      );
     }
 
     load();

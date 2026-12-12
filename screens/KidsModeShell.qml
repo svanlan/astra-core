@@ -12,6 +12,7 @@ Item {
     property string placeholderTitle: ""
     property bool keyboardOpen: false
     property bool pinModalOpen: false
+    property bool overlayBlocking: false
     property string pinError: ""
     signal parentSettingsUnlocked()
     signal openIntercomRequested(string targetName)
@@ -22,6 +23,7 @@ Item {
     readonly property var profile: juniorData.profile || ({})
     readonly property var stories: juniorData.stories || []
     readonly property var calmingSounds: juniorData.calming_sounds || []
+    readonly property var approvedPlex: juniorData.approved_plex || []
     readonly property string childName: String(profile.child_name || "Jensen")
     readonly property string greetingSub: String(profile.greeting_subtitle || "What do you want to do tonight?")
     readonly property string talkLabel: String(profile.talk_label || "Talk to Dad")
@@ -55,7 +57,7 @@ Item {
     }
 
     onActiveViewChanged: {
-        if (core && core.refreshJuniorState && (activeView === "bedtime" || activeView === "listen" || activeView === "mystuff")) {
+        if (core && core.refreshJuniorState && (activeView === "bedtime" || activeView === "listen" || activeView === "mystuff" || activeView === "watch")) {
             core.refreshJuniorState()
         }
     }
@@ -557,38 +559,16 @@ Item {
                     }
                 }
 
-                // ---- 5. WATCH VIEW (Approved Plex Content) ----
-                Rectangle {
-                    anchors.fill: parent; visible: kids.activeView === "watch"; radius: 24
-                    color: Qt.rgba(0.06, 0.10, 0.22, 0.84); border.width: 1.5; border.color: "#93C5FD"
-                    ColumnLayout {
-                        anchors.fill: parent; anchors.margins: 20; spacing: 12
-                        Text { text: "Watch — Approved Plex Shows & Movies"; color: "#93C5FD"; font.family: Theme.display; font.pixelSize: 24; font.bold: true }
-                        Text {
-                            Layout.fillWidth: true; wrapMode: Text.WordWrap; color: "#DCEBFF"; font.pixelSize: 15
-                            text: {
-                                const libs = (kids.profile && kids.profile.approved_plex_libraries) || []
-                                return libs.length ? ("Approved libraries: " + libs.join(", ")) : "Configure approved Plex libraries in NEXUS → ASTRA-KIDS (JUNIOR) to filter shows & movies."
-                            }
-                        }
-                        GridView {
-                            Layout.fillWidth: true; Layout.fillHeight: true; clip: true
-                            cellWidth: 200; cellHeight: 150
-                            model: kids.approvedPlexItems()
-                            delegate: Rectangle {
-                                required property var modelData
-                                width: 186; height: 136; radius: 18
-                                color: Qt.rgba(0.12, 0.20, 0.42, 0.90); border.width: 1.5; border.color: "#60A5FA"
-                                ColumnLayout {
-                                    anchors.fill: parent; anchors.margins: 12; spacing: 6
-                                    Text { text: "🎬"; font.pixelSize: 32; Layout.alignment: Qt.AlignHCenter }
-                                    Text { Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter; text: modelData.title || modelData.name || "Movie"; color: "#FFFFFF"; font.pixelSize: 15; font.bold: true; elide: Text.ElideRight }
-                                    Text { Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter; text: modelData.year ? String(modelData.year) : (modelData.library || "Plex"); color: "#93C5FD"; font.pixelSize: 12; elide: Text.ElideRight }
-                                }
-                                MouseArea { anchors.fill: parent; onClicked: kids.openPlexItemRequested(modelData) }
-                            }
-                        }
-                    }
+                // ---- 5. WATCH VIEW (In-Window Signed-In YouTube + Approved Plex) ----
+                KidsWatchScreen {
+                    anchors.fill: parent
+                    visible: kids.activeView === "watch"
+                    core: kids.core
+                    profile: kids.profile
+                    approvedPlex: kids.approvedPlex
+                    overlayBlocking: kids.overlayBlocking || kids.pinModalOpen || !kids.visible
+                    onBackRequested: kids.activeView = "home"
+                    onOpenPlexItemRequested: item => kids.openPlexItemRequested(item)
                 }
 
                 // ---- 6. POLISHED COMING-SOON PLACEHOLDER VIEW ----

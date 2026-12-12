@@ -33,6 +33,13 @@ import java.util.Set;
 public final class YouTubeBrowser {
     private static final Handler UI = new Handler(Looper.getMainLooper());
     private static Dialog active;
+    private static WebView embeddedWeb;
+    private static FrameLayout embeddedContainer;
+    private static View embeddedFullscreen;
+    private static WebChromeClient.CustomViewCallback embeddedFullscreenCb;
+    private static Activity embeddedActivity;
+    private static int embeddedOwner = 0;
+    private static boolean embeddedLoaded = false;
     private static final Set<String> ALLOWED_HOSTS = new HashSet<>(Arrays.asList(
         "youtube.com",
         "www.youtube.com",
@@ -52,7 +59,155 @@ public final class YouTubeBrowser {
     private YouTubeBrowser() {}
 
     public static void close() {
-        UI.post(() -> { if (active != null) active.dismiss(); });
+        UI.post(() -> {
+            if (active != null) active.dismiss();
+            if (embeddedWeb != null) {
+                if (embeddedFullscreen != null && embeddedActivity != null) {
+                    ViewGroup decor = (ViewGroup) embeddedActivity.getWindow().getDecorView();
+                    decor.removeView(embeddedFullscreen);
+                    embeddedFullscreen = null;
+                    if (embeddedFullscreenCb != null) {
+                        embeddedFullscreenCb.onCustomViewHidden();
+                        embeddedFullscreenCb = null;
+                    }
+                }
+                embeddedWeb.onPause();
+                embeddedWeb.setVisibility(View.GONE);
+                if (embeddedContainer != null) embeddedContainer.setVisibility(View.GONE);
+            }
+        });
+    }
+
+    public static void showEmbedded(Context context, int id, String address, int x, int y, int width, int height) {
+        if (!(context instanceof Activity)) return;
+        Activity activity = (Activity) context;
+        String target = (address == null || address.trim().isEmpty()) ? "https://www.youtube.com/" : address.trim();
+        Uri initial = Uri.parse(target);
+        if (!allowedHost(initial)) target = "https://www.youtube.com/";
+        final String finalUrl = target;
+        UI.post(() -> {
+            if (activity.isFinishing() || activity.isDestroyed()) return;
+            if (embeddedActivity != null && embeddedActivity != activity && embeddedContainer != null) {
+                if (embeddedContainer.getParent() instanceof ViewGroup) {
+                    ((ViewGroup) embeddedContainer.getParent()).removeView(embeddedContainer);
+                }
+                if (embeddedWeb != null) embeddedWeb.destroy();
+                embeddedWeb = null;
+                embeddedContainer = null;
+                embeddedLoaded = false;
+            }
+            embeddedActivity = activity;
+            embeddedOwner = id;
+            if (embeddedWeb == null) {
+                embeddedContainer = new FrameLayout(activity);
+                embeddedContainer.setBackgroundColor(Color.parseColor("#0B0F1A"));
+                embeddedWeb = new WebView(activity);
+                WebSettings settings = embeddedWeb.getSettings();
+                settings.setJavaScriptEnabled(true);
+                settings.setDomStorageEnabled(true);
+                settings.setDatabaseEnabled(true);
+                settings.setAllowFileAccess(false);
+                settings.setAllowContentAccess(false);
+                settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+                settings.setSupportMultipleWindows(false);
+                settings.setMediaPlaybackRequiresUserGesture(false);
+                settings.setLoadWithOverviewMode(true);
+                settings.setUseWideViewPort(true);
+                String ua = settings.getUserAgentString();
+                if (ua != null) {
+                    ua = ua.replace("; wv)", ")").replace("Version/4.0 ", "");
+                    settings.setUserAgentString(ua);
+                }
+                CookieManager cookies = CookieManager.getInstance();
+                cookies.setAcceptCookie(true);
+                cookies.setAcceptThirdPartyCookies(embeddedWeb, true);
+
+                embeddedWeb.setWebViewClient(new WebViewClient() {
+                    @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                        if (!request.isForMainFrame() || allowedHost(request.getUrl())) return false;
+                        return true;
+                    }
+                    @Override public void onPageFinished(WebView view, String url) {
+                        CookieManager.getInstance().flush();
+                    }
+                });
+                embeddedWeb.setWebChromeClient(new WebChromeClient() {
+                    @Override public void onShowCustomView(View view, CustomViewCallback callback) {
+                        if (embeddedFullscreen != null) { callback.onCustomViewHidden(); return; }
+                        embeddedFullscreen = view;
+                        embeddedFullscreenCb = callback;
+                        ViewGroup decor = (ViewGroup) activity.getWindow().getDecorView();
+                        decor.addView(view, new FrameLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+                    }
+                    @Override public void onHideCustomView() {
+                        if (embeddedFullscreen == null) return;
+                        ViewGroup decor = (ViewGroup) activity.getWindow().getDecorView();
+                        decor.removeView(embeddedFullscreen);
+                        embeddedFullscreen = null;
+                        CustomViewCallback cb = embeddedFullscreenCb;
+                        embeddedFullscreenCb = null;
+                        if (cb != null) cb.onCustomViewHidden();
+                    }
+                });
+                embeddedContainer.addView(embeddedWeb, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+                activity.addContentView(embeddedContainer, new FrameLayout.LayoutParams(
+                    Math.max(200, width), Math.max(200, height)));
+            }
+            FrameLayout.LayoutParams layout = new FrameLayout.LayoutParams(
+                Math.max(200, width), Math.max(200, height));
+            layout.leftMargin = Math.max(0, x);
+            layout.topMargin = Math.max(0, y);
+            embeddedContainer.setLayoutParams(layout);
+            embeddedContainer.setVisibility(View.VISIBLE);
+            embeddedWeb.setVisibility(View.VISIBLE);
+            embeddedWeb.onResume();
+            embeddedWeb.resumeTimers();
+            if (!embeddedLoaded) {
+                embeddedLoaded = true;
+                embeddedWeb.loadUrl(finalUrl);
+            }
+        });
+    }
+
+    public static void hideEmbedded(int id) {
+        UI.post(() -> {
+            if (embeddedOwner != id || embeddedWeb == null) return;
+            if (embeddedFullscreen != null && embeddedActivity != null) {
+                ViewGroup decor = (ViewGroup) embeddedActivity.getWindow().getDecorView();
+                decor.removeView(embeddedFullscreen);
+                embeddedFullscreen = null;
+                if (embeddedFullscreenCb != null) {
+                    embeddedFullscreenCb.onCustomViewHidden();
+                    embeddedFullscreenCb = null;
+                }
+            }
+            // Pause any playing HTML5 YouTube video cleanly when hidden
+            embeddedWeb.evaluateJavascript(
+                "(function(){try{document.querySelectorAll('video,audio').forEach(function(m){m.pause();});}catch(e){}})();",
+                null
+            );
+            CookieManager.getInstance().flush();
+            embeddedWeb.onPause();
+            embeddedWeb.setVisibility(View.GONE);
+            if (embeddedContainer != null) embeddedContainer.setVisibility(View.GONE);
+        });
+    }
+
+    public static void navEmbedded(String action) {
+        UI.post(() -> {
+            if (embeddedWeb == null) return;
+            if ("back".equals(action)) {
+                if (embeddedWeb.canGoBack()) embeddedWeb.goBack();
+            } else if ("forward".equals(action)) {
+                if (embeddedWeb.canGoForward()) embeddedWeb.goForward();
+            } else if ("home".equals(action)) {
+                embeddedWeb.loadUrl("https://www.youtube.com/");
+            } else if ("reload".equals(action)) {
+                embeddedWeb.reload();
+            }
+        });
     }
 
     private static boolean allowedHost(Uri url) {

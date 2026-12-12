@@ -90,6 +90,7 @@ DEFAULT_JUNIOR_PROFILE = {
     "enabled_apps": list(ALL_KIDS_APPS),
     "approved_plex_libraries": [],
     "approved_plex_ids": [],
+    "approved_plex_items": [],
     "approved_music": [],
     "permitted_devices": [],
     "intercom_targets": ["ATLAS", "SOVEREIGN"],
@@ -434,6 +435,31 @@ class JuniorStore:
             })
         return out
 
+    def enriched_approved_plex(self, for_nexus: bool = False) -> list[dict]:
+        prof = self.get_profile(include_pin=False)
+        raw = prof.get("approved_plex_items") or []
+        out = []
+        for item in raw:
+            if not isinstance(item, dict) or not item.get("id"):
+                continue
+            ref = str(item.get("artwork_ref") or "").lstrip("/")
+            row = {
+                "id": str(item.get("id")),
+                "title": str(item.get("title") or item.get("name") or "Plex Title")[:140],
+                "year": item.get("year") or "",
+                "kind": str(item.get("kind") or item.get("type") or "movie"),
+                "library": str(item.get("library") or ""),
+                "artwork_ref": ref,
+                "poster_url": "",
+                "nexus_poster_url": "",
+            }
+            if ref:
+                sig = self._sign_media(ref, "plexart")
+                row["poster_url"] = f"/v1/junior/plex-art/{ref}?sig={sig}"
+                row["nexus_poster_url"] = f"/nexus-api/junior/plex-art/{ref}"
+            out.append(row)
+        return out
+
     def terminal_payload(self, terminal_id: str, terminal_name: str | None = None) -> dict:
         profile = self.get_profile(include_pin=False)
         mode = self.get_mode(terminal_id)
@@ -447,6 +473,7 @@ class JuniorStore:
             "entertainment_locked": bool(profile.get("entertainment_locked")) or in_bedtime,
             "stories": stories,
             "calming_sounds": self.calming_catalog(),
+            "approved_plex": self.enriched_approved_plex(),
         }
 
 
@@ -706,8 +733,102 @@ def install_junior_routes(app, store_path: Path, terminals: dict, identity, requ
             "terminals": fleet,
             "profile": junior.get_profile(include_pin=False),
             "stories": junior.list_stories(),
+            "approved_plex": junior.enriched_approved_plex(for_nexus=True),
             "all_apps": ALL_KIDS_APPS,
         }, headers={"Cache-Control": "no-store"})
+
+    @app.get("/v1/junior/plex-art/{reference:path}", include_in_schema=False)
+    async def terminal_junior_plex_art(request: Request, reference: str, sig: str = ""):
+        clean_ref = reference.lstrip("/")
+        if not junior.verify_media_sig(clean_ref, "plexart", sig):
+            await identity(request)
+        from .plex import plex_artwork
+        image = await plex_artwork(clean_ref)
+        if not image:
+            return Response(status_code=404)
+        return Response(content=image[0], media_type=image[1], headers={"Cache-Control": "private, max-age=3600"})
+
+    @app.get("/nexus-api/junior/plex-art/{reference:path}", include_in_schema=False)
+    async def nexus_junior_plex_art(request: Request, reference: str):
+        await require_admin(request)
+        from .plex import plex_artwork
+        image = await plex_artwork(reference.lstrip("/"))
+        if not image:
+            return Response(status_code=404)
+        return Response(content=image[0], media_type=image[1], headers={"Cache-Control": "private, max-age=3600"})
+
+    @app.get("/nexus-api/junior/plex-search", include_in_schema=False)
+    async def nexus_junior_plex_search(request: Request, q: str = ""):
+        await require_admin(request)
+        from .plex import browse_plex, discover_plex, search_plex
+        term = q.strip()
+        raw_items = []
+        status = "connected"
+        try:
+            if term:
+                res = await search_plex(term, 0)
+                status = res.get("status", "connected")
+                raw_items = res.get("items") or []
+            else:
+                disc = await discover_plex()
+                status = disc.get("status", "connected")
+                for lib in (disc.get("libraries") or [])[:4]:
+                    page = await browse_plex("library", str(lib.get("id") or ""), 0)
+                    for it in (page.get("items") or [])[:12]:
+                        it.setdefault("library", lib.get("name") or "")
+                        raw_items.append(it)
+        except Exception:
+            status = "unavailable"
+            raw_items = []
+
+        approved_ids = {str(x.get("id")) for x in (junior.get_profile().get("approved_plex_items") or []) if isinstance(x, dict)}
+        results = []
+        seen = set()
+        for it in raw_items:
+            rid = str(it.get("id") or it.get("ratingKey") or "")
+            if not rid or rid in seen:
+                continue
+            seen.add(rid)
+            art_url = str(it.get("artwork_url") or "")
+            art_ref = art_url.removeprefix("/v1/media/plex/artwork/").lstrip("/") if art_url else ""
+            results.append({
+                "id": rid,
+                "title": str(it.get("title") or it.get("name") or "Untitled")[:140],
+                "year": it.get("year") or "",
+                "kind": str(it.get("kind") or it.get("type") or "movie"),
+                "library": str(it.get("library") or it.get("section") or ""),
+                "artwork_ref": art_ref,
+                "nexus_poster_url": f"/nexus-api/junior/plex-art/{art_ref}" if art_ref else "",
+                "approved": rid in approved_ids,
+            })
+        return JSONResponse({"status": status, "items": results[:40]}, headers={"Cache-Control": "no-store"})
+
+    @app.post("/nexus-api/junior/approved-plex", include_in_schema=False)
+    async def nexus_junior_approved_plex(request: Request):
+        await require_admin(request)
+        body = await request.json()
+        action = str(body.get("action") or "add").strip().lower()
+        item = body.get("item") if isinstance(body.get("item"), dict) else body
+        rid = str(item.get("id") or "").strip()
+        if not rid:
+            raise ApiError(422, "invalid_plex_id", "Plex item id is required.")
+        prof = junior.get_profile(include_pin=True)
+        items = [x for x in (prof.get("approved_plex_items") or []) if isinstance(x, dict) and str(x.get("id")) != rid]
+        if action != "remove":
+            items.append({
+                "id": rid,
+                "title": str(item.get("title") or item.get("name") or "Plex Title")[:140],
+                "year": item.get("year") or "",
+                "kind": str(item.get("kind") or "movie"),
+                "library": str(item.get("library") or ""),
+                "artwork_ref": str(item.get("artwork_ref") or "").lstrip("/"),
+            })
+        junior.save_profile({
+            "approved_plex_items": items[:120],
+            "approved_plex_ids": [x["id"] for x in items[:120]],
+        })
+        push_kids_terminals()
+        return JSONResponse({"ok": True, "approved_plex": junior.enriched_approved_plex(for_nexus=True)}, headers={"Cache-Control": "no-store"})
 
     @app.post("/nexus-api/junior/mode", include_in_schema=False)
     async def nexus_set_mode(request: Request):

@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.19)
 
-project(Astra VERSION 0.9.17 LANGUAGES CXX)
+project(Astra VERSION 0.9.18 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
@@ -27,6 +27,7 @@ qt_add_qml_module(appAstra
         ui/AppearanceSettings.cpp ui/AppearanceSettings.h
         media/MediaController.cpp media/MediaController.h
         media/EmbeddedVideo.cpp media/EmbeddedVideo.h
+        media/EmbeddedYouTube.cpp media/EmbeddedYouTube.h
         voice/CoreClient.cpp voice/CoreClient.h voice/CoreClientObservatory.cpp voice/CoreClientAdult.cpp voice/CoreClientRemote.cpp
         voice/PcmWav.cpp voice/PcmWav.h
         voice/MicrophoneCapture.cpp voice/MicrophoneCapture.h
@@ -130,6 +131,7 @@ qt_add_qml_module(appAstra
         screens/KidsOrb.qml
         screens/KidsTileIcon.qml
         screens/KidsBedtimeScreen.qml
+        screens/KidsWatchScreen.qml
         screens/KidsModeShell.qml
     RESOURCES
         assets/heliopause.jpg
@@ -160,7 +162,7 @@ target_link_libraries(appAstra
 )
 
 target_include_directories(appAstra PRIVATE voice media ui)
-set(ASTRA_BUILD_CODE 120)
+set(ASTRA_BUILD_CODE 121)
 target_compile_definitions(appAstra PRIVATE ASTRA_VERSION="${PROJECT_VERSION}" ASTRA_BUILD_CODE=${ASTRA_BUILD_CODE})
 
 if(ANDROID)
