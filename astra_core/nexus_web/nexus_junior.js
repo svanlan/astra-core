@@ -294,7 +294,7 @@
       );
 
       // 4. Approved Plex Movies & Shows Picker (Watch Screen)
-      const approvedPlex = Array.isArray(data.approved_plex) ? data.approved_plex : [];
+      const approvedPlex = Array.isArray(d.approved_plex) ? d.approved_plex : [];
       const plexQueryIn = el("input", { class: "apex-input", placeholder: "Search Plex movies & TV shows (e.g. Cars, Toy Story, Bluey)..." });
       const plexResultsBox = el("div", { style: "display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px;margin-top:12px" });
       const plexStatus = el("span", { class: "mono-muted" }, "");
