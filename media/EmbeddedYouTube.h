@@ -5,7 +5,7 @@
 #include <QTimer>
 #include <QtQml/qqmlregistration.h>
 
-class EmbeddedYouTube final : public QQuickItem
+class EmbeddedYouTube : public QQuickItem
 {
     Q_OBJECT
     QML_ELEMENT
