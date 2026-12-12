@@ -27,13 +27,15 @@ Rectangle {
     property int rainbowIdx: 0
     property string statusBanner: ""
 
-    // Magic Wand ("Bring My Drawing to Life!") state
+    // 100% Free Local Animated Magic Poster ("Bring My Drawing to Life!") state
     property bool magicModalOpen: false
-    property string magicStyle: "pixar" // pixar | comic | lego | storybook
-    property bool magicBusy: false
-    property string magicError: ""
-    property string magicResultUrl: ""
-    property string magicOrigUrl: ""
+    property string magicStyle: "space" // space | comic | fireworks | storybook
+    property string magicSnapUrl: ""
+    property real magicTime: 0.0
+    readonly property string childUpper: {
+        const p = (core && core.juniorState && core.juniorState.profile) ? core.juniorState.profile : ({})
+        return String(p.child_name || "Jensen").toUpperCase()
+    }
 
     readonly property var paletteColors: [
         "#EF4444", "#F97316", "#FACC15", "#22C55E",
@@ -90,19 +92,43 @@ Rectangle {
             studio.statusBanner = ok ? ("✓ " + message) : ("⚠ " + message)
             bannerClear.restart()
         }
-        function onJuniorMagicArtReady(ok, magicUrl, originalUrl, message) {
-            studio.magicBusy = false
-            if (!ok || !magicUrl) {
-                studio.magicError = message || "Magic Wand could not transform this drawing."
-                return
-            }
-            studio.magicError = ""
-            studio.magicResultUrl = magicUrl
-            studio.magicOrigUrl = originalUrl
-            if (studio.core && studio.core.speakKids) {
-                studio.core.speakKids("Whoa! Look at your drawing come to life! I saved both to My Stuff!")
-            }
+    }
+
+    Timer {
+        interval: 33
+        running: studio.visible && studio.magicModalOpen
+        repeat: true
+        onTriggered: {
+            studio.magicTime += 0.055
+            magicPosterCanvas.requestPaint()
         }
+    }
+
+    function openMagicWand() {
+        magicSnapUrl = artCanvas.toDataURL("image/png")
+        magicTime = 0.0
+        magicModalOpen = true
+        magicPosterCanvas.requestPaint()
+        if (core && core.speakKids) core.speakKids("Whoa! Look at your drawing come to life!")
+    }
+
+    function saveMagicPoster() {
+        if (!core || !core.saveJuniorArtwork) {
+            magicModalOpen = false
+            return
+        }
+        const titles = {
+            space: "✨ Space Adventure Poster",
+            comic: "✨ Super Comic Cover",
+            fireworks: "✨ Neon Firework Show",
+            storybook: "✨ Golden Storybook Poster"
+        }
+        const url = magicPosterCanvas.toDataURL("image/png")
+        if (url && url.length > 32) {
+            core.saveJuniorArtwork(titles[magicStyle] || "✨ Magic Poster", url)
+            if (core.speakKids) core.speakKids("Awesome! Saved your magic poster to My Stuff!")
+        }
+        magicModalOpen = false
     }
 
     function startReplay() {
@@ -149,36 +175,13 @@ Rectangle {
             return
         }
         statusBanner = "Saving..."
-        canvasCaptureRoot.grabToImage(function(res) {
-            if (res && res.image) {
-                // Capture composited scene + art canvas via Canvas data URL if no scene image, else Canvas export
-                const url = artCanvas.toDataURL("image/png")
-                if (url && url.length > 32) {
-                    core.saveJuniorArtwork("Jensen's Masterpiece", url)
-                } else {
-                    statusBanner = "Could not export drawing"
-                    bannerClear.restart()
-                }
-            }
-        })
-    }
-
-    function runMagicWand() {
-        if (!core || !core.transformJuniorArtwork) {
-            magicError = "Connect to ASTRA Core to use the Magic Wand!"
-            return
+        const url = artCanvas.toDataURL("image/png")
+        if (url && url.length > 32) {
+            core.saveJuniorArtwork("Jensen's Masterpiece", url)
+        } else {
+            statusBanner = "Could not export drawing"
+            bannerClear.restart()
         }
-        const dataUrl = artCanvas.toDataURL("image/png")
-        if (!dataUrl || dataUrl.length < 32) {
-            magicError = "Draw something fun on the canvas first!"
-            return
-        }
-        magicBusy = true
-        magicError = ""
-        magicResultUrl = ""
-        magicOrigUrl = ""
-        if (core.speakKids) core.speakKids("Mixing magic stardust! Bringing your drawing to life!")
-        core.transformJuniorArtwork("Jensen's Creation", magicStyle, dataUrl)
     }
 
     function mirroredPts(p, w, h, sym) {
@@ -432,11 +435,7 @@ Rectangle {
                 border.width: 2; border.color: "#FDE047"
                 Text { anchors.centerIn: parent; text: "🪄 Bring to Life!"; color: "#FFFFFF"; font.family: Theme.display; font.pixelSize: 15; font.bold: true }
                 KidsTapFeedback {
-                    onTapped: {
-                        studio.magicError = ""
-                        studio.magicResultUrl = ""
-                        studio.magicModalOpen = true
-                    }
+                    onTapped: studio.openMagicWand()
                 }
             }
 
@@ -842,131 +841,227 @@ Rectangle {
         }
     }
 
-    // ==================== MAGIC WAND ("BRING MY DRAWING TO LIFE!") OVERLAY ====================
+    // Hidden image loader for drawing snapshot inside Magic Poster Canvas
+    Image {
+        id: magicSnapImg
+        visible: false
+        source: studio.magicSnapUrl
+        onStatusChanged: if (status === Image.Ready) magicPosterCanvas.requestPaint()
+    }
+    Image {
+        id: magicSpaceImg
+        visible: false
+        source: Qt.resolvedUrl("../assets/kids/kids_space_bg.jpg")
+        onStatusChanged: if (status === Image.Ready && studio.magicModalOpen) magicPosterCanvas.requestPaint()
+    }
+
+    // ==================== 100% FREE LOCAL ANIMATED MAGIC POSTER OVERLAY ====================
     Rectangle {
         visible: studio.magicModalOpen
         anchors.fill: parent
         radius: 24
-        color: Qt.rgba(0.03, 0.05, 0.14, 0.92)
+        color: Qt.rgba(0.02, 0.04, 0.12, 0.94)
         z: 35
 
         Rectangle {
             anchors.centerIn: parent
-            width: Math.min(parent.width - 60, 760)
-            height: Math.min(parent.height - 50, 500)
+            width: Math.min(parent.width - 44, 860)
+            height: Math.min(parent.height - 34, 540)
             radius: 26
             color: "#0F172A"
             border.width: 2.5
             border.color: "#FDE047"
 
             ColumnLayout {
-                anchors.fill: parent; anchors.margins: 20; spacing: 14
+                anchors.fill: parent; anchors.margins: 16; spacing: 10
 
+                // Header
                 RowLayout {
-                    Layout.fillWidth: true
+                    Layout.fillWidth: true; spacing: 8
                     Text {
-                        text: studio.magicResultUrl.length > 0 ? "✨ WHOA! IT CAME TO LIFE! ✨" : "🪄 Bring My Drawing to Life!"
-                        color: studio.magicResultUrl.length > 0 ? "#4ADE80" : "#FDE047"
-                        font.family: Theme.display; font.pixelSize: 24; font.bold: true
+                        text: "🪄 IT CAME TO LIFE! ✨"
+                        color: "#FDE047"; font.family: Theme.display; font.pixelSize: 23; font.bold: true
                     }
                     Item { Layout.fillWidth: true }
                     Rectangle {
-                        implicitWidth: 40; implicitHeight: 40; radius: 20; color: Qt.rgba(1, 1, 1, 0.12)
+                        implicitWidth: 38; implicitHeight: 38; radius: 19; color: Qt.rgba(1, 1, 1, 0.12)
                         Text { anchors.centerIn: parent; text: "✕"; color: "#FFFFFF"; font.bold: true; font.pixelSize: 16 }
-                        KidsTapFeedback { activeRadius: 20; onTapped: studio.magicModalOpen = false }
+                        KidsTapFeedback { activeRadius: 19; onTapped: studio.magicModalOpen = false }
                     }
                 }
 
-                // State 1: Style picker
-                ColumnLayout {
-                    visible: !studio.magicBusy && studio.magicResultUrl.length === 0
-                    Layout.fillWidth: true; Layout.fillHeight: true; spacing: 12
-
-                    Text {
-                        Layout.fillWidth: true
-                        text: "Pick a magic style and ASTRA will turn your drawing into real artwork (saves both to My Stuff & NEXUS!):"
-                        color: "#CBD5F5"; font.pixelSize: 15; wrapMode: Text.WordWrap
-                    }
-
-                    GridLayout {
-                        Layout.fillWidth: true; Layout.fillHeight: true; columns: 2; rowSpacing: 10; columnSpacing: 10
-                        Repeater {
-                            model: [
-                                { k: "pixar",     i: "🎬", t: "3D Movie Magic",    s: "Pixar-style 3D animated world!" },
-                                { k: "comic",     i: "💥", t: "Comic Book Hero",   s: "Vibrant superhero comic art!" },
-                                { k: "lego",      i: "🧱", t: "Brick World",       s: "Shiny LEGO-style toy diorama!" },
-                                { k: "storybook", i: "📖", t: "Painted Storybook", s: "Cozy magical picture book!" }
-                            ]
-                            delegate: Rectangle {
-                                required property var modelData
-                                readonly property bool sel: studio.magicStyle === modelData.k
-                                Layout.fillWidth: true; Layout.fillHeight: true; radius: 18
-                                color: sel ? Qt.rgba(0.55, 0.36, 0.96, 0.45) : Qt.rgba(1, 1, 1, 0.08)
-                                border.width: sel ? 2.5 : 1.5; border.color: sel ? "#FDE047" : Qt.rgba(1, 1, 1, 0.20)
-                                ColumnLayout {
-                                    anchors.fill: parent; anchors.margins: 14; spacing: 4
-                                    Text { text: modelData.i; font.pixelSize: 32 }
-                                    Text { text: modelData.t; color: "#FFFFFF"; font.family: Theme.display; font.pixelSize: 18; font.bold: true }
-                                    Text { Layout.fillWidth: true; text: modelData.s; color: "#CBD5F5"; font.pixelSize: 12; wrapMode: Text.WordWrap }
-                                }
-                                KidsTapFeedback { onTapped: studio.magicStyle = modelData.k }
-                            }
-                        }
-                    }
-
-                    Text {
-                        visible: studio.magicError.length > 0
-                        Layout.fillWidth: true; text: studio.magicError
-                        color: "#FCA5A5"; font.pixelSize: 14; font.bold: true; wrapMode: Text.WordWrap
-                    }
-
-                    RowLayout {
-                        Layout.fillWidth: true
-                        Item { Layout.fillWidth: true }
-                        Rectangle {
-                            implicitHeight: 48; implicitWidth: 210; radius: 24
+                // 4 Live Animated Magic World Switcher Pills
+                RowLayout {
+                    Layout.fillWidth: true; spacing: 8
+                    Repeater {
+                        model: [
+                            { k: "space",     l: "🚀 Space Adventure" },
+                            { k: "comic",     l: "💥 Comic Cover" },
+                            { k: "fireworks", l: "🎆 Firework Show" },
+                            { k: "storybook", l: "📖 Storybook Poster" }
+                        ]
+                        delegate: Rectangle {
+                            required property var modelData
+                            readonly property bool sel: studio.magicStyle === modelData.k
+                            Layout.fillWidth: true; implicitHeight: 38; radius: 19
                             gradient: Gradient {
-                                GradientStop { position: 0.0; color: "#EC4899" }
-                                GradientStop { position: 1.0; color: "#7C3AED" }
+                                GradientStop { position: 0.0; color: sel ? "#EC4899" : Qt.rgba(1, 1, 1, 0.10) }
+                                GradientStop { position: 1.0; color: sel ? "#7C3AED" : Qt.rgba(1, 1, 1, 0.05) }
                             }
-                            border.width: 2; border.color: "#FDE047"
-                            Text { anchors.centerIn: parent; text: "🪄 Make It Real!"; color: "#FFFFFF"; font.family: Theme.display; font.pixelSize: 18; font.bold: true }
-                            KidsTapFeedback { onTapped: studio.runMagicWand() }
+                            border.width: sel ? 2 : 1; border.color: sel ? "#FDE047" : Qt.rgba(1, 1, 1, 0.22)
+                            Text { anchors.centerIn: parent; text: modelData.l; color: "#FFFFFF"; font.bold: true; font.pixelSize: 13 }
+                            KidsTapFeedback { onTapped: { studio.magicStyle = modelData.k; magicPosterCanvas.requestPaint() } }
                         }
                     }
                 }
 
-                // State 2: Generating animation
-                ColumnLayout {
-                    visible: studio.magicBusy
-                    Layout.fillWidth: true; Layout.fillHeight: true; spacing: 14
-                    Item { Layout.fillHeight: true }
-                    Text { Layout.alignment: Qt.AlignHCenter; text: "🪄✨"; font.pixelSize: 64 }
-                    Text { Layout.alignment: Qt.AlignHCenter; text: "ASTRA is bringing your drawing to life…"; color: "#FDE047"; font.family: Theme.display; font.pixelSize: 24; font.bold: true }
-                    Text { Layout.alignment: Qt.AlignHCenter; text: "Mixing stardust & 3D magic — hang tight!"; color: "#93C5FD"; font.pixelSize: 16 }
-                    Item { Layout.fillHeight: true }
+                // Live 60fps Animated Magic Poster Stage!
+                Rectangle {
+                    Layout.fillWidth: true; Layout.fillHeight: true; radius: 20; clip: true
+                    color: "#060A1D"; border.width: 2; border.color: "#FDE047"
+
+                    Canvas {
+                        id: magicPosterCanvas
+                        anchors.fill: parent
+                        onPaint: {
+                            const ctx = getContext("2d")
+                            const w = width, h = height, t = studio.magicTime
+                            const mode = studio.magicStyle
+                            const child = studio.childUpper
+                            ctx.clearRect(0, 0, w, h)
+
+                            if (mode === "space") {
+                                if (magicSpaceImg.status === Image.Ready) {
+                                    ctx.drawImage(magicSpaceImg, 0, 0, w, h)
+                                } else {
+                                    ctx.fillStyle = "#060B24"; ctx.fillRect(0, 0, w, h)
+                                }
+                                // Flying warp stars
+                                ctx.fillStyle = "#FFFFFF"
+                                for (let i = 0; i < 36; i++) {
+                                    const sx = (((i * 97) - t * 68 * (1 + (i % 3) * 0.4)) % w + w) % w
+                                    const sy = (i * 53) % Math.max(10, Math.floor(h))
+                                    ctx.globalAlpha = 0.5 + 0.5 * Math.sin(t * 4 + i)
+                                    ctx.beginPath(); ctx.arc(sx, sy, (i % 2) + 1.5, 0, Math.PI * 2); ctx.fill()
+                                }
+                                ctx.globalAlpha = 1.0
+                                // Floating drawing with twin plasma rocket flames beneath!
+                                const bobX = Math.sin(t * 1.1) * 18, bobY = Math.cos(t * 1.8) * 10
+                                const dw = w * 0.62, dh = h * 0.62
+                                const dx = (w - dw) / 2 + bobX, dy = (h - dh) / 2 - 8 + bobY
+                                const fl = 38 + Math.sin(t * 16) * 12
+                                const fg = ctx.createLinearGradient(w / 2 + bobX, dy + dh, w / 2 + bobX, dy + dh + fl)
+                                fg.addColorStop(0, "#FFFFFF"); fg.addColorStop(0.35, "#38BDF8"); fg.addColorStop(0.8, "#EC4899"); fg.addColorStop(1, "rgba(236,72,153,0)")
+                                ctx.fillStyle = fg
+                                ctx.beginPath(); ctx.moveTo(w / 2 + bobX - 30, dy + dh - 4); ctx.lineTo(w / 2 + bobX, dy + dh + fl); ctx.lineTo(w / 2 + bobX + 30, dy + dh - 4); ctx.closePath(); ctx.fill()
+                                if (magicSnapImg.status === Image.Ready) ctx.drawImage(magicSnapImg, dx, dy, dw, dh)
+                                ctx.strokeStyle = "#7DD3FC"; ctx.lineWidth = 4; ctx.strokeRect(dx, dy, dw, dh)
+                            } else if (mode === "comic") {
+                                // Spinning superhero sunburst
+                                ctx.fillStyle = "#FACC15"; ctx.fillRect(0, 0, w, h)
+                                ctx.save(); ctx.translate(w / 2, h / 2); ctx.rotate(t * 0.25)
+                                for (let i = 0; i < 16; i++) {
+                                    ctx.fillStyle = i % 2 === 0 ? "#EF4444" : "#F59E0B"
+                                    ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, w, i * Math.PI / 8, (i + 0.5) * Math.PI / 8); ctx.closePath(); ctx.fill()
+                                }
+                                ctx.restore()
+                                const dw = w * 0.68, dh = h * 0.64, dx = (w - dw) / 2, dy = h * 0.23
+                                ctx.fillStyle = "#0F172A"; ctx.fillRect(dx - 8, dy - 8, dw + 16, dh + 16)
+                                if (magicSnapImg.status === Image.Ready) ctx.drawImage(magicSnapImg, dx, dy, dw, dh)
+                                ctx.strokeStyle = "#FFFFFF"; ctx.lineWidth = 5; ctx.strokeRect(dx - 4, dy - 4, dw + 8, dh + 8)
+                                // Comic masthead
+                                ctx.fillStyle = "#1D4ED8"; ctx.fillRect(w * 0.14, 12, w * 0.72, 44)
+                                ctx.strokeStyle = "#FEF08A"; ctx.lineWidth = 3; ctx.strokeRect(w * 0.14, 12, w * 0.72, 44)
+                                ctx.fillStyle = "#FEF08A"; ctx.font = "bold 22px sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle"
+                                ctx.fillText("SUPER " + child + " COMICS #1", w / 2, 34)
+                                // Bouncing POW! starburst badge
+                                const ps = 1.0 + Math.sin(t * 5) * 0.08
+                                ctx.save(); ctx.translate(w - 78, h - 56); ctx.scale(ps, ps); ctx.rotate(-0.14)
+                                ctx.fillStyle = "#EC4899"; ctx.strokeStyle = "#FFFFFF"; ctx.lineWidth = 3
+                                ctx.beginPath()
+                                for (let i = 0; i < 16; i++) {
+                                    const a = i * Math.PI / 8, r = i % 2 === 0 ? 48 : 28
+                                    if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r)
+                                    else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r)
+                                }
+                                ctx.closePath(); ctx.fill(); ctx.stroke()
+                                ctx.fillStyle = "#FEF08A"; ctx.font = "bold 18px sans-serif"; ctx.fillText("POW!", 0, 2)
+                                ctx.restore()
+                            } else if (mode === "fireworks") {
+                                const g = ctx.createLinearGradient(0, 0, 0, h)
+                                g.addColorStop(0, "#050716"); g.addColorStop(1, "#1E1B4B")
+                                ctx.fillStyle = g; ctx.fillRect(0, 0, w, h)
+                                // Sweeping spotlights
+                                const beamCols = ["rgba(56,189,248,0.28)", "rgba(236,72,153,0.28)", "rgba(250,204,21,0.24)"]
+                                for (let i = 0; i < 3; i++) {
+                                    ctx.save(); ctx.translate(w * (0.2 + i * 0.3), h); ctx.rotate(Math.sin(t * 1.2 + i * 2) * 0.45)
+                                    const sg = ctx.createLinearGradient(0, 0, 0, -h * 1.2)
+                                    sg.addColorStop(0, beamCols[i]); sg.addColorStop(1, "rgba(0,0,0,0)")
+                                    ctx.fillStyle = sg; ctx.beginPath(); ctx.moveTo(-20, 0); ctx.lineTo(-110, -h * 1.2); ctx.lineTo(110, -h * 1.2); ctx.lineTo(20, 0); ctx.closePath(); ctx.fill()
+                                    ctx.restore()
+                                }
+                                const dw = w * 0.64, dh = h * 0.68, dx = (w - dw) / 2, dy = (h - dh) / 2
+                                if (magicSnapImg.status === Image.Ready) ctx.drawImage(magicSnapImg, dx, dy, dw, dh)
+                                ctx.strokeStyle = studio.rainbowCycle[Math.floor(t * 4) % studio.rainbowCycle.length]
+                                ctx.lineWidth = 5; ctx.strokeRect(dx, dy, dw, dh)
+                                // Bursting fireworks!
+                                const fcols = ["#38BDF8", "#EC4899", "#FACC15", "#4ADE80", "#A855F7", "#F97316"]
+                                for (let b = 0; b < 6; b++) {
+                                    const prog = (t * 0.7 + b * 1.1) % 1.4
+                                    if (prog < 1.0) {
+                                        const bx = (0.14 + (b % 3) * 0.36) * w
+                                        const by = (0.20 + Math.floor(b / 3) * 0.56) * h
+                                        const rad = prog * 54
+                                        ctx.save(); ctx.globalAlpha = 1.0 - prog; ctx.strokeStyle = fcols[b]; ctx.lineWidth = 3
+                                        for (let r = 0; r < 12; r++) {
+                                            const a = (r / 12) * Math.PI * 2
+                                            ctx.beginPath(); ctx.moveTo(bx + Math.cos(a) * rad * 0.35, by + Math.sin(a) * rad * 0.35)
+                                            ctx.lineTo(bx + Math.cos(a) * rad, by + Math.sin(a) * rad); ctx.stroke()
+                                        }
+                                        ctx.restore()
+                                    }
+                                }
+                            } else {
+                                // Golden Storybook Poster
+                                const g = ctx.createRadialGradient(w / 2, h / 2, 20, w / 2, h / 2, w * 0.7)
+                                g.addColorStop(0, "#312E81"); g.addColorStop(0.6, "#1E1B4B"); g.addColorStop(1, "#0B1026")
+                                ctx.fillStyle = g; ctx.fillRect(0, 0, w, h)
+                                ctx.strokeStyle = "#FACC15"; ctx.lineWidth = 5; ctx.strokeRect(12, 12, w - 24, h - 24)
+                                ctx.strokeStyle = "rgba(254,240,138,0.5)"; ctx.lineWidth = 2; ctx.strokeRect(22, 22, w - 44, h - 44)
+                                const dw = w * 0.68, dh = h * 0.64, dx = (w - dw) / 2, dy = 34
+                                if (magicSnapImg.status === Image.Ready) ctx.drawImage(magicSnapImg, dx, dy, dw, dh)
+                                ctx.strokeStyle = "#FDE047"; ctx.lineWidth = 3; ctx.strokeRect(dx, dy, dw, dh)
+                                // Drifting golden firefly dust motes
+                                for (let i = 0; i < 20; i++) {
+                                    const fx = (w * 0.1 + (i * 89) % Math.max(10, Math.floor(w * 0.8))) + Math.sin(t * 2 + i) * 14
+                                    const fy = (h * 0.1 + (i * 47) % Math.max(10, Math.floor(h * 0.8))) + Math.cos(t * 1.7 + i) * 10
+                                    ctx.fillStyle = "rgba(254, 240, 138, " + (0.4 + 0.6 * Math.abs(Math.sin(t * 3 + i))).toFixed(2) + ")"
+                                    ctx.beginPath(); ctx.arc(fx, fy, 3.2, 0, Math.PI * 2); ctx.fill()
+                                }
+                                ctx.fillStyle = "#B45309"; ctx.fillRect(w * 0.20, h - 52, w * 0.60, 34)
+                                ctx.strokeStyle = "#FEF08A"; ctx.lineWidth = 2; ctx.strokeRect(w * 0.20, h - 52, w * 0.60, 34)
+                                ctx.fillStyle = "#FEF9C3"; ctx.font = "bold 17px serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle"
+                                ctx.fillText(child + "'S MASTERPIECE", w / 2, h - 35)
+                            }
+                        }
+                    }
                 }
 
-                // State 3: Side-by-Side Reveal!
-                ColumnLayout {
-                    visible: !studio.magicBusy && studio.magicResultUrl.length > 0
-                    Layout.fillWidth: true; Layout.fillHeight: true; spacing: 12
-
-                    RowLayout {
-                        Layout.fillWidth: true; Layout.fillHeight: true; spacing: 12
-                        Rectangle {
-                            Layout.fillWidth: true; Layout.fillHeight: true; radius: 18; color: "#060A18"; border.width: 1.5; border.color: "#93C5FD"; clip: true
-                            Image { anchors.fill: parent; anchors.margins: 6; source: studio.magicOrigUrl; fillMode: Image.PreserveAspectFit }
-                        }
-                        Rectangle {
-                            Layout.fillWidth: true; Layout.fillHeight: true; radius: 18; color: "#060A18"; border.width: 2.5; border.color: "#FDE047"; clip: true
-                            Image { anchors.fill: parent; anchors.margins: 6; source: studio.magicResultUrl; fillMode: Image.PreserveAspectFit }
-                        }
+                // Bottom Save / Close Row
+                RowLayout {
+                    Layout.fillWidth: true; spacing: 10
+                    Item { Layout.fillWidth: true }
+                    Rectangle {
+                        implicitHeight: 44; implicitWidth: 156; radius: 22
+                        color: Qt.rgba(1, 1, 1, 0.12); border.width: 1.5; border.color: "#93C5FD"
+                        Text { anchors.centerIn: parent; text: "Keep Drawing"; color: "#FFFFFF"; font.bold: true; font.pixelSize: 15 }
+                        KidsTapFeedback { onTapped: studio.magicModalOpen = false }
                     }
                     Rectangle {
-                        Layout.alignment: Qt.AlignHCenter; implicitHeight: 46; implicitWidth: 260; radius: 23; color: "#22C55E"
-                        Text { anchors.centerIn: parent; text: "Awesome! Saved to My Stuff ✓"; color: "#052E16"; font.bold: true; font.pixelSize: 16 }
-                        KidsTapFeedback { onTapped: studio.magicModalOpen = false }
+                        implicitHeight: 44; implicitWidth: 226; radius: 22
+                        color: "#22C55E"; border.width: 2; border.color: "#86EFAC"
+                        Text { anchors.centerIn: parent; text: "💾 Save Magic Poster!"; color: "#052E16"; font.bold: true; font.pixelSize: 16 }
+                        KidsTapFeedback { onTapped: studio.saveMagicPoster() }
                     }
                 }
             }

@@ -441,75 +441,206 @@
       step();
     }
 
-    // Magic Wand ("Bring My Drawing to Life!" via Gemini / Nano Banana)
+    // 100% Free Instant Local "Bring My Drawing to Life!" Animated Poster & Magic World Studio
     function openMagicWandModal() {
+      const childName = String((K().state.data.profile && K().state.data.profile.child_name) || "Jensen").toUpperCase();
       const styles = [
-        { k: "pixar",     i: "🎬", t: "3D Movie Magic",   s: "Pixar-style 3D animated world!" },
-        { k: "comic",     i: "💥", t: "Comic Book Hero",  s: "Vibrant superhero comic art!" },
-        { k: "lego",      i: "🧱", t: "Brick World",      s: "Shiny LEGO-style toy diorama!" },
-        { k: "storybook", i: "📖", t: "Painted Storybook", s: "Magical cozy picture book!" },
+        { k: "space",     l: "🚀 Space Adventure",  title: `${childName}'s Space Adventure` },
+        { k: "comic",     l: "💥 Comic Cover",      title: `Super ${childName} Comic` },
+        { k: "fireworks", l: "🎆 Firework Show",    title: `${childName}'s Neon Show` },
+        { k: "storybook", l: "📖 Storybook Poster", title: `${childName}'s Storybook` },
       ];
-      let chosen = "pixar";
-      const modalBody = el("div", { style: "display:flex;flex-direction:column;gap:12px" });
-      const drawChoice = () => {
-        modalBody.textContent = "";
-        modalBody.appendChild(el("h2", { style: "margin:0;color:#FDE047" }, "🪄 Bring My Drawing to Life!"));
-        modalBody.appendChild(el("p", { style: "margin:0;color:#CBD5F5;font-size:14px" }, "Pick a magic style and ASTRA will transform your drawing into real artwork (saves both to My Stuff & NEXUS!):"));
-        modalBody.appendChild(el("div", { style: "display:grid;grid-template-columns:1fr 1fr;gap:8px" }, ...styles.map((st) =>
-          el("button", {
-            type: "button",
-            style: `padding:12px;border-radius:16px;text-align:left;background:${chosen === st.k ? "rgba(139,92,246,0.45)" : "rgba(255,255,255,0.08)"};border:2px solid ${chosen === st.k ? "#FDE047" : "rgba(255,255,255,0.2)"}`,
-            onClick: () => { chosen = st.k; drawChoice(); },
-          }, el("div", { style: "font-size:26px" }, st.i), el("div", { style: "font-weight:900;font-size:15px" }, st.t), el("div", { style: "font-size:11px;color:#CBD5F5" }, st.s))
-        )));
-        modalBody.appendChild(el("div", { style: "display:flex;gap:10px;justify-content:flex-end" },
-          el("button", { type: "button", class: "pill-btn", onClick: () => document.getElementById("kids-modal-backdrop").classList.add("hidden") }, "Cancel"),
-          el("button", {
-            type: "button",
-            class: "pill-btn pink active",
-            style: "height:44px;padding:0 22px;font-size:16px",
-            onClick: async () => {
-              modalBody.textContent = "";
-              modalBody.appendChild(el("div", { style: "text-align:center;padding:28px 10px" },
-                el("div", { style: "font-size:64px" }, "🪄✨"),
-                el("h2", { style: "color:#FDE047" }, "ASTRA is bringing your drawing to life…"),
-                el("p", { style: "color:#93C5FD" }, "Mixing stardust & 3D magic — hang tight!")
-              ));
-              K().speak("Mixing magic stardust! Bringing your drawing to life!");
-              try {
-                const dataUrl = canvas.toDataURL("image/png");
-                const res = await K().api("/kids-api/artwork/magic", { method: "POST", body: { title: "Jensen's Creation", style: chosen, png_base64: dataUrl } });
-                if (res.state) K().state.data = res.state;
-                modalBody.textContent = "";
-                modalBody.appendChild(el("h2", { style: "margin:0;color:#4ADE80;text-align:center" }, "✨ WHOA! IT CAME TO LIFE! ✨"));
-                modalBody.appendChild(el("div", { style: "display:grid;grid-template-columns:1fr 1fr;gap:10px" },
-                  el("div", { style: "text-align:center" },
-                    el("div", { style: "font-size:12px;color:#93C5FD;font-weight:800;margin-bottom:4px" }, "YOUR DRAWING"),
-                    el("img", { src: res.original?.image_url || dataUrl, style: "width:100%;height:220px;object-fit:contain;border-radius:14px;background:#090D18" })
-                  ),
-                  el("div", { style: "text-align:center" },
-                    el("div", { style: "font-size:12px;color:#FDE047;font-weight:800;margin-bottom:4px" }, "✨ MAGIC VERSION"),
-                    el("img", { src: res.magic?.image_url || "", style: "width:100%;height:220px;object-fit:contain;border-radius:14px;background:#090D18;border:2px solid #FDE047" })
-                  )
-                ));
-                modalBody.appendChild(el("div", { style: "display:flex;justify-content:center;gap:10px" },
-                  el("button", { type: "button", class: "pill-btn green", onClick: () => document.getElementById("kids-modal-backdrop").classList.add("hidden") }, "Awesome! Saved to My Stuff ✓")
-                ));
-                K().speak("Whoa! Look at your drawing come to life! I saved both to My Stuff!");
-              } catch (ex) {
-                modalBody.textContent = "";
-                modalBody.appendChild(el("h2", { style: "margin:0;color:#FCA5A5" }, "Magic Wand Needs Setup"));
-                modalBody.appendChild(el("p", { style: "color:#CBD5F5" }, ex.message || "Could not transform drawing right now."));
-                modalBody.appendChild(el("button", { type: "button", class: "pill-btn active", onClick: () => document.getElementById("kids-modal-backdrop").classList.add("hidden") }, "OK"));
-              }
-            },
-          }, "🪄 Make It Real!")
-        ));
+      let chosen = "space";
+      let magicRaf = 0;
+      let t = 0;
+      const snapImg = new Image();
+      snapImg.src = canvas.toDataURL("image/png");
+      const spaceBg = bgImgs.space;
+
+      const magicCanvas = el("canvas", { style: "width:100%;height:330px;border-radius:18px;border:2.5px solid #FDE047;background:#070B1E;display:block" });
+      const bursts = Array.from({ length: 6 }, (_, i) => ({
+        x: 0.14 + (i % 3) * 0.36,
+        y: 0.18 + Math.floor(i / 3) * 0.56,
+        col: ["#38BDF8","#EC4899","#FACC15","#4ADE80","#A855F7","#F97316"][i],
+        ph: i * 1.1,
+      }));
+
+      const stopMagic = () => {
+        cancelAnimationFrame(magicRaf);
+        document.getElementById("kids-modal-backdrop").classList.add("hidden");
       };
-      drawChoice();
+
+      const styleRow = el("div", { style: "display:flex;gap:6px;flex-wrap:wrap" });
+      const drawStyleBtns = () => {
+        styleRow.textContent = "";
+        styles.forEach((st) => {
+          styleRow.appendChild(el("button", {
+            type: "button",
+            class: `pill-btn${chosen === st.k ? " pink active" : ""}`,
+            style: "height:34px;font-size:13px;flex:1;justify-content:center",
+            onClick: () => { chosen = st.k; playFx("sparkle", muted); drawStyleBtns(); },
+          }, st.l));
+        });
+      };
+      drawStyleBtns();
+
+      const modalBody = el("div", { style: "display:flex;flex-direction:column;gap:10px" },
+        el("div", { style: "display:flex;align-items:center;justify-content:space-between" },
+          el("h2", { style: "margin:0;color:#FDE047;font-size:20px" }, "🪄 IT CAME TO LIFE! ✨"),
+          el("button", { type: "button", class: "pill-btn", style: "height:34px", onClick: stopMagic }, "✕")
+        ),
+        styleRow,
+        magicCanvas,
+        el("div", { style: "display:flex;gap:10px;justify-content:flex-end" },
+          el("button", { type: "button", class: "pill-btn", onClick: stopMagic }, "Keep Drawing"),
+          el("button", {
+            type: "button",
+            class: "pill-btn green",
+            style: "height:42px;padding:0 20px;font-size:15px",
+            onClick: async () => {
+              const meta = styles.find((s) => s.k === chosen) || styles[0];
+              await K().saveCanvasArtwork(magicCanvas, `✨ ${meta.title}`);
+              stopMagic();
+            },
+          }, "💾 Save Magic Poster!")
+        )
+      );
+
       const bd = document.getElementById("kids-modal-backdrop");
       const box = document.getElementById("kids-modal");
-      box.textContent = ""; box.appendChild(modalBody); bd.classList.remove("hidden");
+      box.style.width = "min(760px, 94vw)";
+      box.textContent = "";
+      box.appendChild(modalBody);
+      bd.classList.remove("hidden");
+      K().speak("Whoa! Look at your drawing come to life!");
+
+      const renderMagicFrame = () => {
+        if (bd.classList.contains("hidden")) { cancelAnimationFrame(magicRaf); return; }
+        const w = magicCanvas.clientWidth || 680, h = magicCanvas.clientHeight || 330;
+        if (magicCanvas.width !== w || magicCanvas.height !== h) { magicCanvas.width = w; magicCanvas.height = h; }
+        const ctx = magicCanvas.getContext("2d");
+        t += 0.045;
+
+        if (chosen === "space") {
+          if (spaceBg && spaceBg.complete && spaceBg.naturalWidth) {
+            const sc = Math.max(w / spaceBg.naturalWidth, h / spaceBg.naturalHeight);
+            ctx.drawImage(spaceBg, (w - spaceBg.naturalWidth * sc) / 2, (h - spaceBg.naturalHeight * sc) / 2, spaceBg.naturalWidth * sc, spaceBg.naturalHeight * sc);
+          } else { ctx.fillStyle = "#060B24"; ctx.fillRect(0, 0, w, h); }
+          // Fast warp stars
+          ctx.fillStyle = "#FFFFFF";
+          for (let i = 0; i < 36; i++) {
+            const sx = (((i * 97) - t * 65 * (1 + (i % 3) * 0.4)) % w + w) % w;
+            const sy = (i * 53) % h;
+            ctx.globalAlpha = 0.55 + 0.45 * Math.sin(t * 4 + i);
+            ctx.beginPath(); ctx.arc(sx, sy, (i % 2) + 1.4, 0, Math.PI * 2); ctx.fill();
+          }
+          ctx.globalAlpha = 1;
+          // Swooping floating drawing with rocket thruster flame underneath!
+          const bobX = Math.sin(t * 1.1) * 18, bobY = Math.cos(t * 1.8) * 12;
+          const dw = w * 0.62, dh = h * 0.62, dx = (w - dw) / 2 + bobX, dy = (h - dh) / 2 - 6 + bobY;
+          ctx.save();
+          const fl = 38 + Math.sin(t * 18) * 14;
+          const fg = ctx.createLinearGradient(w / 2 + bobX, dy + dh, w / 2 + bobX, dy + dh + fl);
+          fg.addColorStop(0, "#FFFFFF"); fg.addColorStop(0.35, "#38BDF8"); fg.addColorStop(0.75, "#EC4899"); fg.addColorStop(1, "rgba(236,72,153,0)");
+          ctx.fillStyle = fg;
+          ctx.beginPath(); ctx.moveTo(w / 2 + bobX - 28, dy + dh - 4); ctx.lineTo(w / 2 + bobX, dy + dh + fl); ctx.lineTo(w / 2 + bobX + 28, dy + dh - 4); ctx.closePath(); ctx.fill();
+          ctx.shadowColor = "#38BDF8"; ctx.shadowBlur = 24;
+          if (snapImg.complete) ctx.drawImage(snapImg, dx, dy, dw, dh);
+          ctx.strokeStyle = "#7DD3FC"; ctx.lineWidth = 3.5; ctx.strokeRect(dx, dy, dw, dh);
+          ctx.restore();
+        } else if (chosen === "comic") {
+          // Spinning Superhero Sunburst!
+          ctx.fillStyle = "#FACC15"; ctx.fillRect(0, 0, w, h);
+          ctx.save(); ctx.translate(w / 2, h / 2); ctx.rotate(t * 0.25);
+          for (let i = 0; i < 16; i++) {
+            ctx.fillStyle = i % 2 === 0 ? "#EF4444" : "#F59E0B";
+            ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, w, i * Math.PI / 8, (i + 0.5) * Math.PI / 8); ctx.closePath(); ctx.fill();
+          }
+          ctx.restore();
+          // Comic Panel Frame with Drawing
+          const dw = w * 0.68, dh = h * 0.64, dx = (w - dw) / 2, dy = h * 0.22;
+          ctx.fillStyle = "#0F172A"; ctx.fillRect(dx - 8, dy - 8, dw + 16, dh + 16);
+          if (snapImg.complete) ctx.drawImage(snapImg, dx, dy, dw, dh);
+          ctx.strokeStyle = "#FFFFFF"; ctx.lineWidth = 5; ctx.strokeRect(dx - 4, dy - 4, dw + 8, dh + 8);
+          // Masthead Banner
+          ctx.fillStyle = "#1D4ED8"; ctx.fillRect(w * 0.14, 12, w * 0.72, 42);
+          ctx.strokeStyle = "#FEF08A"; ctx.lineWidth = 3; ctx.strokeRect(w * 0.14, 12, w * 0.72, 42);
+          ctx.fillStyle = "#FEF08A"; ctx.font = "900 22px sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+          ctx.fillText(`★ SUPER ${childName} COMICS #1 ★`, w / 2, 33);
+          // Bouncing POW! starburst badge
+          const ps = 1 + Math.sin(t * 5) * 0.08;
+          ctx.save(); ctx.translate(w - 76, h - 54); ctx.scale(ps, ps); ctx.rotate(-0.14);
+          ctx.fillStyle = "#EC4899"; ctx.strokeStyle = "#FFFFFF"; ctx.lineWidth = 3;
+          ctx.beginPath();
+          for (let i = 0; i < 16; i++) { const a = i * Math.PI / 8, r = i % 2 === 0 ? 46 : 28; i ? ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r) : ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r); }
+          ctx.closePath(); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = "#FEF08A"; ctx.font = "900 18px sans-serif"; ctx.fillText("POW!", 0, 2);
+          ctx.restore();
+        } else if (chosen === "fireworks") {
+          const g = ctx.createLinearGradient(0, 0, 0, h);
+          g.addColorStop(0, "#050716"); g.addColorStop(1, "#1E1B4B");
+          ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+          // Sweeping concert spotlights
+          for (let i = 0; i < 3; i++) {
+            const ang = Math.sin(t * 1.2 + i * 2) * 0.45;
+            ctx.save(); ctx.translate(w * (0.2 + i * 0.3), h); ctx.rotate(ang);
+            const sg = ctx.createLinearGradient(0, 0, 0, -h * 1.2);
+            sg.addColorStop(0, ["rgba(56,189,248,0.28)","rgba(236,72,153,0.28)","rgba(250,204,21,0.24)"][i]);
+            sg.addColorStop(1, "rgba(0,0,0,0)");
+            ctx.fillStyle = sg; ctx.beginPath(); ctx.moveTo(-20, 0); ctx.lineTo(-110, -h * 1.2); ctx.lineTo(110, -h * 1.2); ctx.lineTo(20, 0); ctx.closePath(); ctx.fill();
+            ctx.restore();
+          }
+          // Glowing Drawing Centerpiece
+          const dw = w * 0.64, dh = h * 0.68, dx = (w - dw) / 2, dy = (h - dh) / 2;
+          ctx.save();
+          ctx.shadowColor = `hsl(${(t * 80) % 360},95%,60%)`; ctx.shadowBlur = 28;
+          if (snapImg.complete) ctx.drawImage(snapImg, dx, dy, dw, dh);
+          ctx.strokeStyle = `hsl(${(t * 80) % 360},95%,68%)`; ctx.lineWidth = 4; ctx.strokeRect(dx, dy, dw, dh);
+          ctx.restore();
+          // Animated bursting fireworks around the borders!
+          for (const b of bursts) {
+            const prog = (t * 0.7 + b.ph) % 1.4;
+            if (prog < 1.0) {
+              const bx = b.x * w, by = b.y * h, rad = prog * 54;
+              ctx.save(); ctx.globalAlpha = 1 - prog; ctx.strokeStyle = b.col; ctx.lineWidth = 3;
+              for (let r = 0; r < 12; r++) {
+                const a = (r / 12) * Math.PI * 2;
+                ctx.beginPath(); ctx.moveTo(bx + Math.cos(a) * rad * 0.35, by + Math.sin(a) * rad * 0.35);
+                ctx.lineTo(bx + Math.cos(a) * rad, by + Math.sin(a) * rad); ctx.stroke();
+              }
+              ctx.restore();
+            }
+          }
+        } else {
+          // Golden Storybook Masterpiece Poster!
+          const g = ctx.createRadialGradient(w / 2, h / 2, 20, w / 2, h / 2, w * 0.7);
+          g.addColorStop(0, "#312E81"); g.addColorStop(0.6, "#1E1B4B"); g.addColorStop(1, "#0B1026");
+          ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+          // Ornate double golden storybook border
+          ctx.strokeStyle = "#FACC15"; ctx.lineWidth = 5; ctx.strokeRect(12, 12, w - 24, h - 24);
+          ctx.strokeStyle = "rgba(254,240,138,0.5)"; ctx.lineWidth = 2; ctx.strokeRect(22, 22, w - 44, h - 44);
+          const dw = w * 0.68, dh = h * 0.64, dx = (w - dw) / 2, dy = 34;
+          ctx.save(); ctx.shadowColor = "#FACC15"; ctx.shadowBlur = 22;
+          if (snapImg.complete) ctx.drawImage(snapImg, dx, dy, dw, dh);
+          ctx.strokeStyle = "#FDE047"; ctx.lineWidth = 3; ctx.strokeRect(dx, dy, dw, dh);
+          ctx.restore();
+          // Drifting golden firefly motes
+          for (let i = 0; i < 20; i++) {
+            const fx = (w * 0.1 + (i * 89) % (w * 0.8)) + Math.sin(t * 2 + i) * 14;
+            const fy = (h * 0.1 + (i * 47) % (h * 0.8)) + Math.cos(t * 1.7 + i) * 10;
+            ctx.fillStyle = `rgba(254,240,138,${0.4 + 0.6 * Math.abs(Math.sin(t * 3 + i))})`;
+            ctx.beginPath(); ctx.arc(fx, fy, 3.2, 0, Math.PI * 2); ctx.fill();
+          }
+          // Royal Ribbon Title
+          ctx.fillStyle = "#B45309"; ctx.fillRect(w * 0.20, h - 54, w * 0.60, 34);
+          ctx.strokeStyle = "#FEF08A"; ctx.lineWidth = 2; ctx.strokeRect(w * 0.20, h - 54, w * 0.60, 34);
+          ctx.fillStyle = "#FEF9C3"; ctx.font = "bold 17px serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+          ctx.fillText(`✨ ${childName}'S MASTERPIECE ✨`, w / 2, h - 37);
+        }
+
+        magicRaf = requestAnimationFrame(renderMagicFrame);
+      };
+      magicRaf = requestAnimationFrame(renderMagicFrame);
     }
 
     // Left Supercharged Tool Rail
