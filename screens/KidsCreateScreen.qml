@@ -191,11 +191,63 @@ Rectangle {
     function drawOneStroke(ctx, st) {
         if (!st) return
         if (st.tool === "stamp") {
+            // Pure-vector stamps (guaranteed crisp on Android & Fire OS Canvas!)
+            const r = Math.max(22, st.size * 1.45)
             ctx.save()
-            ctx.font = Math.round(st.size * 2.5) + "px sans-serif"
-            ctx.textAlign = "center"
-            ctx.textBaseline = "middle"
-            ctx.fillText(st.stamp || "⭐", st.x, st.y)
+            ctx.translate(st.x, st.y)
+            const s = st.stamp || "⭐"
+            if (s === "⭐") {
+                ctx.beginPath()
+                for (let i = 0; i < 10; i++) {
+                    const rad = (i % 2 === 0) ? r : r * 0.46
+                    const a = (i * Math.PI / 5) - Math.PI / 2
+                    if (i === 0) ctx.moveTo(Math.cos(a) * rad, Math.sin(a) * rad)
+                    else ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad)
+                }
+                ctx.closePath(); ctx.fillStyle = "#FACC15"; ctx.fill(); ctx.strokeStyle = "#F59E0B"; ctx.lineWidth = 2.5; ctx.stroke()
+            } else if (s === "❤️") {
+                ctx.fillStyle = "#F43F5E"
+                ctx.beginPath()
+                ctx.moveTo(0, r * 0.72)
+                ctx.bezierCurveTo(-r * 1.1, r * 0.10, -r * 0.95, -r * 0.85, 0, -r * 0.25)
+                ctx.bezierCurveTo(r * 0.95, -r * 0.85, r * 1.1, r * 0.10, 0, r * 0.72)
+                ctx.fill()
+            } else if (s === "🌈") {
+                const cols = ["#EF4444", "#F97316", "#FACC15", "#22C55E", "#3B82F6", "#A855F7"]
+                ctx.lineWidth = Math.max(4, r * 0.16)
+                for (let c = 0; c < cols.length; c++) {
+                    ctx.strokeStyle = cols[c]
+                    ctx.beginPath(); ctx.arc(0, r * 0.35, Math.max(4, r - c * r * 0.14), Math.PI, 0); ctx.stroke()
+                }
+            } else if (s === "🪐") {
+                ctx.fillStyle = "#38BDF8"; ctx.beginPath(); ctx.arc(0, 0, r * 0.56, 0, Math.PI * 2); ctx.fill()
+                ctx.strokeStyle = "#FDE047"; ctx.lineWidth = 3.5; ctx.beginPath(); ctx.ellipse(0, 0, r * 1.05, r * 0.30, -0.35, 0, Math.PI * 2); ctx.stroke()
+            } else if (s === "👑") {
+                ctx.fillStyle = "#FACC15"; ctx.strokeStyle = "#B45309"; ctx.lineWidth = 2.5
+                ctx.beginPath(); ctx.moveTo(-r * 0.8, r * 0.45); ctx.lineTo(-r * 0.9, -r * 0.45); ctx.lineTo(-r * 0.35, 0)
+                ctx.lineTo(0, -r * 0.65); ctx.lineTo(r * 0.35, 0); ctx.lineTo(r * 0.9, -r * 0.45); ctx.lineTo(r * 0.8, r * 0.45); ctx.closePath()
+                ctx.fill(); ctx.stroke()
+            } else if (s === "🏎️") {
+                ctx.fillStyle = "#FACC15"; ctx.strokeStyle = "#CA8A04"; ctx.lineWidth = 2
+                ctx.beginPath(); ctx.moveTo(-r * 0.95, r * 0.25); ctx.lineTo(-r * 0.85, -r * 0.10); ctx.lineTo(-r * 0.25, -r * 0.40)
+                ctx.lineTo(r * 0.35, -r * 0.36); ctx.lineTo(r * 0.95, 0); ctx.lineTo(r * 0.92, r * 0.25); ctx.closePath(); ctx.fill(); ctx.stroke()
+                ctx.fillStyle = "#111827"
+                ctx.beginPath(); ctx.arc(-r * 0.52, r * 0.28, r * 0.24, 0, Math.PI * 2); ctx.fill()
+                ctx.beginPath(); ctx.arc(r * 0.54, r * 0.28, r * 0.24, 0, Math.PI * 2); ctx.fill()
+            } else if (s === "🦖") {
+                ctx.fillStyle = "#22C55E"; ctx.strokeStyle = "#15803D"; ctx.lineWidth = 2
+                ctx.beginPath(); ctx.arc(r * 0.36, -r * 0.46, r * 0.26, 0, Math.PI * 2); ctx.fill(); ctx.stroke()
+                ctx.beginPath(); ctx.ellipse(-r * 0.12, r * 0.12, r * 0.58, r * 0.34, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke()
+                ctx.fillRect(r * 0.18, -r * 0.32, r * 0.24, r * 0.45)
+                ctx.fillRect(-r * 0.40, r * 0.28, r * 0.20, r * 0.42); ctx.fillRect(r * 0.08, r * 0.28, r * 0.20, r * 0.42)
+            } else {
+                // Rocket default
+                ctx.fillStyle = "#EF4444"
+                ctx.beginPath(); ctx.moveTo(0, -r); ctx.lineTo(r * 0.42, -r * 0.25); ctx.lineTo(-r * 0.42, -r * 0.25); ctx.closePath(); ctx.fill()
+                ctx.fillStyle = "#E2E8F0"; ctx.fillRect(-r * 0.34, -r * 0.28, r * 0.68, r * 0.84)
+                ctx.fillStyle = "#38BDF8"; ctx.beginPath(); ctx.arc(0, r * 0.05, r * 0.18, 0, Math.PI * 2); ctx.fill()
+                ctx.fillStyle = "#F97316"; ctx.beginPath(); ctx.moveTo(-r * 0.22, r * 0.56); ctx.lineTo(0, r * 0.98); ctx.lineTo(r * 0.22, r * 0.56); ctx.closePath(); ctx.fill()
+            }
             ctx.restore()
             return
         }

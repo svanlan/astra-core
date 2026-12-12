@@ -13,6 +13,121 @@ Rectangle {
     border.width: 1.8
     border.color: Qt.rgba(0.68, 0.55, 0.98, 0.55)
 
+    // Crisp pure-vector Canvas sprite helpers (works 100% natively on Android & Fire OS!)
+    function drawStar(ctx, x, y, outerR, fillCol, strokeCol) {
+        ctx.save()
+        ctx.translate(x, y)
+        ctx.beginPath()
+        for (let i = 0; i < 10; i++) {
+            const r = (i % 2 === 0) ? outerR : outerR * 0.46
+            const a = (i * Math.PI / 5) - Math.PI / 2
+            if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r)
+            else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r)
+        }
+        ctx.closePath()
+        ctx.fillStyle = fillCol; ctx.fill()
+        if (strokeCol) { ctx.strokeStyle = strokeCol; ctx.lineWidth = 2.5; ctx.stroke() }
+        ctx.restore()
+    }
+
+    function drawCone(ctx, x, y, s) {
+        ctx.save()
+        ctx.translate(x, y)
+        // Shadow
+        ctx.fillStyle = "rgba(0,0,0,0.45)"
+        ctx.beginPath(); ctx.ellipse(0, s * 0.52, s * 0.72, s * 0.24, 0, 0, Math.PI * 2); ctx.fill()
+        // Base square
+        ctx.fillStyle = "#EA580C"
+        ctx.fillRect(-s * 0.62, s * 0.30, s * 1.24, s * 0.24)
+        // Orange cone triangle
+        ctx.fillStyle = "#F97316"
+        ctx.beginPath(); ctx.moveTo(0, -s * 0.72); ctx.lineTo(s * 0.48, s * 0.36); ctx.lineTo(-s * 0.48, s * 0.36); ctx.closePath(); ctx.fill()
+        ctx.strokeStyle = "#FED7AA"; ctx.lineWidth = 2; ctx.stroke()
+        // Reflective white stripes
+        ctx.fillStyle = "#FFFFFF"
+        ctx.beginPath(); ctx.moveTo(-s * 0.20, -s * 0.22); ctx.lineTo(s * 0.20, -s * 0.22); ctx.lineTo(s * 0.28, -s * 0.02); ctx.lineTo(-s * 0.28, -s * 0.02); ctx.closePath(); ctx.fill()
+        ctx.beginPath(); ctx.moveTo(-s * 0.33, s * 0.08); ctx.lineTo(s * 0.33, s * 0.08); ctx.lineTo(s * 0.40, s * 0.24); ctx.lineTo(-s * 0.40, s * 0.24); ctx.closePath(); ctx.fill()
+        ctx.restore()
+    }
+
+    function drawTurboPad(ctx, x, y, s) {
+        ctx.save()
+        ctx.translate(x, y)
+        ctx.fillStyle = "rgba(6, 182, 212, 0.28)"
+        ctx.beginPath(); ctx.arc(0, 0, s * 0.92, 0, Math.PI * 2); ctx.fill()
+        ctx.strokeStyle = "#38BDF8"; ctx.lineWidth = 3
+        ctx.beginPath(); ctx.arc(0, 0, s * 0.78, 0, Math.PI * 2); ctx.stroke()
+        // Lightning bolt
+        ctx.fillStyle = "#FEF08A"
+        ctx.beginPath()
+        ctx.moveTo(s * 0.12, -s * 0.56); ctx.lineTo(-s * 0.32, s * 0.06); ctx.lineTo(0, s * 0.06)
+        ctx.lineTo(-s * 0.14, s * 0.58); ctx.lineTo(s * 0.34, -s * 0.08); ctx.lineTo(0.02 * s, -s * 0.08)
+        ctx.closePath(); ctx.fill()
+        ctx.restore()
+    }
+
+    function drawVectorRocket(ctx, x, y, s, flameLen) {
+        ctx.save()
+        ctx.translate(x, y)
+        // Animated thruster flame pointing left
+        if (flameLen > 0) {
+            ctx.fillStyle = "#F97316"
+            ctx.beginPath(); ctx.moveTo(-s * 0.60, -s * 0.28); ctx.lineTo(-s * 0.60 - flameLen, 0); ctx.lineTo(-s * 0.60, s * 0.28); ctx.closePath(); ctx.fill()
+            ctx.fillStyle = "#FDE047"
+            ctx.beginPath(); ctx.moveTo(-s * 0.60, -s * 0.14); ctx.lineTo(-s * 0.60 - flameLen * 0.62, 0); ctx.lineTo(-s * 0.60, s * 0.14); ctx.closePath(); ctx.fill()
+        }
+        // Fins
+        ctx.fillStyle = "#EF4444"
+        ctx.beginPath(); ctx.moveTo(-s * 0.35, -s * 0.34); ctx.lineTo(-s * 0.72, -s * 0.70); ctx.lineTo(-s * 0.62, -s * 0.22); ctx.closePath(); ctx.fill()
+        ctx.beginPath(); ctx.moveTo(-s * 0.35, s * 0.34); ctx.lineTo(-s * 0.72, s * 0.70); ctx.lineTo(-s * 0.62, s * 0.22); ctx.closePath(); ctx.fill()
+        // Fuselage pointing right
+        ctx.fillStyle = "#E2E8F0"
+        ctx.beginPath()
+        ctx.moveTo(s * 0.92, 0)
+        ctx.quadraticCurveTo(s * 0.35, -s * 0.46, -s * 0.58, -s * 0.36)
+        ctx.lineTo(-s * 0.58, s * 0.36)
+        ctx.quadraticCurveTo(s * 0.35, s * 0.46, s * 0.92, 0)
+        ctx.closePath(); ctx.fill()
+        // Red nose cone
+        ctx.fillStyle = "#EF4444"
+        ctx.beginPath()
+        ctx.moveTo(s * 0.92, 0); ctx.lineTo(s * 0.38, -s * 0.28); ctx.lineTo(s * 0.38, s * 0.28); ctx.closePath(); ctx.fill()
+        // Glowing blue window
+        ctx.fillStyle = "#38BDF8"; ctx.strokeStyle = "#1E3A8A"; ctx.lineWidth = 2.5
+        ctx.beginPath(); ctx.arc(s * 0.04, 0, s * 0.20, 0, Math.PI * 2); ctx.fill(); ctx.stroke()
+        ctx.restore()
+    }
+
+    function drawAsteroid(ctx, x, y, r) {
+        ctx.save()
+        ctx.translate(x, y)
+        ctx.fillStyle = "#7C3AED"; ctx.strokeStyle = "#C4B5FD"; ctx.lineWidth = 2.5
+        ctx.beginPath()
+        ctx.moveTo(r, 0); ctx.lineTo(r * 0.65, r * 0.78); ctx.lineTo(-r * 0.25, r * 0.95)
+        ctx.lineTo(-r * 0.92, r * 0.42); ctx.lineTo(-r * 0.85, -r * 0.52); ctx.lineTo(-r * 0.12, -r * 0.95)
+        ctx.lineTo(r * 0.72, -r * 0.65); ctx.closePath(); ctx.fill(); ctx.stroke()
+        // Cute craters & goofy eyes
+        ctx.fillStyle = "#5B21B6"
+        ctx.beginPath(); ctx.arc(-r * 0.35, r * 0.35, r * 0.20, 0, Math.PI * 2); ctx.fill()
+        ctx.fillStyle = "#FFFFFF"
+        ctx.beginPath(); ctx.arc(-r * 0.20, -r * 0.14, r * 0.18, 0, Math.PI * 2); ctx.fill()
+        ctx.beginPath(); ctx.arc(r * 0.22, -r * 0.14, r * 0.18, 0, Math.PI * 2); ctx.fill()
+        ctx.fillStyle = "#0F172A"
+        ctx.beginPath(); ctx.arc(-r * 0.16, -r * 0.14, r * 0.08, 0, Math.PI * 2); ctx.fill()
+        ctx.beginPath(); ctx.arc(r * 0.26, -r * 0.14, r * 0.08, 0, Math.PI * 2); ctx.fill()
+        ctx.restore()
+    }
+
+    function drawPlanet(ctx, x, y, r, col) {
+        ctx.save()
+        ctx.translate(x, y)
+        ctx.fillStyle = col
+        ctx.beginPath(); ctx.arc(0, 0, r * 0.62, 0, Math.PI * 2); ctx.fill()
+        ctx.strokeStyle = "#FEF08A"; ctx.lineWidth = 3
+        ctx.beginPath(); ctx.ellipse(0, 0, r * 1.05, r * 0.32, -0.35, 0, Math.PI * 2); ctx.stroke()
+        ctx.restore()
+    }
+
     // ==================== 1. ARCADE LAUNCHER HUB ====================
     ColumnLayout {
         anchors.fill: parent
@@ -110,10 +225,17 @@ Rectangle {
         property int turboTicks: 0
         property int bounceTicks: 0
         property var items: [] // { lane, y, kind: "star"|"turbo"|"cone" }
+        property var popups: [] // { x, y, txt, col, life }
         property int spawnTick: 0
 
         function reset() {
-            lane = 1; score = 0; turboTicks = 0; bounceTicks = 0; items = []; spawnTick = 0
+            lane = 1; score = 0; turboTicks = 0; bounceTicks = 0; items = []; popups = []; spawnTick = 0
+            // Seed immediate visible items on start so the road feels alive right away!
+            items = [
+                { lane: 0, y: 90, kind: "cone" },
+                { lane: 1, y: 170, kind: "star" },
+                { lane: 2, y: 40, kind: "turbo" }
+            ]
         }
 
         Timer {
@@ -143,13 +265,17 @@ Rectangle {
                     const it = racerGame.items[i]
                     it.y += spd
                     if (Math.abs(it.y - carY) < 48 && it.lane === racerGame.lane) {
+                        const px = Math.max(40, racerCanvas.width) * (0.14 + 0.72 * ((it.lane + 0.5) / 3))
                         if (it.kind === "star") {
                             racerGame.score += 10
+                            racerGame.popups.push({ x: px, y: carY - 30, txt: "+10", col: "#FDE047", life: 28 })
                         } else if (it.kind === "turbo") {
                             racerGame.score += 25
                             racerGame.turboTicks = 130
+                            racerGame.popups.push({ x: px, y: carY - 30, txt: "TURBO +25!", col: "#38BDF8", life: 36 })
                         } else if (it.kind === "cone") {
                             racerGame.bounceTicks = 24
+                            racerGame.popups.push({ x: px, y: carY - 30, txt: "BONK!", col: "#FB923C", life: 28 })
                         }
                         if (racerGame.score > racerGame.bestScore) racerGame.bestScore = racerGame.score
                         continue
@@ -157,6 +283,9 @@ Rectangle {
                     if (it.y < h + 60) kept.push(it)
                 }
                 racerGame.items = kept
+                const kp = []
+                for (let p of racerGame.popups) { p.y -= 1.8; p.life--; if (p.life > 0) kp.push(p) }
+                racerGame.popups = kp
                 racerCanvas.requestPaint()
             }
         }
@@ -215,13 +344,25 @@ Rectangle {
                                 ctx.beginPath(); ctx.moveTo(lx, y); ctx.lineTo(lx, y + 36); ctx.stroke()
                             }
                         }
-                        // Items (stars, turbo pads, cones)
-                        ctx.textAlign = "center"; ctx.textBaseline = "middle"
+                        // Items (crisp vector stars, turbo lightning pads, & orange-white racing cones!)
                         for (let i = 0; i < racerGame.items.length; i++) {
                             const it = racerGame.items[i]
                             const ix = roadL + ((it.lane + 0.5) / 3) * roadW
-                            ctx.font = "40px sans-serif"
-                            ctx.fillText(it.kind === "star" ? "⭐" : it.kind === "turbo" ? "⚡" : "🚧", ix, it.y)
+                            if (it.kind === "star") {
+                                ctx.fillStyle = "rgba(250, 204, 21, 0.25)"
+                                ctx.beginPath(); ctx.arc(ix, it.y, 30, 0, Math.PI * 2); ctx.fill()
+                                arcade.drawStar(ctx, ix, it.y, 24, "#FACC15", "#FEF9C3")
+                            } else if (it.kind === "turbo") {
+                                arcade.drawTurboPad(ctx, ix, it.y, 30)
+                            } else {
+                                arcade.drawCone(ctx, ix, it.y, 34)
+                            }
+                        }
+                        // Floating ASCII score popups
+                        ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.font = "bold 22px sans-serif"
+                        for (let p of racerGame.popups) {
+                            ctx.save(); ctx.globalAlpha = Math.min(1, p.life / 16)
+                            ctx.fillStyle = p.col; ctx.fillText(p.txt, p.x, p.y); ctx.restore()
                         }
                         // Sleek Yellow Lamborghini!
                         const cx = roadL + racerGame.carX * roadW
@@ -363,23 +504,22 @@ Rectangle {
                             const sy = ((s * 67) % Math.max(10, Math.floor(h)))
                             ctx.beginPath(); ctx.arc(sx, sy, (s % 2) + 1.2, 0, Math.PI * 2); ctx.fill()
                         }
-                        // Collectibles & asteroids
-                        ctx.textAlign = "center"; ctx.textBaseline = "middle"
+                        // Collectibles & asteroids (crisp pure-vector sprites!)
                         for (let i = 0; i < rocketGame.objs.length; i++) {
                             const o = rocketGame.objs[i]
-                            ctx.font = o.kind === "rainbow" ? "46px sans-serif" : "38px sans-serif"
-                            ctx.fillText(o.kind === "star" ? "⭐" : o.kind === "rainbow" ? "🌟" : "☄️", o.x, o.y)
+                            if (o.kind === "star") {
+                                arcade.drawStar(ctx, o.x, o.y, 20, "#FACC15", "#FEF9C3")
+                            } else if (o.kind === "rainbow") {
+                                ctx.fillStyle = "rgba(236, 72, 153, 0.30)"
+                                ctx.beginPath(); ctx.arc(o.x, o.y, 34, 0, Math.PI * 2); ctx.fill()
+                                arcade.drawStar(ctx, o.x, o.y, 26, "#38BDF8", "#F472B6")
+                            } else {
+                                arcade.drawAsteroid(ctx, o.x, o.y, 24)
+                            }
                         }
-                        // Rocket + animated thruster
-                        ctx.save()
-                        ctx.translate(rocketGame.rx, rocketGame.ry)
-                        const flame = 22 + (rocketGame.tick % 8) * 3
-                        ctx.fillStyle = "#F97316"
-                        ctx.beginPath(); ctx.moveTo(-22, -10); ctx.lineTo(-22 - flame, 0); ctx.lineTo(-22, 10); ctx.fill()
-                        ctx.font = "52px sans-serif"
-                        ctx.rotate(Math.PI / 4)
-                        ctx.fillText("🚀", 0, 0)
-                        ctx.restore()
+                        // Pure-vector animated rocket ship!
+                        const flame = 22 + (rocketGame.tick % 8) * 3.5
+                        arcade.drawVectorRocket(ctx, rocketGame.rx, rocketGame.ry, 32, flame)
                     }
                 }
                 MouseArea {
@@ -764,10 +904,24 @@ Rectangle {
                             ctx.fillStyle = b.c
                             ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2); ctx.fill()
                             ctx.globalAlpha = 0.95
-                            ctx.strokeStyle = b.c; ctx.lineWidth = 3
+                            ctx.strokeStyle = b.c; ctx.lineWidth = 3.5
                             ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2); ctx.stroke()
-                            ctx.font = Math.round(b.r * 0.9) + "px sans-serif"
-                            ctx.fillText(b.icon, b.x, b.y)
+                            // Glossy bubble reflection highlight
+                            ctx.fillStyle = "rgba(255,255,255,0.45)"
+                            ctx.beginPath(); ctx.arc(b.x - b.r * 0.34, b.y - b.r * 0.34, b.r * 0.20, 0, Math.PI * 2); ctx.fill()
+                            // Pure vector icon inside bubble
+                            if (b.bonus || b.icon === "⭐" || b.icon === "✨") {
+                                arcade.drawStar(ctx, b.x, b.y, b.r * 0.48, "#FDE047", "#FFFFFF")
+                            } else if (b.icon === "🪐") {
+                                arcade.drawPlanet(ctx, b.x, b.y, b.r * 0.56, b.c)
+                            } else if (b.icon === "🚀") {
+                                arcade.drawVectorRocket(ctx, b.x, b.y, b.r * 0.46, 0)
+                            } else {
+                                ctx.fillStyle = "#FFFFFF"
+                                ctx.beginPath(); ctx.arc(b.x, b.y, b.r * 0.36, 0, Math.PI * 2); ctx.fill()
+                                ctx.fillStyle = "#060B1E"
+                                ctx.beginPath(); ctx.arc(b.x + b.r * 0.14, b.y - b.r * 0.08, b.r * 0.30, 0, Math.PI * 2); ctx.fill()
+                            }
                             ctx.restore()
                         }
                         for (let sp of bubbleGame.sparks) {
