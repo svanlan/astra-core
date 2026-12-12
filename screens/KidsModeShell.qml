@@ -35,6 +35,7 @@ Item {
     readonly property string talkTarget: String(profile.talk_target || "ATLAS")
     readonly property bool entertainmentLocked: Boolean(juniorData.entertainment_locked || profile.entertainment_locked)
     readonly property var enabledApps: profile.enabled_apps || ["games","watch","listen","learn","create","explore","challenges","bedtime","build","discover"]
+    readonly property bool watchVideoFullscreen: activeView === "watch" && Boolean(watchScreen.activeVideo) && watchScreen.videoFullscreen
 
     property date nowTime: new Date()
     Timer { interval: 1000; running: kids.visible; repeat: true; onTriggered: kids.nowTime = new Date() }
@@ -196,11 +197,15 @@ Item {
     ColumnLayout {
         anchors.fill: parent
         visible: kids.activeView !== "bedtime"
-        anchors.leftMargin: 16; anchors.rightMargin: 16; anchors.topMargin: 10; anchors.bottomMargin: 14
-        spacing: 8
+        anchors.leftMargin: kids.watchVideoFullscreen ? 0 : 16
+        anchors.rightMargin: kids.watchVideoFullscreen ? 0 : 16
+        anchors.topMargin: kids.watchVideoFullscreen ? 0 : 10
+        anchors.bottomMargin: kids.watchVideoFullscreen ? 0 : 14
+        spacing: kids.watchVideoFullscreen ? 0 : 8
 
         // TOP HEADER: Multicolored ASTRA-KIDS branding + Talk to Dad + Clock + Wi-Fi + Protected Settings
         RowLayout {
+            visible: !kids.watchVideoFullscreen
             Layout.fillWidth: true
             Layout.preferredHeight: 54
             spacing: 12
@@ -292,10 +297,11 @@ Item {
         RowLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            spacing: 16
+            spacing: kids.watchVideoFullscreen ? 0 : 16
 
             // Left Vertical Navigation Capsule (Home, Chat, My Stuff, Routines)
             Rectangle {
+                visible: !kids.watchVideoFullscreen
                 Layout.preferredWidth: 96
                 Layout.alignment: Qt.AlignVCenter
                 implicitHeight: 336
@@ -730,6 +736,7 @@ Item {
 
         // BOTTOM VOICE INTERACTION BAR + KEYBOARD BUTTON (Matching Reference Image)
         RowLayout {
+            visible: !kids.watchVideoFullscreen
             Layout.fillWidth: true
             Layout.leftMargin: 120; Layout.rightMargin: 100
             spacing: 12

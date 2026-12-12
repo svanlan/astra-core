@@ -817,6 +817,8 @@ def install_junior_routes(app, store_path: Path, terminals: dict, identity, requ
                 merged.append(item)
         return merged[:120]
 
+    app.state.junior_resolve_plex = resolve_all_approved_plex
+
     @app.get("/v1/junior/state", include_in_schema=False)
     async def junior_terminal_state(request: Request, force: int = 0):
         tid = await identity(request)

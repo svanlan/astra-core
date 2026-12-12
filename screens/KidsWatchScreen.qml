@@ -11,6 +11,7 @@ Rectangle {
     property var approvedPlex: []
     property var uploadedVideos: []
     property var activeVideo: null
+    property bool videoFullscreen: false
     property string videoStatusText: ""
     property string videoErrorText: ""
     property bool playerControlsVisible: true
@@ -97,6 +98,7 @@ Rectangle {
         if (!mediaId) return
         videoPlaybackStarted()
         activeVideo = Object.assign({ title: displayTitle, _source: "plex" }, metaObj || {})
+        videoFullscreen = true
         videoStatusText = "Starting " + displayTitle + "…"
         videoErrorText = ""
         playerControlsVisible = true
@@ -114,6 +116,7 @@ Rectangle {
         videoPlaybackStarted()
         currentEpisodeIndex = -1
         activeVideo = Object.assign({ _source: "uploaded" }, item)
+        videoFullscreen = true
         videoStatusText = "Loading…"
         videoErrorText = ""
         playerControlsVisible = true
@@ -132,6 +135,7 @@ Rectangle {
         controlsAutoHide.stop()
         moviePlayer.stop()
         activeVideo = null
+        videoFullscreen = false
         videoStatusText = ""
         videoErrorText = ""
     }
@@ -194,9 +198,9 @@ Rectangle {
         onTriggered: watch.justSynced = false
     }
 
-    radius: 24
-    color: Qt.rgba(0.05, 0.08, 0.20, 0.88)
-    border.width: 1.8
+    radius: videoFullscreen && Boolean(activeVideo) ? 0 : 24
+    color: videoFullscreen && Boolean(activeVideo) ? "#02040B" : Qt.rgba(0.05, 0.08, 0.20, 0.88)
+    border.width: videoFullscreen && Boolean(activeVideo) ? 0 : 1.8
     border.color: activeTab === "youtube" ? Qt.rgba(0.97, 0.44, 0.44, 0.55) : Qt.rgba(0.38, 0.65, 0.98, 0.55)
 
     readonly property bool youtubeLiveActive: visible && activeTab === "youtube" && !overlayBlocking && !Boolean(activeVideo)
@@ -864,7 +868,7 @@ Rectangle {
     Rectangle {
         visible: Boolean(watch.activeVideo)
         anchors.fill: parent
-        radius: 24; clip: true
+        radius: watch.videoFullscreen ? 0 : 24; clip: true
         color: "#02040B"
         z: 40
 
@@ -940,6 +944,21 @@ Rectangle {
                 color: "#2563EB"; border.width: 1.5; border.color: "#93C5FD"
                 Text { anchors.centerIn: parent; text: "⏭ Next Episode"; color: "#FFFFFF"; font.bold: true; font.pixelSize: 14 }
                 KidsTapFeedback { onTapped: watch.playNextEpisode() }
+            }
+            Rectangle {
+                implicitHeight: 42; implicitWidth: fsToggleTxt.implicitWidth + 28; radius: 21
+                color: Qt.rgba(0.08, 0.14, 0.28, 0.85); border.width: 1.5; border.color: "#93C5FD"
+                Text {
+                    id: fsToggleTxt; anchors.centerIn: parent
+                    text: watch.videoFullscreen ? "⊟ Exit Fullscreen" : "⛶ Fullscreen"
+                    color: "#FFFFFF"; font.bold: true; font.pixelSize: 14
+                }
+                KidsTapFeedback {
+                    onTapped: {
+                        watch.videoFullscreen = !watch.videoFullscreen
+                        controlsAutoHide.restart()
+                    }
+                }
             }
         }
 

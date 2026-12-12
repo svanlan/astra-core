@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="40%" r="65%">
+      <stop offset="0%" stop-color="#1E1B4B"/>
+      <stop offset="100%" stop-color="#070B1E"/>
+    </radialGradient>
+    <linearGradient id="ring" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="50%" stop-color="#A855F7"/>
+      <stop offset="100%" stop-color="#EC4899"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <circle cx="256" cy="240" r="142" fill="#0B132B" stroke="url(#ring)" stroke-width="24"/>
+  <path d="M188 242 Q212 214 236 242" fill="none" stroke="#7DD3FC" stroke-width="18" stroke-linecap="round"/>
+  <path d="M276 242 Q300 214 324 242" fill="none" stroke="#7DD3FC" stroke-width="18" stroke-linecap="round"/>
+  <circle cx="354" cy="148" r="14" fill="#FEF08A"/>
+  <text x="256" y="452" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-weight="900" font-size="54" fill="#FFFFFF" letter-spacing="3">ASTRA<tspan fill="#38BDF8">-</tspan><tspan fill="#4ADE80">K</tspan><tspan fill="#FACC15">I</tspan><tspan fill="#F472B6">D</tspan><tspan fill="#38BDF8">S</tspan></text>
+</svg>

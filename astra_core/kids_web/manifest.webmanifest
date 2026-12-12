@@ -1,0 +1,24 @@
+{
+  "name": "ASTRA-KIDS",
+  "short_name": "ASTRA-KIDS",
+  "description": "ASTRA-KIDS interactive tablet experience for Jensen",
+  "start_url": "/kids",
+  "scope": "/kids",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#070B1E",
+  "theme_color": "#070B1E",
+  "icons": [
+    {
+      "src": "/kids/apple-touch-icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/kids/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

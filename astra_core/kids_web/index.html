@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="ASTRA-KIDS">
+  <meta name="theme-color" content="#070B1E">
+  <title>ASTRA-KIDS</title>
+  <link rel="manifest" href="/kids/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/kids/apple-touch-icon.png">
+  <link rel="icon" type="image/svg+xml" href="/kids/icon.svg">
+  <link rel="stylesheet" href="/kids/kids.css">
+</head>
+<body>
+  <div id="kids-root" class="kids-shell">
+    <!-- Nighttime Backdrop -->
+    <div class="kids-backdrop" id="kids-backdrop"></div>
+    <div class="kids-vignette"></div>
+
+    <!-- Interactive Moon Shortcut to Bedtime -->
+    <button type="button" class="kids-moon-btn" id="kids-moon-btn" aria-label="Open Bedtime Mode" title="Bedtime Mode">
+      <svg viewBox="0 0 96 96" width="84" height="84" aria-hidden="true">
+        <defs>
+          <radialGradient id="moonHalo" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stop-color="rgba(219,234,254,0.68)"/>
+            <stop offset="100%" stop-color="rgba(147,197,253,0)"/>
+          </radialGradient>
+          <radialGradient id="moonBody" cx="35%" cy="35%" r="65%">
+            <stop offset="0%" stop-color="#F8FAFC"/>
+            <stop offset="70%" stop-color="#BFDBFE"/>
+            <stop offset="100%" stop-color="#93C5FD"/>
+          </radialGradient>
+        </defs>
+        <circle cx="48" cy="48" r="46" fill="url(#moonHalo)"/>
+        <circle cx="48" cy="48" r="32" fill="url(#moonBody)"/>
+        <circle cx="38" cy="42" r="6" fill="rgba(96,165,250,0.35)"/>
+        <circle cx="58" cy="54" r="8" fill="rgba(96,165,250,0.35)"/>
+        <circle cx="53" cy="34" r="4" fill="rgba(96,165,250,0.35)"/>
+      </svg>
+    </button>
+
+    <!-- Main Frame (Header + Left Rail + Stage + Bottom Voice Bar) -->
+    <div class="kids-frame" id="kids-frame">
+      <header class="kids-header" id="kids-header">
+        <div class="kids-brand" id="kids-brand-home" role="button" tabindex="0" aria-label="Go Home">
+          <svg class="brand-star" viewBox="0 0 36 36" width="30" height="30" aria-hidden="true">
+            <path d="M18 2 Q18 18 34 18 Q18 18 18 34 Q18 18 2 18 Q18 18 18 2 Z" fill="#E0F2FE"/>
+          </svg>
+          <span class="brand-text">ASTRA-<span class="c-k">K</span><span class="c-i">I</span><span class="c-d">D</span><span class="c-s">S</span></span>
+        </div>
+
+        <div class="header-spacer"></div>
+
+        <button type="button" class="talk-dad-btn" id="talk-dad-btn">🎙 <span id="talk-dad-label">Talk to Dad</span></button>
+
+        <div class="header-clock">
+          <div class="clock-time" id="header-clock-time">--:--</div>
+          <div class="clock-date" id="header-clock-date">---</div>
+        </div>
+
+        <div class="conn-pill" id="conn-pill" title="Connection status">📶</div>
+
+        <button type="button" class="gear-btn" id="settings-pin-btn" aria-label="Parent Settings">⚙</button>
+      </header>
+
+      <div class="kids-body" id="kids-body">
+        <nav class="kids-rail" id="kids-rail" aria-label="ASTRA-KIDS Navigation">
+          <button type="button" class="rail-btn active" data-view="home"><span class="rail-ico">🏠</span><span class="rail-lbl">Home</span></button>
+          <button type="button" class="rail-btn" data-view="chat"><span class="rail-ico">💬</span><span class="rail-lbl">Chat</span></button>
+          <button type="button" class="rail-btn" data-view="mystuff"><span class="rail-ico">⭐</span><span class="rail-lbl">My Stuff</span></button>
+          <button type="button" class="rail-btn" data-view="routines"><span class="rail-ico">📅</span><span class="rail-lbl">Routines</span></button>
+        </nav>
+
+        <main class="kids-stage" id="kids-stage"></main>
+      </div>
+
+      <footer class="kids-ask-bar" id="kids-ask-bar">
+        <form class="ask-form" id="kids-ask-form">
+          <button type="button" class="ask-mic-btn" id="kids-ask-mic" title="Speak or Stop">🎙</button>
+          <input type="text" id="kids-ask-input" class="ask-input" placeholder="Ask ASTRA anything..." autocomplete="off">
+          <button type="submit" class="ask-send-btn">Ask ✨</button>
+        </form>
+      </footer>
+    </div>
+
+    <!-- Dedicated Full-Viewport Bedtime Experience -->
+    <section class="bedtime-overlay hidden" id="bedtime-overlay"></section>
+
+    <!-- True Edge-to-Edge Fullscreen Video Player Overlay (Plex Movies, TV Shows & Uploaded Movies) -->
+    <section class="fs-video-overlay hidden" id="fs-video-overlay"></section>
+
+    <!-- Modals (Talk to Dad, Parent PIN, Artwork Viewer) -->
+    <div class="kids-modal-backdrop hidden" id="kids-modal-backdrop">
+      <div class="kids-modal" id="kids-modal"></div>
+    </div>
+
+    <!-- Floating Toast -->
+    <div class="kids-toast hidden" id="kids-toast"></div>
+  </div>
+
+  <script src="/kids/kids_core.js"></script>
+  <script src="/kids/kids_games.js"></script>
+  <script src="/kids/kids_create.js"></script>
+  <script src="/kids/kids_lbd.js"></script>
+</body>
+</html>

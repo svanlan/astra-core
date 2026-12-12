@@ -48,6 +48,12 @@ if [[ -f $source_dir/astra_core/nexus_web/index.html ]]; then
         install -m 0644 "$source_dir/astra_core/nexus_web/$asset" "$release/astra_core/nexus_web/$asset"
     done
 fi
+if [[ -f $source_dir/astra_core/kids_web/index.html ]]; then
+    install -d "$release/astra_core/kids_web"
+    for asset in "$source_dir/astra_core/kids_web/"*; do
+        [[ -f $asset ]] && install -m 0644 "$asset" "$release/astra_core/kids_web/$(basename "$asset")"
+    done
+fi
 chown -R astra-build:astra-build "$release"
 runuser -u astra-build -- env -i PATH=/usr/bin:/bin HOME="$release" \
     python3 -m venv "$release/.venv"

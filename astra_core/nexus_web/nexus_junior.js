@@ -100,6 +100,30 @@
       );
       root.appendChild(fleetCard);
 
+      // 1B. ASTRA-KIDS Web (9.7" iPad PWA) Card
+      root.appendChild(
+        el("section", { class: "glass-card" },
+          el("div", { class: "card-head" },
+            el("div", {},
+              el("h3", { class: "card-title" }, "ASTRA-KIDS Web (iPad PWA)"),
+              el("span", { class: "card-subtitle" }, "Install directly on Jensen's 9.7\" iPad via Safari → Share → Add to Home Screen")
+            ),
+            el("a", {
+              href: "http://192.168.68.85:8765/kids",
+              target: "_blank",
+              rel: "noopener",
+              class: "btn-primary btn-sm",
+              style: "text-decoration:none",
+            }, "Open ASTRA-KIDS Web ↗")
+          ),
+          el("div", { class: "feed-item-meta" },
+            "iPad Safari URL on Home Wi-Fi: ",
+            el("code", { style: "padding:2px 6px;border-radius:6px;background:rgba(56,189,248,0.16);color:#7dd3fc" }, "http://192.168.68.85:8765/kids"),
+            " · Shares live parental controls, Plex movies & TV shows, uploaded music/stories, bedroom lights, routines, and Create art gallery."
+          )
+        )
+      );
+
       // 2. JUNIOR Profile & Parental Controls
       const childNameIn = el("input", { class: "apex-input", value: p.child_name || "Jensen" });
       const greetingIn = el("input", { class: "apex-input", value: p.greeting_subtitle || "What do you want to do tonight?" });

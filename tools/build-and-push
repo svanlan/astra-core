@@ -38,12 +38,14 @@ def package(destination):
             if path.is_symlink() or not path.is_file():
                 continue
             relative = path.relative_to(ROOT)
-            web_asset = relative.parent == Path('astra_core/nexus_web') and path.name in {
+            web_asset = (relative.parent == Path('astra_core/nexus_web') and path.name in {
                 'index.html', 'nexus.css', 'nexus.js', 'nexus_admin_views.js', 'Rajdhani.ttf',
                 'nexus_actions.js', 'nexus_home.js', 'nexus_direct.js', 'nexus_platform.js',
                 'nexus_ops.js', 'nexus_infra.js', 'nexus_knowledge.js', 'nexus_exec.js', 'nexus_life.js', 'nexus_ioc.js',
                 'nexus_reliability.js', 'nexus_junior.js',
-            }
+            }) or (relative.parent == Path('astra_core/kids_web') and path.suffix.lower() in {
+                '.html', '.css', '.js', '.webmanifest', '.json', '.svg', '.png', '.jpg', '.jpeg', '.webp', '.ttf',
+            })
             if any(part.startswith('.') or part == '__pycache__' for part in relative.parts) or (
                     path.suffix not in ('.py', '.txt', '.sh') and not web_asset):
                 continue
