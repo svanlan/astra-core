@@ -132,7 +132,7 @@ async def bring_drawing_to_life(
         for model in models:
             url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
             try:
-                resp = await client.post(url, params={"key": key}, json=payload)
+                resp = await client.post(url, headers={"x-goog-api-key": key}, json=payload)
             except httpx.HTTPError as exc:
                 last_err = f"Could not reach Gemini: {exc}"
                 continue
