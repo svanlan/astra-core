@@ -389,6 +389,42 @@
           plexResultsBox
         )
       );
+
+      // 5. Saved Kids Art Gallery (from ASTRA-KIDS Create Studio)
+      const artworks = Array.isArray(d.artworks) ? d.artworks : [];
+      root.appendChild(
+        el("section", { class: "glass-card" },
+          el("div", { class: "card-head" },
+            el("div", {},
+              el("h3", { class: "card-title" }, `${p.child_name || "Jensen"}'s Art Gallery (${artworks.length})`),
+              el("span", { class: "card-subtitle" }, "Drawings saved from ASTRA-KIDS Create Studio — view, download, or print")
+            )
+          ),
+          artworks.length
+            ? el("div", { style: "display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px" },
+                ...artworks.map((a) =>
+                  el("div", { class: "feed-item", style: "flex-direction:column;align-items:stretch;gap:8px;padding:10px" },
+                    el("a", { href: a.nexus_image_url, target: "_blank", rel: "noopener" },
+                      el("img", { src: a.nexus_image_url, alt: a.title, style: "width:100%;height:126px;object-fit:cover;border-radius:10px;background:#090D18" })
+                    ),
+                    el("div", { class: "feed-item-title", style: "font-size:13px" }, a.title),
+                    el("div", { style: "display:flex;gap:6px;justify-content:space-between" },
+                      el("a", { class: "btn-primary btn-xs", href: a.nexus_image_url, download: `${a.title || "drawing"}.png`, style: "text-decoration:none" }, "Download"),
+                      el("button", {
+                        type: "button", class: "btn-ghost btn-xs",
+                        onClick: async () => {
+                          await N().api(`/nexus-api/junior/artwork/${encodeURIComponent(a.id)}`, { method: "DELETE" });
+                          N().toast(`Deleted "${a.title}".`);
+                          load();
+                        },
+                      }, "Delete")
+                    )
+                  )
+                )
+              )
+            : el("p", { class: "mono-muted" }, "No saved drawings yet — tap Save in ASTRA-KIDS Create Studio and masterpieces appear here!")
+        )
+      );
     }
 
     load();

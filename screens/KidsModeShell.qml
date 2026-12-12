@@ -24,6 +24,8 @@ Item {
     readonly property var stories: juniorData.stories || []
     readonly property var calmingSounds: juniorData.calming_sounds || []
     readonly property var approvedPlex: juniorData.approved_plex || []
+    readonly property var artworks: juniorData.artworks || []
+    property var viewingArtwork: null
     readonly property string childName: String(profile.child_name || "Jensen")
     readonly property string greetingSub: String(profile.greeting_subtitle || "What do you want to do tonight?")
     readonly property string talkLabel: String(profile.talk_label || "Talk to Dad")
@@ -78,6 +80,8 @@ Item {
         if (entertainmentLocked && tile.key !== "bedtime") return
         if (tile.key === "watch") { activeView = "watch"; if (core) core.refreshMedia(); return }
         if (tile.key === "listen") { activeView = "listen"; return }
+        if (tile.key === "games") { activeView = "games"; return }
+        if (tile.key === "create") { activeView = "create"; return }
         placeholderKey = tile.key
         placeholderTitle = tile.title
         activeView = "placeholder"
@@ -494,43 +498,67 @@ Item {
                     }
                 }
 
-                // ---- 4. MY STUFF & LISTEN VIEWS (Approved Stories & Favorites) ----
+                // ---- 4. MY STUFF & LISTEN VIEWS (Saved Drawings + Bedtime Stories) ----
                 Rectangle {
                     anchors.fill: parent; visible: kids.activeView === "mystuff" || kids.activeView === "listen"; radius: 24
                     color: Qt.rgba(0.06, 0.10, 0.22, 0.84); border.width: 1.5; border.color: Qt.rgba(0.6, 0.8, 1.0, 0.35)
                     ColumnLayout {
                         anchors.fill: parent; anchors.margins: 20; spacing: 12
-                        Text {
-                            text: kids.activeView === "listen" ? "Listen — Bedtime Stories & Audio" : (kids.childName + "'s Saved Favorites")
-                            color: "#F9A8D4"; font.family: Theme.display; font.pixelSize: 24; font.bold: true
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Text {
+                                text: kids.activeView === "listen"
+                                    ? "Listen — Bedtime Stories & Audio"
+                                    : (kids.childName + "'s Saved Art & Stories")
+                                color: "#F9A8D4"; font.family: Theme.display; font.pixelSize: 24; font.bold: true
+                            }
+                            Item { Layout.fillWidth: true }
+                            Rectangle {
+                                visible: kids.activeView === "mystuff"
+                                implicitHeight: 38; implicitWidth: 148; radius: 19
+                                color: "#F59E0B"; border.width: 1.5; border.color: "#FDE68A"
+                                Text { anchors.centerIn: parent; text: "🎨 New Drawing"; color: "#111827"; font.bold: true; font.pixelSize: 13 }
+                                KidsTapFeedback { onTapped: kids.activeView = "create" }
+                            }
                         }
                         GridView {
                             Layout.fillWidth: true; Layout.fillHeight: true; clip: true
                             cellWidth: 240; cellHeight: 210
-                            model: kids.activeView === "listen" ? kids.stories : (kids.profile.my_stuff || kids.stories)
+                            model: {
+                                if (kids.activeView === "listen") return kids.stories
+                                const combined = []
+                                for (let a of (kids.artworks || [])) combined.push(Object.assign({ _itemKind: "art" }, a))
+                                for (let s of (kids.stories || [])) combined.push(Object.assign({ _itemKind: "story" }, s))
+                                return combined
+                            }
                             delegate: Item {
                                 required property var modelData
                                 required property int index
                                 width: 224; height: 194
+                                readonly property bool isArt: modelData._itemKind === "art"
+                                readonly property string imgSrc: {
+                                    const raw = isArt ? (modelData.image_url || "") : (modelData.cover_url || "")
+                                    return (raw && kids.core && kids.core.juniorFullUrl) ? kids.core.juniorFullUrl(raw) : ""
+                                }
                                 Rectangle {
                                     anchors.fill: parent
                                     radius: 20
                                     clip: true
                                     gradient: Gradient {
-                                        GradientStop { position: 0.0; color: index % 3 === 0 ? "#4338CA" : index % 3 === 1 ? "#9D174D" : "#0F766E" }
+                                        GradientStop { position: 0.0; color: isArt ? "#B45309" : (index % 3 === 0 ? "#4338CA" : index % 3 === 1 ? "#9D174D" : "#0F766E") }
                                         GradientStop { position: 1.0; color: "#151A38" }
                                     }
-                                    border.width: 2; border.color: "#F9A8D4"
+                                    border.width: 2; border.color: isArt ? "#FDE68A" : "#F9A8D4"
                                     Image {
-                                        anchors.fill: parent
-                                        visible: Boolean(modelData.cover_url && kids.core)
-                                        source: (modelData.cover_url && kids.core && kids.core.juniorFullUrl) ? kids.core.juniorFullUrl(modelData.cover_url) : ""
+                                        anchors.fill: parent; anchors.margins: 2
+                                        visible: imgSrc.length > 0
+                                        source: imgSrc
                                         fillMode: Image.PreserveAspectCrop
                                         asynchronous: true
                                     }
                                     Rectangle {
                                         anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
-                                        height: 92
+                                        height: 82
                                         gradient: Gradient {
                                             GradientStop { position: 0.0; color: Qt.rgba(0.03, 0.05, 0.14, 0.0) }
                                             GradientStop { position: 0.4; color: Qt.rgba(0.03, 0.05, 0.14, 0.85) }
@@ -538,21 +566,28 @@ Item {
                                         }
                                     }
                                     ColumnLayout {
-                                        anchors.fill: parent; anchors.margins: 14; spacing: 6
-                                        Text { visible: !modelData.cover_url; text: "📖"; font.pixelSize: 42; Layout.alignment: Qt.AlignHCenter }
+                                        anchors.fill: parent; anchors.margins: 12; spacing: 4
+                                        Text { visible: imgSrc.length === 0; text: isArt ? "🎨" : "📖"; font.pixelSize: 42; Layout.alignment: Qt.AlignHCenter }
                                         Item { Layout.fillHeight: true }
                                         Text {
                                             Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter
-                                            text: modelData.title || "Story"; color: "#FFFFFF"; font.family: Theme.display; font.pixelSize: 17; font.bold: true
+                                            text: modelData.title || (isArt ? "My Drawing" : "Story")
+                                            color: "#FFFFFF"; font.family: Theme.display; font.pixelSize: 16; font.bold: true
                                             wrapMode: Text.WordWrap; maximumLineCount: 2; elide: Text.ElideRight
                                         }
                                         Text {
                                             Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter
-                                            text: modelData.description || "Tap to listen in Bedtime"
-                                            color: "#CBD5F5"; font.pixelSize: 12; wrapMode: Text.WordWrap; maximumLineCount: 1; elide: Text.ElideRight
+                                            text: isArt ? "🎨 Saved Drawing" : (modelData.description || "Tap to listen in Bedtime")
+                                            color: isArt ? "#FDE68A" : "#CBD5F5"; font.pixelSize: 11; elide: Text.ElideRight; maximumLineCount: 1
                                         }
                                     }
-                                    KidsTapFeedback { pressedScale: 0.94; onTapped: kids.openStoryInBedtime(modelData) }
+                                    KidsTapFeedback {
+                                        pressedScale: 0.94
+                                        onTapped: {
+                                            if (isArt) kids.viewingArtwork = modelData
+                                            else kids.openStoryInBedtime(modelData)
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -566,9 +601,24 @@ Item {
                     core: kids.core
                     profile: kids.profile
                     approvedPlex: kids.approvedPlex
-                    overlayBlocking: kids.overlayBlocking || kids.pinModalOpen || !kids.visible
+                    overlayBlocking: kids.overlayBlocking || kids.pinModalOpen || Boolean(kids.viewingArtwork) || !kids.visible
                     onBackRequested: kids.activeView = "home"
                     onOpenPlexItemRequested: item => kids.openPlexItemRequested(item)
+                }
+
+                // ---- 5B. GAMES ARCADE VIEW (5 Native 60fps Touch Games) ----
+                KidsGamesScreen {
+                    anchors.fill: parent
+                    visible: kids.activeView === "games"
+                    onBackRequested: kids.activeView = "home"
+                }
+
+                // ---- 5C. CREATE ART STUDIO VIEW (Finger-Paint, Glow, Stamps & Coloring Book) ----
+                KidsCreateScreen {
+                    anchors.fill: parent
+                    visible: kids.activeView === "create"
+                    core: kids.core
+                    onBackRequested: kids.activeView = "home"
                 }
 
                 // ---- 6. POLISHED COMING-SOON PLACEHOLDER VIEW ----
@@ -655,6 +705,43 @@ Item {
         talkLabel: kids.talkLabel
         onBackRequested: kids.activeView = "home"
         onTalkToDadRequested: kids.openIntercomRequested(kids.talkTarget)
+    }
+
+    // ==================== SAVED ARTWORK FULL VIEWER ====================
+    Rectangle {
+        anchors.fill: parent
+        visible: Boolean(kids.viewingArtwork)
+        color: Qt.rgba(0.02, 0.04, 0.10, 0.90)
+        z: 48
+        Rectangle {
+            anchors.centerIn: parent
+            width: Math.min(parent.width - 80, 960)
+            height: Math.min(parent.height - 70, 660)
+            radius: 26
+            color: "#0F172A"; border.width: 2.5; border.color: "#FDE68A"
+            ColumnLayout {
+                anchors.fill: parent; anchors.margins: 18; spacing: 12
+                RowLayout {
+                    Layout.fillWidth: true
+                    Text {
+                        text: kids.viewingArtwork ? ("🎨 " + kids.viewingArtwork.title) : ""
+                        color: "#FFFFFF"; font.family: Theme.display; font.pixelSize: 22; font.bold: true
+                        Layout.fillWidth: true; elide: Text.ElideRight
+                    }
+                    Rectangle {
+                        implicitHeight: 42; implicitWidth: 112; radius: 21; color: "#3B82F6"
+                        Text { anchors.centerIn: parent; text: "✕ Close"; color: "#FFFFFF"; font.bold: true; font.pixelSize: 15 }
+                        KidsTapFeedback { onTapped: kids.viewingArtwork = null }
+                    }
+                }
+                Image {
+                    Layout.fillWidth: true; Layout.fillHeight: true
+                    fillMode: Image.PreserveAspectFit
+                    source: (kids.viewingArtwork && kids.viewingArtwork.image_url && kids.core && kids.core.juniorFullUrl)
+                        ? kids.core.juniorFullUrl(kids.viewingArtwork.image_url) : ""
+                }
+            }
+        }
     }
 
     // ==================== PROTECTED PARENT PIN MODAL ====================

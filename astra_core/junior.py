@@ -170,6 +170,8 @@ class JuniorStore:
         self.db_path = Path(db_path)
         self.storage_dir = Path(storage_dir) if storage_dir else (self.db_path.parent / "bedtime-stories")
         self.storage_dir.mkdir(parents=True, exist_ok=True)
+        self.art_dir = self.db_path.parent / "kids-art"
+        self.art_dir.mkdir(parents=True, exist_ok=True)
         self.tz_name = tz_name
         with self._db() as db:
             db.execute("""
@@ -200,6 +202,15 @@ class JuniorStore:
                     assigned_terminals_json TEXT NOT NULL DEFAULT '[]',
                     created_at TEXT NOT NULL,
                     updated_at TEXT NOT NULL
+                )
+            """)
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS kids_artworks (
+                    id TEXT PRIMARY KEY,
+                    title TEXT NOT NULL,
+                    filename TEXT NOT NULL,
+                    terminal_id TEXT NOT NULL DEFAULT '',
+                    created_at TEXT NOT NULL
                 )
             """)
             if not db.execute("SELECT 1 FROM junior_profiles WHERE id='default'").fetchone():
@@ -460,6 +471,45 @@ class JuniorStore:
             out.append(row)
         return out
 
+    def list_artworks(self) -> list[dict]:
+        with self._db() as db:
+            rows = db.execute("SELECT * FROM kids_artworks ORDER BY created_at DESC LIMIT 60").fetchall()
+        items = []
+        for r in rows:
+            sig = self._sign_media(r["id"], "artwork")
+            items.append({
+                "id": r["id"],
+                "title": r["title"],
+                "filename": r["filename"],
+                "terminal_id": r["terminal_id"],
+                "created_at": r["created_at"],
+                "image_url": f"/v1/junior/artwork/{r['id']}?sig={sig}",
+                "nexus_image_url": f"/nexus-api/junior/artwork/{r['id']}",
+            })
+        return items
+
+    def save_artwork(self, title: str, png_bytes: bytes, terminal_id: str = "") -> dict:
+        aid = "art_" + uuid4().hex[:12]
+        fname = f"{aid}.png"
+        (self.art_dir / fname).write_bytes(png_bytes)
+        stamp = _now_iso()
+        clean_title = (title or "My Drawing").strip()[:100] or "My Drawing"
+        with self._db() as db:
+            db.execute(
+                "INSERT INTO kids_artworks(id, title, filename, terminal_id, created_at) VALUES(?,?,?,?,?)",
+                (aid, clean_title, fname, str(terminal_id or ""), stamp),
+            )
+        return next(a for a in self.list_artworks() if a["id"] == aid)
+
+    def delete_artwork(self, art_id: str) -> bool:
+        with self._db() as db:
+            row = db.execute("SELECT filename FROM kids_artworks WHERE id=?", (str(art_id),)).fetchone()
+            if not row:
+                return False
+            db.execute("DELETE FROM kids_artworks WHERE id=?", (str(art_id),))
+        (self.art_dir / row["filename"]).unlink(missing_ok=True)
+        return True
+
     def terminal_payload(self, terminal_id: str, terminal_name: str | None = None) -> dict:
         profile = self.get_profile(include_pin=False)
         mode = self.get_mode(terminal_id)
@@ -474,6 +524,7 @@ class JuniorStore:
             "stories": stories,
             "calming_sounds": self.calming_catalog(),
             "approved_plex": self.enriched_approved_plex(),
+            "artworks": self.list_artworks(),
         }
 
 
@@ -729,6 +780,66 @@ def install_junior_routes(app, store_path: Path, terminals: dict, identity, requ
         junior.save_profile({"routines": routines})
         return JSONResponse(junior.terminal_payload(tid), headers={"Cache-Control": "no-store"})
 
+    @app.post("/v1/junior/artwork", include_in_schema=False)
+    async def junior_save_artwork(request: Request):
+        tid = await identity(request)
+        import base64
+        body = await request.json()
+        title = str(body.get("title") or "My Drawing").strip()[:100]
+        raw_b64 = str(body.get("image_base64") or "")
+        if "," in raw_b64:
+            raw_b64 = raw_b64.split(",", 1)[1]
+        try:
+            png_bytes = base64.b64decode(raw_b64) if raw_b64 else b""
+        except Exception:
+            raise ApiError(422, "invalid_artwork", "Invalid drawing image data.") from None
+        if not png_bytes or len(png_bytes) > MAX_COVER_BYTES:
+            raise ApiError(413, "artwork_too_large", "Drawing must be under 8 MB.")
+        art = await asyncio.to_thread(junior.save_artwork, title, png_bytes, tid)
+        payload = junior.terminal_payload(tid, terminal_name=_terminal_name(tid))
+        payload["approved_plex"] = await resolve_all_approved_plex()
+        return JSONResponse({"ok": True, "artwork": art, "junior": payload}, headers={"Cache-Control": "no-store"})
+
+    @app.get("/v1/junior/artwork/{art_id}", include_in_schema=False)
+    async def terminal_junior_artwork(request: Request, art_id: str, sig: str = ""):
+        if not junior.verify_media_sig(art_id, "artwork", sig):
+            await identity(request)
+        art = next((a for a in junior.list_artworks() if a["id"] == art_id), None)
+        if not art:
+            return Response(status_code=404)
+        fpath = (junior.art_dir / art["filename"]).resolve()
+        if not str(fpath).startswith(str(junior.art_dir.resolve())) or not fpath.is_file():
+            return Response(status_code=404)
+        return FileResponse(fpath, media_type="image/png", headers={"Cache-Control": "private, max-age=300"})
+
+    @app.post("/v1/junior/artwork/{art_id}/delete", include_in_schema=False)
+    @app.delete("/v1/junior/artwork/{art_id}", include_in_schema=False)
+    async def terminal_delete_artwork(request: Request, art_id: str):
+        tid = await identity(request)
+        junior.delete_artwork(art_id)
+        payload = junior.terminal_payload(tid, terminal_name=_terminal_name(tid))
+        payload["approved_plex"] = await resolve_all_approved_plex()
+        return JSONResponse(payload, headers={"Cache-Control": "no-store"})
+
+    @app.get("/nexus-api/junior/artwork/{art_id}", include_in_schema=False)
+    async def nexus_junior_artwork(request: Request, art_id: str):
+        await require_admin(request)
+        art = next((a for a in junior.list_artworks() if a["id"] == art_id), None)
+        if not art:
+            return Response(status_code=404)
+        fpath = (junior.art_dir / art["filename"]).resolve()
+        if not str(fpath).startswith(str(junior.art_dir.resolve())) or not fpath.is_file():
+            return Response(status_code=404)
+        return FileResponse(fpath, media_type="image/png", headers={"Cache-Control": "private, max-age=300"})
+
+    @app.delete("/nexus-api/junior/artwork/{art_id}", include_in_schema=False)
+    async def nexus_delete_artwork(request: Request, art_id: str):
+        await require_admin(request)
+        if not junior.delete_artwork(art_id):
+            raise ApiError(404, "artwork_not_found", "Artwork not found.")
+        push_kids_terminals()
+        return JSONResponse({"ok": True}, headers={"Cache-Control": "no-store"})
+
     @app.post("/v1/junior/favorites/toggle", include_in_schema=False)
     async def junior_toggle_favorite(request: Request):
         tid = await identity(request)
@@ -879,6 +990,7 @@ def install_junior_routes(app, store_path: Path, terminals: dict, identity, requ
             "profile": junior.get_profile(include_pin=False),
             "stories": junior.list_stories(),
             "approved_plex": junior.enriched_approved_plex(for_nexus=True),
+            "artworks": junior.list_artworks(),
             "all_apps": ALL_KIDS_APPS,
         }, headers={"Cache-Control": "no-store"})
 

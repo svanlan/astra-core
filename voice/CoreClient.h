@@ -200,6 +200,8 @@ public:
     Q_INVOKABLE void applyJuniorPayload(const QVariantMap &payload);
     Q_INVOKABLE void toggleJuniorRoutine(const QString &rid);
     Q_INVOKABLE void toggleJuniorFavorite(const QString &id, const QString &title, const QString &kind, const QString &coverUrl = QString());
+    Q_INVOKABLE void saveJuniorArtwork(const QString &title, const QString &pngBase64);
+    Q_INVOKABLE void deleteJuniorArtwork(const QString &artId);
     Q_INVOKABLE void verifyJuniorPin(const QString &pin);
     Q_INVOKABLE void checkJuniorVoiceCommand(const QString &text);
     Q_INVOKABLE QString juniorFullUrl(const QString &path) const;
@@ -262,6 +264,7 @@ signals:
     void juniorPinResult(bool ok);
     void juniorStoryPlayRequested(const QVariantMap &story);
     void juniorVoiceHandled(const QString &message);
+    void juniorArtworkSaved(bool ok, const QString &message);
 
 private:
     QVariantMap m_clockState;

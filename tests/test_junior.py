@@ -167,6 +167,16 @@ class JuniorStoreTests(unittest.TestCase):
         self.assertFalse((self.stories_dir / story["audio_file"]).exists())
         self.assertEqual(len(self.store.list_stories()), 1)
 
+    def test_kids_artwork_save_and_delete(self) -> None:
+        art = self.store.save_artwork("My Rocket", b"\x89PNG\r\n\x1a\nFAKEPNG", terminal_id="SOVEREIGN")
+        self.assertEqual(art["title"], "My Rocket")
+        self.assertIn("/v1/junior/artwork/", art["image_url"])
+        self.assertTrue((self.store.art_dir / art["filename"]).exists())
+        self.assertEqual(len(self.store.list_artworks()), 1)
+        self.assertTrue(self.store.delete_artwork(art["id"]))
+        self.assertFalse((self.store.art_dir / art["filename"]).exists())
+        self.assertEqual(len(self.store.list_artworks()), 0)
+
     def test_voice_command_authorization_and_mode_switch(self) -> None:
         app = _FakeApp()
         terminals = {

@@ -407,6 +407,45 @@ void CoreClient::toggleJuniorFavorite(const QString &id, const QString &title, c
          });
 }
 
+void CoreClient::saveJuniorArtwork(const QString &title, const QString &pngBase64)
+{
+    if (!m_connected || pngBase64.isEmpty()) {
+        emit juniorArtworkSaved(false, QStringLiteral("Core offline — drawing kept on canvas."));
+        return;
+    }
+    QJsonObject payload;
+    payload.insert(QStringLiteral("title"), title.trimmed().isEmpty() ? QStringLiteral("My Drawing") : title.trimmed());
+    payload.insert(QStringLiteral("image_base64"), pngBase64);
+    send(QStringLiteral("/v1/junior/artwork"),
+         QJsonDocument(payload).toJson(QJsonDocument::Compact), QByteArray("application/json"), 15000, 1024 * 1024,
+         [this](const QByteArray &body, const QString &error) {
+             if (!error.isEmpty()) {
+                 emit juniorArtworkSaved(false, QStringLiteral("Could not save drawing."));
+                 return;
+             }
+             const auto obj = QJsonDocument::fromJson(body).object();
+             const auto j = obj.value(QStringLiteral("junior")).toObject();
+             if (!j.isEmpty())
+                 applyJuniorPayload(j.toVariantMap());
+             emit juniorArtworkSaved(obj.value(QStringLiteral("ok")).toBool(true), QStringLiteral("Saved to My Stuff!"));
+         });
+}
+
+void CoreClient::deleteJuniorArtwork(const QString &artId)
+{
+    if (!m_connected || artId.trimmed().isEmpty())
+        return;
+    send(QStringLiteral("/v1/junior/artwork/") + QString::fromUtf8(QUrl::toPercentEncoding(artId)) + QStringLiteral("/delete"),
+         QByteArray("{}"), QByteArray("application/json"), 8000, 1024 * 1024,
+         [this](const QByteArray &body, const QString &error) {
+             if (!error.isEmpty())
+                 return;
+             const auto obj = QJsonDocument::fromJson(body).object();
+             if (!obj.isEmpty())
+                 applyJuniorPayload(obj.toVariantMap());
+         });
+}
+
 void CoreClient::verifyJuniorPin(const QString &pin)
 {
     if (!m_connected) {
