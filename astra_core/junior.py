@@ -16,7 +16,61 @@ import wave
 from zoneinfo import ZoneInfo
 
 from fastapi import Request
-from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
+
+CALMING_SOUNDS = [
+    {"id": "rain", "title": "Gentle Rain", "subtitle": "Soft night rainfall", "icon": "🌧", "category": "nature", "video_id": "jX6kn9_U8qk", "c1": "#1D4ED8", "c2": "#1E3A8A"},
+    {"id": "thunderstorm", "title": "Thunderstorm", "subtitle": "Distant rolling thunder", "icon": "⛈", "category": "nature", "video_id": "mq_PpN3-kn4", "c1": "#4338CA", "c2": "#1E1B4B"},
+    {"id": "white_noise", "title": "White Noise", "subtitle": "Steady soothing hush", "icon": "☁", "category": "noise", "video_id": "5dden6Vqj4A", "c1": "#0369A1", "c2": "#0C4A6E"},
+    {"id": "brown_noise", "title": "Brown Noise", "subtitle": "Deep warm rumble", "icon": "〰", "category": "noise", "video_id": "o1N_QQY_PzA", "c1": "#7C2D12", "c2": "#431407"},
+    {"id": "forest", "title": "Night Forest", "subtitle": "Crickets & night breeze", "icon": "🌲", "category": "nature", "video_id": "0aay6rLcEdU", "c1": "#15803D", "c2": "#14532D"},
+    {"id": "jungle", "title": "Jungle Rain", "subtitle": "Tropical treehouse night", "icon": "🌴", "category": "nature", "video_id": "FUQEecZ0HG0", "c1": "#0F766E", "c2": "#134E4A"},
+    {"id": "ocean", "title": "Ocean Waves", "subtitle": "Gentle midnight surf", "icon": "🌊", "category": "nature", "video_id": "PfQWMrLO3hQ", "c1": "#0284C7", "c2": "#0C4A6E"},
+    {"id": "campfire", "title": "Campfire", "subtitle": "Crackling embers by river", "icon": "🔥", "category": "nature", "video_id": "yBlPHvfP8_E", "c1": "#C2410C", "c2": "#7C2D12"},
+    {"id": "lullaby", "title": "Bedtime Lullaby", "subtitle": "Soft dreamy sleep melody", "icon": "🎵", "category": "music", "video_id": "kYIvOekwXFw", "c1": "#9333EA", "c2": "#581C87"},
+    {"id": "space", "title": "Deep Space", "subtitle": "Ambient starlight drift", "icon": "🌌", "category": "music", "video_id": "pLBda_P7leU", "c1": "#3730A3", "c2": "#1E1B4B"},
+    {"id": "kids_story_space", "title": "Sleepy Astronaut", "subtitle": "Kids bedtime space story", "icon": "🚀", "category": "stories", "video_id": "9RTX2CuNJNE", "c1": "#6D28D9", "c2": "#3B0764"},
+    {"id": "kids_story_animals", "title": "Sleepy Forest Tales", "subtitle": "Cozy animal bedtime stories", "icon": "🐻", "category": "stories", "video_id": "1YyHFd0I8js", "c1": "#BE185D", "c2": "#831843"},
+]
+CALMING_BY_ID = {item["id"]: item for item in CALMING_SOUNDS}
+
+
+def _extract_calming_youtube_audio(video_id: str) -> tuple[str, dict, str]:
+    import yt_dlp
+
+    opts = {
+        "quiet": True,
+        "no_warnings": True,
+        "noplaylist": True,
+        "format": "bestaudio[ext=m4a]/bestaudio[ext=webm]/bestaudio/best",
+        "extractor_args": {"youtube": {"player_client": ["tv_embedded"]}},
+    }
+    url = f"https://www.youtube.com/watch?v={video_id}"
+    with yt_dlp.YoutubeDL(opts) as ydl:
+        info = ydl.extract_info(url, download=False)
+    if not isinstance(info, dict):
+        raise ValueError("No YouTube info returned")
+    stream_url = info.get("url")
+    ext = str(info.get("ext") or "m4a").lower()
+    headers = {str(k): str(v) for k, v in (info.get("http_headers") or {}).items()}
+    if not stream_url:
+        for fmt in reversed(info.get("formats") or []):
+            if fmt.get("acodec") not in (None, "none") and fmt.get("url"):
+                stream_url = fmt["url"]
+                ext = str(fmt.get("ext") or "m4a").lower()
+                headers = {str(k): str(v) for k, v in (fmt.get("http_headers") or headers).items()}
+                break
+    if not stream_url:
+        raise ValueError("No playable audio stream found")
+    mime_map = {
+        "m4a": "audio/mp4",
+        "mp4": "audio/mp4",
+        "webm": "audio/webm",
+        "opus": "audio/opus",
+        "ogg": "audio/ogg",
+        "mp3": "audio/mpeg",
+    }
+    return stream_url, headers, mime_map.get(ext, "audio/mp4")
 
 AUDIO_EXTS = {".mp3": "audio/mpeg", ".wav": "audio/wav", ".m4a": "audio/mp4"}
 COVER_EXTS = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp"}
@@ -224,16 +278,20 @@ class JuniorStore:
     def verify_media_sig(self, story_id: str, kind: str, sig: str) -> bool:
         return bool(sig) and hmac.compare_digest(self._sign_media(story_id, kind), str(sig))
 
-    def list_stories(self, terminal_id: str | None = None, published_only: bool = False) -> list[dict]:
+    def list_stories(self, terminal_id: str | None = None, published_only: bool = False, terminal_name: str | None = None) -> list[dict]:
         with self._db() as db:
             rows = db.execute("SELECT * FROM bedtime_stories ORDER BY sort_order ASC, created_at ASC").fetchall()
         items = []
+        tid_cf = str(terminal_id or "").casefold()
+        tname_cf = str(terminal_name or "").casefold()
         for r in rows:
             assigned = json.loads(r["assigned_terminals_json"] or "[]")
             if published_only and not r["published"]:
                 continue
-            if terminal_id and assigned and str(terminal_id) not in assigned:
-                continue
+            if (tid_cf or tname_cf) and assigned:
+                assigned_cf = {str(a).casefold() for a in assigned}
+                if tid_cf not in assigned_cf and (not tname_cf or tname_cf not in assigned_cf):
+                    continue
             asig = self._sign_media(r["id"], "audio")
             csig = self._sign_media(r["id"], "cover")
             items.append({
@@ -360,11 +418,27 @@ class JuniorStore:
                 best, best_score = s, overlap
         return best
 
-    def terminal_payload(self, terminal_id: str) -> dict:
+    def calming_catalog(self) -> list[dict]:
+        out = []
+        for item in CALMING_SOUNDS:
+            sig = self._sign_media(item["id"], "calming")
+            out.append({
+                "id": item["id"],
+                "title": item["title"],
+                "subtitle": item["subtitle"],
+                "icon": item["icon"],
+                "category": item["category"],
+                "c1": item["c1"],
+                "c2": item["c2"],
+                "stream_url": f"/v1/junior/calming/{item['id']}/stream?sig={sig}",
+            })
+        return out
+
+    def terminal_payload(self, terminal_id: str, terminal_name: str | None = None) -> dict:
         profile = self.get_profile(include_pin=False)
         mode = self.get_mode(terminal_id)
         in_bedtime = _in_bedtime_window(profile.get("bedtime_start", "20:30"), profile.get("bedtime_end", "07:00"), self.tz_name)
-        stories = self.list_stories(terminal_id=terminal_id, published_only=True)
+        stories = self.list_stories(terminal_id=terminal_id, published_only=True, terminal_name=terminal_name)
         return {
             "terminal_id": str(terminal_id),
             "mode": mode,
@@ -372,6 +446,7 @@ class JuniorStore:
             "in_bedtime_window": in_bedtime,
             "entertainment_locked": bool(profile.get("entertainment_locked")) or in_bedtime,
             "stories": stories,
+            "calming_sounds": self.calming_catalog(),
         }
 
 
@@ -379,16 +454,28 @@ def install_junior_routes(app, store_path: Path, terminals: dict, identity, requ
     junior = JuniorStore(store_path, tz_name=tz_name)
     app.state.junior = junior
 
+    def _terminal_name(terminal_id: str) -> str:
+        entry = terminals.get(terminal_id)
+        if entry and entry[0]:
+            return str(getattr(entry[0], "name", "") or "")
+        return ""
+
     def queue_mode_command(terminal_id: str, mode: str):
         stamp = _now_iso()
         expiry = datetime.fromtimestamp(time.time() + 180, timezone.utc).isoformat(timespec="seconds")
-        payload = junior.terminal_payload(terminal_id)
+        payload = junior.terminal_payload(terminal_id, terminal_name=_terminal_name(terminal_id))
         with junior._db() as db:
             db.execute(
                 "INSERT INTO terminal_commands(id, terminal_id, command, args_json, status, created_at, expires_at) VALUES(?,?,?,?, 'queued', ?, ?)",
                 ("tcmd_" + uuid4().hex[:12], str(terminal_id), "set_operating_mode",
                  json.dumps({"mode": mode, "junior": payload}), stamp, expiry),
             )
+
+    def push_kids_terminals():
+        for key in list(terminals):
+            tid = str(key)
+            if junior.get_mode(tid) == "kids":
+                queue_mode_command(tid, "kids")
 
     def handle_voice_command(text: str, caller_tid: str, caller_profile: str = "family") -> dict | None:
         """Handles adult voice commands for Kids Mode switching AND bedtime story playback."""
@@ -450,7 +537,7 @@ def install_junior_routes(app, store_path: Path, terminals: dict, identity, requ
     @app.get("/v1/junior/state", include_in_schema=False)
     async def junior_terminal_state(request: Request):
         tid = await identity(request)
-        return JSONResponse(junior.terminal_payload(tid), headers={"Cache-Control": "no-store"})
+        return JSONResponse(junior.terminal_payload(tid, terminal_name=_terminal_name(tid)), headers={"Cache-Control": "no-store"})
 
     @app.post("/v1/junior/verify-pin", include_in_schema=False)
     async def junior_verify_pin(request: Request):
@@ -514,6 +601,90 @@ def install_junior_routes(app, store_path: Path, terminals: dict, identity, requ
             return Response(status_code=404)
         return FileResponse(fpath, media_type=COVER_EXTS.get(fpath.suffix.lower(), "image/jpeg"), headers={"Cache-Control": "private, max-age=300"})
 
+    calming_cache: dict[str, tuple[float, str, dict, str]] = {}
+    calming_locks: dict[str, asyncio.Lock] = {}
+
+    @app.api_route("/v1/junior/calming/{sound_id}/stream", methods=["GET", "HEAD"], include_in_schema=False)
+    async def terminal_calming_stream(request: Request, sound_id: str, sig: str = ""):
+        if not junior.verify_media_sig(sound_id, "calming", sig):
+            await identity(request)
+        item = CALMING_BY_ID.get(sound_id)
+        if not item:
+            return Response(status_code=404)
+        import httpx
+
+        async def _resolve(force: bool = False):
+            now_t = time.time()
+            cached = calming_cache.get(sound_id)
+            if not force and cached and cached[0] > now_t:
+                return cached[1], cached[2], cached[3]
+            lock = calming_locks.setdefault(sound_id, asyncio.Lock())
+            async with lock:
+                cached = calming_cache.get(sound_id)
+                if not force and cached and cached[0] > time.time():
+                    return cached[1], cached[2], cached[3]
+                stream_url, hdrs, mime = await asyncio.to_thread(_extract_calming_youtube_audio, item["video_id"])
+                calming_cache[sound_id] = (time.time() + 3 * 3600, stream_url, hdrs, mime)
+                return stream_url, hdrs, mime
+
+        try:
+            stream_url, up_headers, mime = await _resolve(False)
+        except Exception:
+            return Response(status_code=502)
+
+        req_headers = dict(up_headers)
+        if request.headers.get("range"):
+            req_headers["Range"] = request.headers["range"]
+
+        if request.method == "HEAD":
+            try:
+                async with httpx.AsyncClient(timeout=15.0, follow_redirects=True) as cli:
+                    r = await cli.head(stream_url, headers=req_headers)
+                    if r.status_code in (403, 410):
+                        stream_url, up_headers, mime = await _resolve(True)
+                        req_headers = dict(up_headers)
+                        r = await cli.head(stream_url, headers=req_headers)
+                out_h = {"Accept-Ranges": "bytes", "Cache-Control": "no-store"}
+                if r.headers.get("content-length"):
+                    out_h["Content-Length"] = r.headers["content-length"]
+                return Response(status_code=200, media_type=mime, headers=out_h)
+            except Exception:
+                return Response(status_code=502)
+
+        client = httpx.AsyncClient(timeout=httpx.Timeout(20.0, read=60.0), follow_redirects=True)
+        try:
+            upstream_cm = client.stream("GET", stream_url, headers=req_headers)
+            upstream = await upstream_cm.__aenter__()
+            if upstream.status_code in (403, 410):
+                await upstream_cm.__aexit__(None, None, None)
+                stream_url, up_headers, mime = await _resolve(True)
+                req_headers = dict(up_headers)
+                if request.headers.get("range"):
+                    req_headers["Range"] = request.headers["range"]
+                upstream_cm = client.stream("GET", stream_url, headers=req_headers)
+                upstream = await upstream_cm.__aenter__()
+        except Exception:
+            await client.aclose()
+            return Response(status_code=502)
+
+        resp_headers = {"Accept-Ranges": "bytes", "Cache-Control": "no-store"}
+        for h in ("content-length", "content-range"):
+            if upstream.headers.get(h):
+                resp_headers[h.title()] = upstream.headers[h]
+        status_code = upstream.status_code if upstream.status_code in (200, 206) else 200
+
+        async def _iter_chunks():
+            try:
+                async for chunk in upstream.aiter_bytes(chunk_size=65536):
+                    yield chunk
+            finally:
+                try:
+                    await upstream_cm.__aexit__(None, None, None)
+                finally:
+                    await client.aclose()
+
+        return StreamingResponse(_iter_chunks(), status_code=status_code, media_type=mime, headers=resp_headers)
+
     # ---- NEXUS Admin Endpoints ----
     @app.get("/nexus-api/junior/overview", include_in_schema=False)
     async def nexus_junior_overview(request: Request):
@@ -556,10 +727,7 @@ def install_junior_routes(app, store_path: Path, terminals: dict, identity, requ
         body = await request.json()
         updated = junior.save_profile(body if isinstance(body, dict) else {})
         # Push updated JUNIOR config immediately to any terminals currently in Kids Mode
-        for key in list(terminals):
-            tid = str(key)
-            if junior.get_mode(tid) == "kids":
-                queue_mode_command(tid, "kids")
+        push_kids_terminals()
         return JSONResponse({"ok": True, "profile": updated}, headers={"Cache-Control": "no-store"})
 
     @app.post("/nexus-api/junior/stories", include_in_schema=False)
@@ -600,6 +768,7 @@ def install_junior_routes(app, store_path: Path, terminals: dict, identity, requ
             junior.create_story,
             title, description, audio_bytes, ext, cover_bytes, cover_ext, published, assigned,
         )
+        push_kids_terminals()
         return JSONResponse({"ok": True, "story": story}, headers={"Cache-Control": "no-store"})
 
     @app.post("/nexus-api/junior/stories/reorder", include_in_schema=False)
@@ -608,6 +777,7 @@ def install_junior_routes(app, store_path: Path, terminals: dict, identity, requ
         body = await request.json()
         ids = body.get("ids") if isinstance(body, dict) else []
         stories = junior.reorder_stories([str(x) for x in (ids or [])])
+        push_kids_terminals()
         return JSONResponse({"ok": True, "stories": stories}, headers={"Cache-Control": "no-store"})
 
     @app.post("/nexus-api/junior/stories/{story_id}", include_in_schema=False)
@@ -642,6 +812,7 @@ def install_junior_routes(app, store_path: Path, terminals: dict, identity, requ
         )
         if not story:
             raise ApiError(404, "story_not_found", "Story not found.")
+        push_kids_terminals()
         return JSONResponse({"ok": True, "story": story}, headers={"Cache-Control": "no-store"})
 
     @app.delete("/nexus-api/junior/stories/{story_id}", include_in_schema=False)
@@ -649,6 +820,7 @@ def install_junior_routes(app, store_path: Path, terminals: dict, identity, requ
         await require_admin(request)
         if not junior.delete_story(story_id):
             raise ApiError(404, "story_not_found", "Story not found.")
+        push_kids_terminals()
         return JSONResponse({"ok": True}, headers={"Cache-Control": "no-store"})
 
     @app.api_route("/nexus-api/junior/stories/{story_id}/audio", methods=["GET", "HEAD"], include_in_schema=False)
@@ -672,5 +844,89 @@ def install_junior_routes(app, store_path: Path, terminals: dict, identity, requ
         if not str(fpath).startswith(str(junior.storage_dir.resolve())) or not fpath.is_file():
             return Response(status_code=404)
         return FileResponse(fpath, media_type=COVER_EXTS.get(fpath.suffix.lower(), "image/jpeg"), headers={"Cache-Control": "private, max-age=300"})
+
+    calming_cache: dict[str, tuple[float, str, dict, str]] = {}
+    calming_locks: dict[str, asyncio.Lock] = {}
+
+    @app.api_route("/v1/junior/calming/{sound_id}/stream", methods=["GET", "HEAD"], include_in_schema=False)
+    async def terminal_calming_stream(request: Request, sound_id: str, sig: str = ""):
+        if not junior.verify_media_sig(sound_id, "calming", sig):
+            await identity(request)
+        item = CALMING_BY_ID.get(sound_id)
+        if not item:
+            return Response(status_code=404)
+        import httpx
+
+        async def _resolve(force: bool = False):
+            now_t = time.time()
+            cached = calming_cache.get(sound_id)
+            if not force and cached and cached[0] > now_t:
+                return cached[1], cached[2], cached[3]
+            lock = calming_locks.setdefault(sound_id, asyncio.Lock())
+            async with lock:
+                cached = calming_cache.get(sound_id)
+                if not force and cached and cached[0] > time.time():
+                    return cached[1], cached[2], cached[3]
+                stream_url, hdrs, mime = await asyncio.to_thread(_extract_calming_youtube_audio, item["video_id"])
+                calming_cache[sound_id] = (time.time() + 3 * 3600, stream_url, hdrs, mime)
+                return stream_url, hdrs, mime
+
+        try:
+            stream_url, up_headers, mime = await _resolve(False)
+        except Exception:
+            return Response(status_code=502)
+
+        req_headers = dict(up_headers)
+        if request.headers.get("range"):
+            req_headers["Range"] = request.headers["range"]
+
+        if request.method == "HEAD":
+            try:
+                async with httpx.AsyncClient(timeout=15.0, follow_redirects=True) as cli:
+                    r = await cli.head(stream_url, headers=req_headers)
+                    if r.status_code in (403, 410):
+                        stream_url, up_headers, mime = await _resolve(True)
+                        req_headers = dict(up_headers)
+                        r = await cli.head(stream_url, headers=req_headers)
+                out_h = {"Accept-Ranges": "bytes", "Cache-Control": "no-store"}
+                if r.headers.get("content-length"):
+                    out_h["Content-Length"] = r.headers["content-length"]
+                return Response(status_code=200, media_type=mime, headers=out_h)
+            except Exception:
+                return Response(status_code=502)
+
+        client = httpx.AsyncClient(timeout=httpx.Timeout(20.0, read=60.0), follow_redirects=True)
+        try:
+            upstream_cm = client.stream("GET", stream_url, headers=req_headers)
+            upstream = await upstream_cm.__aenter__()
+            if upstream.status_code in (403, 410):
+                await upstream_cm.__aexit__(None, None, None)
+                stream_url, up_headers, mime = await _resolve(True)
+                req_headers = dict(up_headers)
+                if request.headers.get("range"):
+                    req_headers["Range"] = request.headers["range"]
+                upstream_cm = client.stream("GET", stream_url, headers=req_headers)
+                upstream = await upstream_cm.__aenter__()
+        except Exception:
+            await client.aclose()
+            return Response(status_code=502)
+
+        resp_headers = {"Accept-Ranges": "bytes", "Cache-Control": "no-store"}
+        for h in ("content-length", "content-range"):
+            if upstream.headers.get(h):
+                resp_headers[h.title()] = upstream.headers[h]
+        status_code = upstream.status_code if upstream.status_code in (200, 206) else 200
+
+        async def _iter_chunks():
+            try:
+                async for chunk in upstream.aiter_bytes(chunk_size=65536):
+                    yield chunk
+            finally:
+                try:
+                    await upstream_cm.__aexit__(None, None, None)
+                finally:
+                    await client.aclose()
+
+        return StreamingResponse(_iter_chunks(), status_code=status_code, media_type=mime, headers=resp_headers)
 
     return junior

@@ -15,6 +15,7 @@ if "fastapi" not in sys.modules:
     fa_resp.FileResponse = object
     fa_resp.JSONResponse = object
     fa_resp.Response = object
+    fa_resp.StreamingResponse = object
     sys.modules["fastapi"] = fa
     sys.modules["fastapi.responses"] = fa_resp
 
@@ -143,6 +144,14 @@ class JuniorStoreTests(unittest.TestCase):
         sig = self.store._sign_media(story["id"], "audio")
         self.assertTrue(self.store.verify_media_sig(story["id"], "audio", sig))
         self.assertFalse(self.store.verify_media_sig(story["id"], "audio", "bad-sig"))
+
+        # Terminal payload includes all 12 curated YouTube calming sounds with signed stream URLs
+        payload = self.store.terminal_payload("tid-sovereign", terminal_name="SOVEREIGN")
+        self.assertGreaterEqual(len(payload["calming_sounds"]), 12)
+        self.assertEqual(len(payload["stories"]), 1)
+        for s in payload["calming_sounds"]:
+            self.assertIn("/v1/junior/calming/", s["stream_url"])
+            self.assertIn("sig=", s["stream_url"])
 
         # Reorder & delete
         story2 = self.store.create_story(

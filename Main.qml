@@ -709,9 +709,10 @@ ApplicationWindow {
         globalSearch.open()
     }
     function syncOverlayHome() {
-        VoiceController.core.watchHome(globalSearch.visible || commandEditor.visible || window.sectionKey === "lighting"
+        VoiceController.core.watchHome(window.kidsActive || globalSearch.visible || commandEditor.visible || window.sectionKey === "lighting"
             || (window.sectionKey === "command" && !!window.currentPage?.watchingHome))
     }
+    onKidsActiveChanged: Qt.callLater(window.syncOverlayHome)
     function openSearchResult(result) {
         if (result.route !== window.sectionKey) window.route(result.route)
         Qt.callLater(() => {

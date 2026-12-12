@@ -44,9 +44,24 @@ def install_home_routes(app, lighting, identity, read_json):
         command = await read_json(request, Control, 65536)
         junior = getattr(app.state, "junior", None)
         if junior and junior.get_mode(terminal) == "kids":
-            permitted = set(junior.get_profile().get("permitted_devices") or [])
-            if permitted:
-                requested = list(command.entities or [])
-                if not requested or any(e not in permitted for e in requested):
-                    raise HomeError("kids_restricted", "This device is not enabled for ASTRA-KIDS.", 403)
+            prof = junior.get_profile()
+            child_key = str(prof.get("child_name") or "jensen").strip().casefold()
+            permitted = {str(e).casefold() for e in (prof.get("permitted_devices") or []) if str(e).strip()}
+            requested = [str(e).casefold() for e in (command.entities or [])]
+            if not requested:
+                raise HomeError("kids_restricted", "Only approved bedroom lights may be controlled in ASTRA-KIDS.", 403)
+            # Also auto-permit lights in the child's own room from the current dashboard
+            child_room_entities = set()
+            try:
+                dash = await lighting.dashboard()
+                for area in dash.areas:
+                    in_child_area = bool(child_key and child_key in str(area.name or "").casefold())
+                    for lt in area.lights:
+                        if in_child_area or (child_key and (child_key in str(lt.name or "").casefold() or child_key in str(lt.entity_id or "").casefold())):
+                            child_room_entities.add(str(lt.entity_id).casefold())
+            except Exception:
+                pass
+            allowed = permitted | child_room_entities
+            if allowed and any(e not in allowed for e in requested):
+                raise HomeError("kids_restricted", "This device is not enabled for ASTRA-KIDS.", 403)
         return await lighting.control(terminal, command)

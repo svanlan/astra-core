@@ -21,6 +21,7 @@ Item {
     readonly property var juniorData: (core && core.juniorState) ? core.juniorState : ({})
     readonly property var profile: juniorData.profile || ({})
     readonly property var stories: juniorData.stories || []
+    readonly property var calmingSounds: juniorData.calming_sounds || []
     readonly property string childName: String(profile.child_name || "Jensen")
     readonly property string greetingSub: String(profile.greeting_subtitle || "What do you want to do tonight?")
     readonly property string talkLabel: String(profile.talk_label || "Talk to Dad")
@@ -51,6 +52,18 @@ Item {
             const lib = String(it.library || it.section || it.library_title || "").toLowerCase()
             return !lib || lower.some(l => lib.indexOf(l) >= 0)
         }).slice(0, 18)
+    }
+
+    onActiveViewChanged: {
+        if (core && core.refreshJuniorState && (activeView === "bedtime" || activeView === "listen" || activeView === "mystuff")) {
+            core.refreshJuniorState()
+        }
+    }
+    onVisibleChanged: {
+        if (visible && core) {
+            if (core.refreshJuniorState) core.refreshJuniorState()
+            if (core.watchHome) core.watchHome(true)
+        }
     }
 
     function openStoryInBedtime(story) {
@@ -493,31 +506,52 @@ Item {
                             Layout.fillWidth: true; Layout.fillHeight: true; clip: true
                             cellWidth: 240; cellHeight: 210
                             model: kids.activeView === "listen" ? kids.stories : (kids.profile.my_stuff || kids.stories)
-                            delegate: Rectangle {
+                            delegate: Item {
                                 required property var modelData
                                 required property int index
-                                width: 224; height: 194; radius: 20
-                                gradient: Gradient {
-                                    GradientStop { position: 0.0; color: index % 3 === 0 ? "#4338CA" : index % 3 === 1 ? "#9D174D" : "#0F766E" }
-                                    GradientStop { position: 1.0; color: "#151A38" }
-                                }
-                                border.width: 2; border.color: "#F9A8D4"
-                                ColumnLayout {
-                                    anchors.fill: parent; anchors.margins: 14; spacing: 6
-                                    Text { text: "📖"; font.pixelSize: 42; Layout.alignment: Qt.AlignHCenter }
-                                    Text {
-                                        Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter
-                                        text: modelData.title || "Story"; color: "#FFFFFF"; font.family: Theme.display; font.pixelSize: 17; font.bold: true
-                                        wrapMode: Text.WordWrap; maximumLineCount: 2; elide: Text.ElideRight
+                                width: 224; height: 194
+                                Rectangle {
+                                    anchors.fill: parent
+                                    radius: 20
+                                    clip: true
+                                    gradient: Gradient {
+                                        GradientStop { position: 0.0; color: index % 3 === 0 ? "#4338CA" : index % 3 === 1 ? "#9D174D" : "#0F766E" }
+                                        GradientStop { position: 1.0; color: "#151A38" }
                                     }
-                                    Text {
-                                        Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter
-                                        text: modelData.description || "Tap to listen in Bedtime"
-                                        color: "#CBD5F5"; font.pixelSize: 12; wrapMode: Text.WordWrap; maximumLineCount: 2; elide: Text.ElideRight
+                                    border.width: 2; border.color: "#F9A8D4"
+                                    Image {
+                                        anchors.fill: parent
+                                        visible: Boolean(modelData.cover_url && kids.core)
+                                        source: (modelData.cover_url && kids.core && kids.core.juniorFullUrl) ? kids.core.juniorFullUrl(modelData.cover_url) : ""
+                                        fillMode: Image.PreserveAspectCrop
+                                        asynchronous: true
                                     }
-                                    Item { Layout.fillHeight: true }
+                                    Rectangle {
+                                        anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
+                                        height: 92
+                                        gradient: Gradient {
+                                            GradientStop { position: 0.0; color: Qt.rgba(0.03, 0.05, 0.14, 0.0) }
+                                            GradientStop { position: 0.4; color: Qt.rgba(0.03, 0.05, 0.14, 0.85) }
+                                            GradientStop { position: 1.0; color: Qt.rgba(0.03, 0.05, 0.14, 0.96) }
+                                        }
+                                    }
+                                    ColumnLayout {
+                                        anchors.fill: parent; anchors.margins: 14; spacing: 6
+                                        Text { visible: !modelData.cover_url; text: "📖"; font.pixelSize: 42; Layout.alignment: Qt.AlignHCenter }
+                                        Item { Layout.fillHeight: true }
+                                        Text {
+                                            Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter
+                                            text: modelData.title || "Story"; color: "#FFFFFF"; font.family: Theme.display; font.pixelSize: 17; font.bold: true
+                                            wrapMode: Text.WordWrap; maximumLineCount: 2; elide: Text.ElideRight
+                                        }
+                                        Text {
+                                            Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter
+                                            text: modelData.description || "Tap to listen in Bedtime"
+                                            color: "#CBD5F5"; font.pixelSize: 12; wrapMode: Text.WordWrap; maximumLineCount: 1; elide: Text.ElideRight
+                                        }
+                                    }
+                                    MouseArea { anchors.fill: parent; onClicked: kids.openStoryInBedtime(modelData) }
                                 }
-                                MouseArea { anchors.fill: parent; onClicked: kids.openStoryInBedtime(modelData) }
                             }
                         }
                     }
@@ -636,6 +670,7 @@ Item {
         visible: kids.activeView === "bedtime"
         core: kids.core
         stories: kids.stories
+        calmingSounds: kids.calmingSounds
         profile: kids.profile
         talkLabel: kids.talkLabel
         onBackRequested: kids.activeView = "home"
