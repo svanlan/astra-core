@@ -12,10 +12,17 @@ if "fastapi" not in sys.modules:
     fa = types.ModuleType("fastapi")
     fa.Request = object
     fa_resp = types.ModuleType("fastapi.responses")
-    fa_resp.FileResponse = object
-    fa_resp.JSONResponse = object
-    fa_resp.Response = object
-    fa_resp.StreamingResponse = object
+    class _StubResponse:
+        def __init__(self, content=b"", media_type="", headers=None, status_code=200):
+            self.body = content
+            self.media_type = media_type
+            self.headers = dict(headers or {})
+            self.status_code = status_code
+
+    fa_resp.FileResponse = _StubResponse
+    fa_resp.JSONResponse = _StubResponse
+    fa_resp.Response = _StubResponse
+    fa_resp.StreamingResponse = _StubResponse
     sys.modules["fastapi"] = fa
     sys.modules["fastapi.responses"] = fa_resp
 
@@ -274,6 +281,28 @@ class JuniorStoreTests(unittest.TestCase):
         self.assertEqual(key, "AIzaFakeTestKey1234567890")
         self.assertEqual(src, "vault")
         self.assertTrue(magic_art_status(v)["configured"])
+
+    def test_kids_tts_caching(self) -> None:
+        import asyncio
+        app = _FakeApp()
+        calls = []
+        wav = _make_wav_bytes(0.4)
+
+        async def _fake_synth(text: str):
+            calls.append(text)
+            return types.SimpleNamespace(body=wav, headers={"X-Astra-Voice": "af_bella"})
+
+        install_junior_routes(
+            app, self.db_path, {}, lambda _r: None, lambda _r: None, RuntimeError,
+            synthesize=_fake_synth,
+        )
+        r1 = asyncio.run(app.state.kids_tts("A is for Astronaut!"))
+        r2 = asyncio.run(app.state.kids_tts("A is for Astronaut!"))
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(r1.headers.get("X-Kids-TTS-Cache"), "miss")
+        self.assertEqual(r2.headers.get("X-Kids-TTS-Cache"), "hit")
+        self.assertEqual(r1.body, wav)
+        self.assertEqual(r2.body, wav)
 
 
 if __name__ == "__main__":

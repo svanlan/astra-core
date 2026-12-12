@@ -17,21 +17,26 @@ Rectangle {
     property string paperMode: "night" // night | white | space | garage | launchpad | blueprint
     property string coloringPage: "none" // none | lambo | monster | rocket | dino | robot | shark | dragon | castle | space | track
     property bool discoPulse: false
-    property int pulseTick: 0
     property bool replaying: false
     property int replayLimit: -1
 
     property var ops: []
     property var redoStack: []
     property var curOp: null
+    property var lastPt: null
     property int rainbowIdx: 0
     property string statusBanner: ""
+    property bool fillBusy: false
+    property bool saveBusy: false
 
-    // 100% Free Local Animated Magic Poster ("Bring My Drawing to Life!") state
+    // Incremental Canvas paint state (O(1) live drawing -> zero Android ANR/freeze!)
+    property bool needsFullRedraw: true
+    property var pendingIncrements: []
+
+    // 100% Free Local GPU-Animated Magic Poster ("Bring My Drawing to Life!") state
     property bool magicModalOpen: false
     property string magicStyle: "space" // space | comic | fireworks | storybook
     property string magicSnapUrl: ""
-    property real magicTime: 0.0
     readonly property string childUpper: {
         const p = (core && core.juniorState && core.juniorState.profile) ? core.juniorState.profile : ({})
         return String(p.child_name || "Jensen").toUpperCase()
@@ -51,17 +56,15 @@ Rectangle {
     border.width: 2
     border.color: Qt.rgba(0.98, 0.75, 0.14, 0.58)
 
-    onPaperModeChanged: artCanvas.requestPaint()
-    onColoringPageChanged: artCanvas.requestPaint()
-    onSymmetryModeChanged: artCanvas.requestPaint()
-    onDiscoPulseChanged: artCanvas.requestPaint()
-
-    Timer {
-        interval: 90
-        running: studio.visible && studio.discoPulse
-        repeat: true
-        onTriggered: { studio.pulseTick++; artCanvas.requestPaint() }
+    function requestFullRedraw() {
+        needsFullRedraw = true
+        pendingIncrements = []
+        artCanvas.requestPaint()
     }
+
+    onPaperModeChanged: requestFullRedraw()
+    onColoringPageChanged: requestFullRedraw()
+    onSymmetryModeChanged: requestFullRedraw()
 
     Timer {
         id: replayTimer
@@ -70,12 +73,12 @@ Rectangle {
         onTriggered: {
             if (!studio.replaying) { stop(); return }
             studio.replayLimit++
-            artCanvas.requestPaint()
+            studio.requestFullRedraw()
             if (studio.replayLimit >= studio.ops.length) {
                 studio.replaying = false
                 studio.replayLimit = -1
                 stop()
-                artCanvas.requestPaint()
+                studio.requestFullRedraw()
             }
         }
     }
@@ -89,53 +92,68 @@ Rectangle {
     Connections {
         target: studio.core
         function onJuniorArtworkSaved(ok, message) {
+            studio.saveBusy = false
             studio.statusBanner = ok ? ("✓ " + message) : ("⚠ " + message)
             bannerClear.restart()
         }
     }
 
-    Timer {
-        interval: 33
-        running: studio.visible && studio.magicModalOpen
-        repeat: true
-        onTriggered: {
-            studio.magicTime += 0.055
-            magicPosterCanvas.requestPaint()
-        }
-    }
-
     function openMagicWand() {
-        magicSnapUrl = artCanvas.toDataURL("image/png")
-        magicTime = 0.0
-        magicModalOpen = true
-        magicPosterCanvas.requestPaint()
-        if (core && core.speakKids) core.speakKids("Whoa! Look at your drawing come to life!")
+        if (magicModalOpen) return
+        if (core && core.kidsTempArtPath) {
+            canvasCaptureRoot.grabToImage(function(res) {
+                const path = core.kidsTempArtPath("magic_snap")
+                if (res && res.saveToFile(path)) {
+                    studio.magicSnapUrl = "file://" + path
+                } else {
+                    studio.magicSnapUrl = artCanvas.toDataURL("image/png")
+                }
+                studio.magicModalOpen = true
+                if (core && core.speakKids) core.speakKids("Whoa! Look at your drawing come to life!")
+            })
+        } else {
+            magicSnapUrl = artCanvas.toDataURL("image/png")
+            magicModalOpen = true
+            if (core && core.speakKids) core.speakKids("Whoa! Look at your drawing come to life!")
+        }
     }
 
     function saveMagicPoster() {
-        if (!core || !core.saveJuniorArtwork) {
+        if (saveBusy) return
+        if (!core || (!core.saveJuniorArtworkFile && !core.saveJuniorArtwork)) {
             magicModalOpen = false
             return
         }
+        saveBusy = true
         const titles = {
             space: "✨ Space Adventure Poster",
             comic: "✨ Super Comic Cover",
             fireworks: "✨ Neon Firework Show",
             storybook: "✨ Golden Storybook Poster"
         }
-        const url = magicPosterCanvas.toDataURL("image/png")
-        if (url && url.length > 32) {
-            core.saveJuniorArtwork(titles[magicStyle] || "✨ Magic Poster", url)
-            if (core.speakKids) core.speakKids("Awesome! Saved your magic poster to My Stuff!")
+        const title = titles[magicStyle] || "✨ Magic Poster"
+        if (core.kidsTempArtPath && core.saveJuniorArtworkFile) {
+            magicStageRoot.grabToImage(function(res) {
+                const path = core.kidsTempArtPath("poster")
+                if (res && res.saveToFile(path)) {
+                    core.saveJuniorArtworkFile(title, path)
+                    if (core.speakKids) core.speakKids("Awesome! Saved your magic poster to My Stuff!")
+                } else {
+                    studio.saveBusy = false
+                }
+                studio.magicModalOpen = false
+            })
+        } else {
+            saveBusy = false
+            magicModalOpen = false
         }
-        magicModalOpen = false
     }
 
     function startReplay() {
         if (!ops.length || replaying) return
         replaying = true
         replayLimit = 0
-        replayTimer.interval = Math.max(45, Math.min(200, Math.floor(2400 / ops.length)))
+        replayTimer.interval = Math.max(55, Math.min(200, Math.floor(2400 / ops.length)))
         replayTimer.restart()
         if (core && core.speakKids) core.speakKids("Watch me draw!")
     }
@@ -148,7 +166,7 @@ Rectangle {
         nextRedo.push(popped)
         ops = next
         redoStack = nextRedo
-        artCanvas.requestPaint()
+        requestFullRedraw()
     }
 
     function redoOp() {
@@ -159,29 +177,74 @@ Rectangle {
         next.push(restored)
         ops = next
         redoStack = nextRedo
-        artCanvas.requestPaint()
+        requestFullRedraw()
     }
 
     function clearCanvas() {
         replaying = false; replayTimer.stop(); replayLimit = -1
-        ops = []; redoStack = []; curOp = null
-        artCanvas.requestPaint()
+        ops = []; redoStack = []; curOp = null; lastPt = null
+        requestFullRedraw()
     }
 
     function saveDrawing() {
-        if (!core || !core.saveJuniorArtwork) {
+        if (saveBusy) return
+        if (!core || (!core.saveJuniorArtworkFile && !core.saveJuniorArtwork)) {
             statusBanner = "Save ready on connected tablet"
             bannerClear.restart()
             return
         }
+        saveBusy = true
         statusBanner = "Saving..."
-        const url = artCanvas.toDataURL("image/png")
-        if (url && url.length > 32) {
-            core.saveJuniorArtwork("Jensen's Masterpiece", url)
+        if (core.kidsTempArtPath && core.saveJuniorArtworkFile) {
+            canvasCaptureRoot.grabToImage(function(res) {
+                const path = core.kidsTempArtPath("drawing")
+                if (res && res.saveToFile(path)) {
+                    core.saveJuniorArtworkFile("Jensen's Masterpiece", path)
+                } else {
+                    studio.saveBusy = false
+                    studio.statusBanner = "Could not export drawing"
+                    bannerClear.restart()
+                }
+            })
         } else {
-            statusBanner = "Could not export drawing"
-            bannerClear.restart()
+            const url = artCanvas.toDataURL("image/png")
+            if (url && url.length > 32) {
+                core.saveJuniorArtwork("Jensen's Masterpiece", url)
+            } else {
+                saveBusy = false
+                statusBanner = "Could not export drawing"
+                bannerClear.restart()
+            }
         }
+    }
+
+    function triggerNativeFill(px, py) {
+        if (fillBusy || artCanvas.width <= 4 || artCanvas.height <= 4) return
+        if (!core || !core.kidsTempArtPath || !core.kidsFloodFillFile) {
+            statusBanner = "Fill ready on tablet"
+            bannerClear.restart()
+            return
+        }
+        fillBusy = true
+        const nx = Math.max(0.0, Math.min(0.999, px / artCanvas.width))
+        const ny = Math.max(0.0, Math.min(0.999, py / artCanvas.height))
+        const fillCol = activeColor
+        artCanvas.grabToImage(function(res) {
+            const inPath = core.kidsTempArtPath("fill_in")
+            if (!res || !res.saveToFile(inPath)) {
+                studio.fillBusy = false
+                return
+            }
+            const outUrl = core.kidsFloodFillFile(inPath, nx, ny, fillCol)
+            studio.fillBusy = false
+            if (!outUrl || !outUrl.length) return
+            const next = studio.ops.slice()
+            next.push({ kind: "baked", url: outUrl })
+            if (next.length > 180) next.shift()
+            studio.ops = next
+            artCanvas.loadImage(outUrl)
+            studio.requestFullRedraw()
+        })
     }
 
     function mirroredPts(p, w, h, sym) {
@@ -195,58 +258,6 @@ Rectangle {
             out.push({ x: cx + dx * Math.cos(a) - dy * Math.sin(a), y: cy + dx * Math.sin(a) + dy * Math.cos(a) })
         }
         return out
-    }
-
-    function hexToRgba(hex) {
-        const h = String(hex || "#38BDF8").replace("#", "")
-        const n = parseInt(h, 16)
-        return [(n >> 16) & 255, (n >> 8) & 255, n & 255, 255]
-    }
-
-    function floodFill(ctx, w, h, sx, sy, fillHex) {
-        const x0 = Math.floor(sx), y0 = Math.floor(sy)
-        if (x0 < 0 || y0 < 0 || x0 >= w || y0 >= h) return
-        const img = ctx.getImageData(0, 0, w, h)
-        const d = img.data
-        const idx0 = (y0 * w + x0) * 4
-        const tr = d[idx0], tg = d[idx0 + 1], tb = d[idx0 + 2], ta = d[idx0 + 3]
-        const frgb = hexToRgba(fillHex)
-        const fr = frgb[0], fg = frgb[1], fb = frgb[2], fa = frgb[3]
-        if (Math.abs(tr - fr) < 12 && Math.abs(tg - fg) < 12 && Math.abs(tb - fb) < 12 && Math.abs(ta - fa) < 12) return
-        const tol = 48
-        const seen = new Uint8Array(w * h)
-        const stack = [x0, y0]
-        let guard = 0
-        while (stack.length > 0 && guard++ < w * h) {
-            const y = stack.pop()
-            const x = stack.pop()
-            let lx = x
-            while (lx >= 0) {
-                const p = y * w + lx, pi = p * 4
-                if (seen[p] || Math.abs(d[pi] - tr) > tol || Math.abs(d[pi + 1] - tg) > tol || Math.abs(d[pi + 2] - tb) > tol || Math.abs(d[pi + 3] - ta) > tol) break
-                lx--
-            }
-            lx++
-            let spanUp = false, spanDown = false
-            while (lx < w) {
-                const p = y * w + lx, pi = p * 4
-                if (seen[p] || Math.abs(d[pi] - tr) > tol || Math.abs(d[pi + 1] - tg) > tol || Math.abs(d[pi + 2] - tb) > tol || Math.abs(d[pi + 3] - ta) > tol) break
-                seen[p] = 1
-                d[pi] = fr; d[pi + 1] = fg; d[pi + 2] = fb; d[pi + 3] = fa
-                if (y > 0) {
-                    const pu = (y - 1) * w + lx, pui = pu * 4
-                    const mu = !seen[pu] && Math.abs(d[pui] - tr) <= tol && Math.abs(d[pui + 1] - tg) <= tol && Math.abs(d[pui + 2] - tb) <= tol && Math.abs(d[pui + 3] - ta) <= tol
-                    if (!spanUp && mu) { stack.push(lx, y - 1); spanUp = true } else if (spanUp && !mu) spanUp = false
-                }
-                if (y < h - 1) {
-                    const pd = (y + 1) * w + lx, pdi = pd * 4
-                    const md = !seen[pd] && Math.abs(d[pdi] - tr) <= tol && Math.abs(d[pdi + 1] - tg) <= tol && Math.abs(d[pdi + 2] - tb) <= tol && Math.abs(d[pdi + 3] - ta) <= tol
-                    if (!spanDown && md) { stack.push(lx, y + 1); spanDown = true } else if (spanDown && !md) spanDown = false
-                }
-                lx++
-            }
-        }
-        ctx.putImageData(img, 0, 0)
     }
 
     function drawSticker(ctx, kind, x, y, r, col) {
@@ -381,6 +392,93 @@ Rectangle {
         ctx.restore()
     }
 
+    function drawStrokeBranch(ctx, kind, col, sz, pts) {
+        if (!pts || !pts.length) return
+        ctx.save()
+        ctx.lineCap = "round"; ctx.lineJoin = "round"
+        if (pts.length === 1) {
+            ctx.fillStyle = kind === "eraser" ? (paperMode === "white" ? "#F8FAFC" : "#0F172A") : (kind === "lightning" ? "#38BDF8" : kind === "flame" ? "#F97316" : col)
+            ctx.beginPath(); ctx.arc(pts[0].x, pts[0].y, Math.max(2, sz * 0.55), 0, Math.PI * 2); ctx.fill()
+            ctx.restore(); return
+        }
+        if (kind === "lightning") {
+            ctx.strokeStyle = "#38BDF8"; ctx.lineWidth = sz * 0.95
+            ctx.beginPath()
+            for (let k = 0; k < pts.length; k++) {
+                const j = (k % 2 === 0 ? 5 : -5)
+                if (k === 0) ctx.moveTo(pts[k].x, pts[k].y)
+                else ctx.lineTo(pts[k].x + j, pts[k].y - j)
+            }
+            ctx.stroke()
+            ctx.strokeStyle = "#FFFFFF"; ctx.lineWidth = Math.max(2, sz * 0.32); ctx.stroke()
+        } else if (kind === "flame") {
+            ctx.strokeStyle = "#EF4444"; ctx.lineWidth = sz * 1.45
+            ctx.beginPath(); for (let k = 0; k < pts.length; k++) { if (k === 0) ctx.moveTo(pts[k].x, pts[k].y); else ctx.lineTo(pts[k].x, pts[k].y) } ctx.stroke()
+            ctx.strokeStyle = "#F97316"; ctx.lineWidth = sz * 0.95; ctx.stroke()
+            ctx.strokeStyle = "#FEF08A"; ctx.lineWidth = sz * 0.45; ctx.stroke()
+        } else {
+            if (kind === "glow" || kind === "rainbow") {
+                ctx.globalAlpha = 0.28
+                ctx.strokeStyle = col; ctx.lineWidth = sz * 2.05
+                ctx.beginPath(); for (let k = 0; k < pts.length; k++) { if (k === 0) ctx.moveTo(pts[k].x, pts[k].y); else ctx.lineTo(pts[k].x, pts[k].y) } ctx.stroke()
+                ctx.globalAlpha = 1.0
+            }
+            ctx.strokeStyle = kind === "eraser" ? (paperMode === "white" ? "#F8FAFC" : "#0F172A") : col
+            ctx.lineWidth = kind === "eraser" ? sz * 1.9 : sz
+            ctx.beginPath(); for (let k = 0; k < pts.length; k++) { if (k === 0) ctx.moveTo(pts[k].x, pts[k].y); else ctx.lineTo(pts[k].x, pts[k].y) } ctx.stroke()
+        }
+        ctx.restore()
+    }
+
+    function drawGem(ctx, g, w, h, sym) {
+        const mps = mirroredPts(g, w, h, sym)
+        const rr = g.r
+        ctx.fillStyle = g.col
+        for (let p of mps) {
+            ctx.beginPath()
+            ctx.moveTo(p.x, p.y - rr); ctx.lineTo(p.x + rr * 0.35, p.y - rr * 0.35)
+            ctx.lineTo(p.x + rr, p.y); ctx.lineTo(p.x + rr * 0.35, p.y + rr * 0.35)
+            ctx.lineTo(p.x, p.y + rr); ctx.lineTo(p.x - rr * 0.35, p.y + rr * 0.35)
+            ctx.lineTo(p.x - rr, p.y); ctx.lineTo(p.x - rr * 0.35, p.y - rr * 0.35)
+            ctx.closePath(); ctx.fill()
+        }
+    }
+
+    function drawSingleOp(ctx, op, w, h) {
+        const sym = op.sym || 1
+        if (op.kind === "baked") {
+            if (artCanvas.isImageLoaded(op.url)) {
+                ctx.drawImage(op.url, 0, 0, w, h)
+            }
+        } else if (op.kind === "sticker") {
+            const mps = mirroredPts({ x: op.x, y: op.y }, w, h, sym)
+            for (let p of mps) drawSticker(ctx, op.sticker, p.x, p.y, op.sz * 2.1, op.col)
+        } else if (op.kind === "firework") {
+            const mps = mirroredPts({ x: op.x, y: op.y }, w, h, sym)
+            for (let c of mps) {
+                ctx.save()
+                for (let ray of op.rays) {
+                    ctx.strokeStyle = ray.col; ctx.lineWidth = ray.w
+                    ctx.beginPath(); ctx.moveTo(c.x, c.y); ctx.lineTo(c.x + ray.dx, c.y + ray.dy); ctx.stroke()
+                    ctx.fillStyle = "#FFFFFF"; ctx.beginPath(); ctx.arc(c.x + ray.dx, c.y + ray.dy, ray.w * 0.9, 0, Math.PI * 2); ctx.fill()
+                }
+                ctx.restore()
+            }
+        } else if (op.kind === "glitter") {
+            ctx.save()
+            for (let g of op.gems) drawGem(ctx, g, w, h, sym)
+            ctx.restore()
+        } else if (op.pts && op.pts.length > 0) {
+            const branches = []
+            for (let b = 0; b < sym; b++) branches.push([])
+            for (let p of op.pts) {
+                const mps = mirroredPts(p, w, h, sym)
+                for (let b = 0; b < mps.length; b++) branches[b].push(mps[b])
+            }
+            for (let pts of branches) drawStrokeBranch(ctx, op.kind, op.col, op.sz, pts)
+        }
+    }
+
     ColumnLayout {
         anchors.fill: parent
         anchors.margins: 12
@@ -434,9 +532,7 @@ Rectangle {
                 }
                 border.width: 2; border.color: "#FDE047"
                 Text { anchors.centerIn: parent; text: "🪄 Bring to Life!"; color: "#FFFFFF"; font.family: Theme.display; font.pixelSize: 15; font.bold: true }
-                KidsTapFeedback {
-                    onTapped: studio.openMagicWand()
-                }
+                KidsTapFeedback { onTapped: studio.openMagicWand() }
             }
 
             Rectangle {
@@ -453,13 +549,13 @@ Rectangle {
             }
         }
 
-        // ==================== MAIN STUDIO WORKSPACE (FIXED LEFT RAIL + BIG CANVAS) ====================
+        // ==================== MAIN STUDIO WORKSPACE ====================
         RowLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
             spacing: 12
 
-            // Left Scrollable Supercharged Tool Rail (Strictly clamped width!)
+            // Left Scrollable Supercharged Tool Rail
             Flickable {
                 Layout.fillHeight: true
                 Layout.fillWidth: false
@@ -600,7 +696,7 @@ Rectangle {
                 }
             }
 
-            // Right Expansive Drawing Canvas + Always-Visible Paint Palette Dock!
+            // Right Expansive Drawing Canvas + Always-Visible Paint Palette Dock
             ColumnLayout {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
@@ -613,207 +709,215 @@ Rectangle {
                     radius: 22
                     clip: true
                     color: studio.paperMode === "white" ? "#F8FAFC" : "#0F172A"
-                    border.width: 2
+                    border.width: studio.discoPulse ? 4 : 2
                     border.color: "#FDE68A"
 
-                // Scene backdrop image behind canvas when Space/Garage/Launchpad selected
-                Image {
-                    anchors.fill: parent
-                    visible: studio.paperMode === "space" || studio.paperMode === "garage" || studio.paperMode === "launchpad"
-                    source: studio.paperMode === "space" ? Qt.resolvedUrl("../assets/kids/kids_space_bg.jpg")
-                          : studio.paperMode === "garage" ? Qt.resolvedUrl("../assets/kids/kids_garage_bg.jpg")
-                          : studio.paperMode === "launchpad" ? Qt.resolvedUrl("../assets/kids/kids_launchpad_bg.jpg")
-                          : ""
-                    fillMode: Image.PreserveAspectCrop
-                }
+                    // Zero-CPU GPU Disco Pulse border color animation!
+                    SequentialAnimation on border.color {
+                        running: studio.visible && studio.discoPulse
+                        loops: Animation.Infinite
+                        ColorAnimation { to: "#EC4899"; duration: 320 }
+                        ColorAnimation { to: "#38BDF8"; duration: 320 }
+                        ColorAnimation { to: "#FACC15"; duration: 320 }
+                        ColorAnimation { to: "#4ADE80"; duration: 320 }
+                        ColorAnimation { to: "#A855F7"; duration: 320 }
+                    }
 
-                Canvas {
-                    id: artCanvas
-                    anchors.fill: parent
-                    onPaint: {
-                        const ctx = getContext("2d")
-                        const w = width, h = height
-                        const darkPaper = studio.paperMode !== "white"
-                        const hasImgBg = studio.paperMode === "space" || studio.paperMode === "garage" || studio.paperMode === "launchpad"
+                    // Scene backdrop image behind canvas
+                    Image {
+                        anchors.fill: parent
+                        visible: studio.paperMode === "space" || studio.paperMode === "garage" || studio.paperMode === "launchpad"
+                        source: studio.paperMode === "space" ? Qt.resolvedUrl("../assets/kids/kids_space_bg.jpg")
+                              : studio.paperMode === "garage" ? Qt.resolvedUrl("../assets/kids/kids_garage_bg.jpg")
+                              : studio.paperMode === "launchpad" ? Qt.resolvedUrl("../assets/kids/kids_launchpad_bg.jpg")
+                              : ""
+                        fillMode: Image.PreserveAspectCrop
+                    }
 
-                        if (hasImgBg) {
-                            ctx.clearRect(0, 0, w, h)
-                        } else if (studio.paperMode === "white") {
-                            ctx.fillStyle = "#F8FAFC"; ctx.fillRect(0, 0, w, h)
-                        } else if (studio.paperMode === "blueprint") {
-                            ctx.fillStyle = "#0B2545"; ctx.fillRect(0, 0, w, h)
-                            ctx.strokeStyle = "rgba(56, 189, 248, 0.20)"; ctx.lineWidth = 1
-                            for (let x = 0; x < w; x += 28) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke() }
-                            for (let y = 0; y < h; y += 28) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke() }
-                        } else {
-                            ctx.fillStyle = "#0F172A"; ctx.fillRect(0, 0, w, h)
-                        }
+                    Canvas {
+                        id: artCanvas
+                        anchors.fill: parent
+                        onWidthChanged: studio.requestFullRedraw()
+                        onHeightChanged: studio.requestFullRedraw()
+                        onImageLoaded: studio.requestFullRedraw()
+                        onPaint: {
+                            const ctx = getContext("2d")
+                            const w = width, h = height
+                            if (w <= 0 || h <= 0) return
+                            const darkPaper = studio.paperMode !== "white"
 
-                        // Draw coloring outline first so Magic Paint Bucket fills cleanly inside lines!
-                        studio.drawColoring(ctx, studio.coloringPage, w, h, darkPaper)
-
-                        const pulse = 0.8 + 0.4 * Math.sin(studio.pulseTick * 0.45)
-                        const limit = studio.replayLimit >= 0 ? Math.min(studio.replayLimit, studio.ops.length) : studio.ops.length
-
-                        for (let i = 0; i < limit; i++) {
-                            const op = studio.ops[i]
-                            const sym = op.sym || 1
-                            if (op.kind === "fill") {
-                                studio.floodFill(ctx, w, h, op.x, op.y, op.col)
-                            } else if (op.kind === "sticker") {
-                                const mps = studio.mirroredPts({ x: op.x, y: op.y }, w, h, sym)
-                                for (let p of mps) studio.drawSticker(ctx, op.sticker, p.x, p.y, op.sz * 2.1, op.col)
-                            } else if (op.kind === "firework") {
-                                const mps = studio.mirroredPts({ x: op.x, y: op.y }, w, h, sym)
-                                for (let c of mps) {
-                                    ctx.save()
-                                    for (let ray of op.rays) {
-                                        ctx.strokeStyle = ray.col; ctx.lineWidth = ray.w * (studio.discoPulse ? pulse : 1)
-                                        ctx.beginPath(); ctx.moveTo(c.x, c.y); ctx.lineTo(c.x + ray.dx, c.y + ray.dy); ctx.stroke()
-                                        ctx.fillStyle = "#FFFFFF"; ctx.beginPath(); ctx.arc(c.x + ray.dx, c.y + ray.dy, ray.w * 0.9, 0, Math.PI * 2); ctx.fill()
-                                    }
-                                    ctx.restore()
-                                }
-                            } else if (op.kind === "glitter") {
-                                ctx.save()
-                                for (let g of op.gems) {
-                                    const mps = studio.mirroredPts(g, w, h, sym)
-                                    const rr = g.r * (studio.discoPulse ? (0.75 + 0.45 * Math.abs(Math.sin(studio.pulseTick * 0.5 + g.ph))) : 1)
-                                    ctx.fillStyle = g.col
-                                    for (let p of mps) {
-                                        ctx.beginPath()
-                                        ctx.moveTo(p.x, p.y - rr); ctx.lineTo(p.x + rr * 0.35, p.y - rr * 0.35)
-                                        ctx.lineTo(p.x + rr, p.y); ctx.lineTo(p.x + rr * 0.35, p.y + rr * 0.35)
-                                        ctx.lineTo(p.x, p.y + rr); ctx.lineTo(p.x - rr * 0.35, p.y + rr * 0.35)
-                                        ctx.lineTo(p.x - rr, p.y); ctx.lineTo(p.x - rr * 0.35, p.y - rr * 0.35)
-                                        ctx.closePath(); ctx.fill()
-                                    }
-                                }
-                                ctx.restore()
-                            } else if (op.pts && op.pts.length > 0) {
-                                const branches = []
-                                for (let b = 0; b < sym; b++) branches.push([])
-                                for (let p of op.pts) {
-                                    const mps = studio.mirroredPts(p, w, h, sym)
-                                    for (let b = 0; b < mps.length; b++) branches[b].push(mps[b])
-                                }
-                                for (let pts of branches) {
-                                    ctx.save()
-                                    ctx.lineCap = "round"; ctx.lineJoin = "round"
-                                    if (op.kind === "lightning") {
-                                        ctx.strokeStyle = "#38BDF8"; ctx.lineWidth = op.sz * (studio.discoPulse ? 1.15 * pulse : 0.95)
-                                        ctx.beginPath()
-                                        for (let k = 0; k < pts.length; k++) {
-                                            const j = (k % 2 === 0 ? 6 : -6)
-                                            if (k === 0) ctx.moveTo(pts[k].x, pts[k].y)
-                                            else ctx.lineTo(pts[k].x + j, pts[k].y - j)
+                            if (!studio.needsFullRedraw && studio.pendingIncrements.length > 0) {
+                                // Fast O(1) incremental live stroke painting!
+                                const items = studio.pendingIncrements
+                                studio.pendingIncrements = []
+                                for (let inc of items) {
+                                    if (inc.kind === "seg") {
+                                        const m1 = studio.mirroredPts(inc.p1, w, h, inc.sym)
+                                        const m2 = studio.mirroredPts(inc.p2, w, h, inc.sym)
+                                        for (let b = 0; b < m1.length; b++) {
+                                            studio.drawStrokeBranch(ctx, inc.tool, inc.col, inc.sz, [m1[b], m2[b]])
                                         }
-                                        ctx.stroke()
-                                        ctx.strokeStyle = "#FFFFFF"; ctx.lineWidth = Math.max(2, op.sz * 0.32); ctx.stroke()
-                                    } else if (op.kind === "flame") {
-                                        ctx.strokeStyle = "#EF4444"; ctx.lineWidth = op.sz * 1.45
-                                        ctx.beginPath(); for (let k = 0; k < pts.length; k++) { if (k === 0) ctx.moveTo(pts[k].x, pts[k].y); else ctx.lineTo(pts[k].x, pts[k].y) } ctx.stroke()
-                                        ctx.strokeStyle = "#F97316"; ctx.lineWidth = op.sz * 0.95; ctx.stroke()
-                                        ctx.strokeStyle = "#FEF08A"; ctx.lineWidth = op.sz * 0.45; ctx.stroke()
-                                    } else {
-                                        if (op.kind === "glow" || op.kind === "rainbow") {
-                                            ctx.globalAlpha = 0.28
-                                            ctx.strokeStyle = op.col; ctx.lineWidth = op.sz * (studio.discoPulse ? 2.4 * pulse : 2.1)
-                                            ctx.beginPath(); for (let k = 0; k < pts.length; k++) { if (k === 0) ctx.moveTo(pts[k].x, pts[k].y); else ctx.lineTo(pts[k].x, pts[k].y) } ctx.stroke()
-                                            ctx.globalAlpha = 1.0
-                                        }
-                                        ctx.strokeStyle = op.kind === "eraser" ? (studio.paperMode === "white" ? "#F8FAFC" : "#0F172A") : op.col
-                                        ctx.lineWidth = op.kind === "eraser" ? op.sz * 1.9 : op.sz
-                                        ctx.beginPath(); for (let k = 0; k < pts.length; k++) { if (k === 0) ctx.moveTo(pts[k].x, pts[k].y); else ctx.lineTo(pts[k].x, pts[k].y) } ctx.stroke()
+                                    } else if (inc.kind === "gems") {
+                                        ctx.save()
+                                        for (let g of inc.gems) studio.drawGem(ctx, g, w, h, inc.sym)
+                                        ctx.restore()
+                                    } else if (inc.kind === "op") {
+                                        studio.drawSingleOp(ctx, inc.op, w, h)
                                     }
-                                    ctx.restore()
+                                }
+                                if (studio.coloringPage !== "none") {
+                                    studio.drawColoring(ctx, studio.coloringPage, w, h, darkPaper)
+                                }
+                                return
+                            }
+
+                            studio.needsFullRedraw = false
+                            studio.pendingIncrements = []
+                            const hasImgBg = studio.paperMode === "space" || studio.paperMode === "garage" || studio.paperMode === "launchpad"
+
+                            if (hasImgBg) {
+                                ctx.clearRect(0, 0, w, h)
+                            } else if (studio.paperMode === "white") {
+                                ctx.fillStyle = "#F8FAFC"; ctx.fillRect(0, 0, w, h)
+                            } else if (studio.paperMode === "blueprint") {
+                                ctx.fillStyle = "#0B2545"; ctx.fillRect(0, 0, w, h)
+                                ctx.strokeStyle = "rgba(56, 189, 248, 0.20)"; ctx.lineWidth = 1
+                                for (let x = 0; x < w; x += 28) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke() }
+                                for (let y = 0; y < h; y += 28) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke() }
+                            } else {
+                                ctx.fillStyle = "#0F172A"; ctx.fillRect(0, 0, w, h)
+                            }
+
+                            studio.drawColoring(ctx, studio.coloringPage, w, h, darkPaper)
+
+                            const limit = studio.replayLimit >= 0 ? Math.min(studio.replayLimit, studio.ops.length) : studio.ops.length
+                            // Start from the most recent baked flood-fill snapshot if present (O(1) fast!)
+                            let startIdx = 0
+                            for (let i = limit - 1; i >= 0; i--) {
+                                if (studio.ops[i].kind === "baked" && artCanvas.isImageLoaded(studio.ops[i].url)) {
+                                    startIdx = i
+                                    break
                                 }
                             }
-                        }
+                            for (let i = startIdx; i < limit; i++) {
+                                studio.drawSingleOp(ctx, studio.ops[i], w, h)
+                            }
 
-                        // Re-stroke crisp coloring outline on top
-                        studio.drawColoring(ctx, studio.coloringPage, w, h, darkPaper)
+                            studio.drawColoring(ctx, studio.coloringPage, w, h, darkPaper)
 
-                        // Subtle symmetry mirror guides
-                        if (studio.symmetryMode > 1 && !studio.replaying) {
-                            ctx.save(); ctx.strokeStyle = "rgba(56, 189, 248, 0.25)"; ctx.lineWidth = 1.5
-                            ctx.beginPath(); ctx.moveTo(w / 2, 0); ctx.lineTo(w / 2, h); ctx.stroke()
-                            if (studio.symmetryMode >= 4) { ctx.beginPath(); ctx.moveTo(0, h / 2); ctx.lineTo(w, h / 2); ctx.stroke() }
-                            ctx.restore()
+                            if (studio.symmetryMode > 1 && !studio.replaying) {
+                                ctx.save(); ctx.strokeStyle = "rgba(56, 189, 248, 0.25)"; ctx.lineWidth = 1.5
+                                ctx.beginPath(); ctx.moveTo(w / 2, 0); ctx.lineTo(w / 2, h); ctx.stroke()
+                                if (studio.symmetryMode >= 4) { ctx.beginPath(); ctx.moveTo(0, h / 2); ctx.lineTo(w, h / 2); ctx.stroke() }
+                                ctx.restore()
+                            }
                         }
                     }
-                }
 
-                MouseArea {
-                    anchors.fill: parent
-                    onPressed: mouse => {
-                        if (studio.replaying) return
-                        studio.redoStack = []
-                        const p = { x: mouse.x, y: mouse.y }
-                        const next = studio.ops.slice()
-                        if (studio.activeTool === "fill") {
-                            next.push({ kind: "fill", x: p.x, y: p.y, col: studio.activeColor })
-                            studio.ops = next; artCanvas.requestPaint(); return
+                    // GPU Disco Pulse shimmering tint overlay (zero canvas repaints!)
+                    Rectangle {
+                        anchors.fill: parent
+                        visible: studio.discoPulse
+                        radius: 20
+                        color: "transparent"
+                        border.width: 5
+                        border.color: Qt.rgba(0.93, 0.28, 0.60, 0.45)
+                        SequentialAnimation on opacity {
+                            running: studio.visible && studio.discoPulse
+                            loops: Animation.Infinite
+                            NumberAnimation { from: 0.25; to: 0.95; duration: 420; easing.type: Easing.InOutSine }
+                            NumberAnimation { from: 0.95; to: 0.25; duration: 420; easing.type: Easing.InOutSine }
                         }
-                        if (studio.activeTool === "sticker") {
-                            next.push({ kind: "sticker", sticker: studio.activeSticker, x: p.x, y: p.y, col: studio.activeColor, sz: studio.brushSize, sym: studio.symmetryMode })
-                            studio.ops = next; artCanvas.requestPaint(); return
-                        }
-                        if (studio.activeTool === "firework") {
-                            const rays = []
-                            const fcols = [studio.activeColor, "#FEF08A", "#38BDF8", "#EC4899", "#4ADE80"]
-                            for (let i = 0; i < 16; i++) {
-                                const a = (i / 16) * Math.PI * 2 + Math.random() * 0.2
-                                const len = studio.brushSize * (1.8 + Math.random() * 2.4)
-                                rays.push({ dx: Math.cos(a) * len, dy: Math.sin(a) * len, w: 2 + Math.random() * 3, col: fcols[i % fcols.length] })
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        onPressed: mouse => {
+                            if (studio.replaying || studio.fillBusy) return
+                            studio.redoStack = []
+                            const p = { x: mouse.x, y: mouse.y }
+                            if (studio.activeTool === "fill") {
+                                studio.triggerNativeFill(p.x, p.y)
+                                return
                             }
-                            next.push({ kind: "firework", x: p.x, y: p.y, col: studio.activeColor, rays: rays, sym: studio.symmetryMode })
-                            studio.ops = next; artCanvas.requestPaint(); return
-                        }
-                        if (studio.activeTool === "glitter") {
-                            const op = { kind: "glitter", gems: [], sym: studio.symmetryMode }
-                            next.push(op); studio.curOp = op; studio.ops = next
-                        } else {
+                            const next = studio.ops.slice()
+                            if (next.length >= 180) next.shift()
+
+                            if (studio.activeTool === "sticker") {
+                                const op = { kind: "sticker", sticker: studio.activeSticker, x: p.x, y: p.y, col: studio.activeColor, sz: studio.brushSize, sym: studio.symmetryMode }
+                                next.push(op); studio.ops = next
+                                studio.pendingIncrements.push({ kind: "op", op: op })
+                                artCanvas.requestPaint(); return
+                            }
+                            if (studio.activeTool === "firework") {
+                                const rays = []
+                                const fcols = [studio.activeColor, "#FEF08A", "#38BDF8", "#EC4899", "#4ADE80"]
+                                for (let i = 0; i < 16; i++) {
+                                    const a = (i / 16) * Math.PI * 2 + Math.random() * 0.2
+                                    const len = studio.brushSize * (1.8 + Math.random() * 2.4)
+                                    rays.push({ dx: Math.cos(a) * len, dy: Math.sin(a) * len, w: 2 + Math.random() * 3, col: fcols[i % fcols.length] })
+                                }
+                                const op = { kind: "firework", x: p.x, y: p.y, col: studio.activeColor, rays: rays, sym: studio.symmetryMode }
+                                next.push(op); studio.ops = next
+                                studio.pendingIncrements.push({ kind: "op", op: op })
+                                artCanvas.requestPaint(); return
+                            }
+                            if (studio.activeTool === "glitter") {
+                                const op = { kind: "glitter", gems: [], sym: studio.symmetryMode }
+                                next.push(op); studio.curOp = op; studio.lastPt = p; studio.ops = next
+                                return
+                            }
                             const col = studio.activeTool === "rainbow"
                                 ? studio.rainbowCycle[(studio.rainbowIdx++) % studio.rainbowCycle.length]
                                 : studio.activeColor
                             const op = { kind: studio.activeTool, col: col, sz: studio.brushSize, pts: [p], sym: studio.symmetryMode }
-                            next.push(op); studio.curOp = op; studio.ops = next
+                            next.push(op); studio.curOp = op; studio.lastPt = p; studio.ops = next
+                            studio.pendingIncrements.push({ kind: "seg", tool: op.kind, col: op.col, sz: op.sz, p1: p, p2: p, sym: op.sym })
+                            artCanvas.requestPaint()
                         }
-                        artCanvas.requestPaint()
-                    }
-                    onPositionChanged: mouse => {
-                        if (!pressed || !studio.curOp || studio.replaying) return
-                        const p = { x: mouse.x, y: mouse.y }
-                        if (studio.curOp.kind === "glitter") {
-                            const cols = [studio.activeColor, "#FEF08A", "#FFFFFF", "#38BDF8", "#F472B6"]
-                            for (let i = 0; i < 4; i++) {
-                                studio.curOp.gems.push({
-                                    x: p.x + (Math.random() - 0.5) * studio.brushSize * 2.8,
-                                    y: p.y + (Math.random() - 0.5) * studio.brushSize * 2.8,
-                                    r: 4 + Math.random() * 7,
-                                    col: cols[Math.floor(Math.random() * cols.length)],
-                                    ph: Math.random() * 6
-                                })
+                        onPositionChanged: mouse => {
+                            if (!pressed || !studio.curOp || !studio.lastPt || studio.replaying) return
+                            const p = { x: mouse.x, y: mouse.y }
+                            const dx = p.x - studio.lastPt.x, dy = p.y - studio.lastPt.y
+                            const d2 = dx * dx + dy * dy
+                            if (studio.curOp.kind === "glitter") {
+                                if (d2 < 225 || studio.curOp.gems.length >= 160) return
+                                studio.lastPt = p
+                                const cols = [studio.activeColor, "#FEF08A", "#FFFFFF", "#38BDF8", "#F472B6"]
+                                const added = []
+                                for (let i = 0; i < 2; i++) {
+                                    const g = {
+                                        x: p.x + (Math.random() - 0.5) * studio.brushSize * 2.5,
+                                        y: p.y + (Math.random() - 0.5) * studio.brushSize * 2.5,
+                                        r: 4 + Math.random() * 6,
+                                        col: cols[Math.floor(Math.random() * cols.length)]
+                                    }
+                                    studio.curOp.gems.push(g)
+                                    added.push(g)
+                                }
+                                studio.pendingIncrements.push({ kind: "gems", gems: added, sym: studio.curOp.sym })
+                                artCanvas.requestPaint()
+                                return
                             }
-                        } else if (studio.curOp.kind === "rainbow") {
-                            studio.curOp.pts.push(p)
-                            if (studio.curOp.pts.length >= 6) {
+                            if (d2 < 16) return // 4px min distance throttle for ultra-smooth strokes
+                            const prev = studio.lastPt
+                            studio.lastPt = p
+                            if (studio.curOp.pts.length < 400) studio.curOp.pts.push(p)
+                            studio.pendingIncrements.push({ kind: "seg", tool: studio.curOp.kind, col: studio.curOp.col, sz: studio.curOp.sz, p1: prev, p2: p, sym: studio.curOp.sym })
+                            if (studio.curOp.kind === "rainbow" && studio.curOp.pts.length >= 8) {
                                 const col = studio.rainbowCycle[(studio.rainbowIdx++) % studio.rainbowCycle.length]
                                 const next = studio.ops.slice()
+                                if (next.length >= 180) next.shift()
                                 const op = { kind: "rainbow", col: col, sz: studio.brushSize, pts: [p], sym: studio.symmetryMode }
                                 next.push(op); studio.curOp = op; studio.ops = next
                             }
-                        } else {
-                            studio.curOp.pts.push(p)
+                            artCanvas.requestPaint()
                         }
-                        artCanvas.requestPaint()
+                        onReleased: { studio.curOp = null; studio.lastPt = null }
                     }
-                    onReleased: studio.curOp = null
                 }
-            }
 
-                // Always-visible bottom Paint Color Swatches Row (zero scrolling!)
+                // Always-visible bottom Paint Color Swatches Row
                 RowLayout {
                     Layout.fillWidth: true
                     Layout.preferredHeight: 42
@@ -841,21 +945,7 @@ Rectangle {
         }
     }
 
-    // Hidden image loader for drawing snapshot inside Magic Poster Canvas
-    Image {
-        id: magicSnapImg
-        visible: false
-        source: studio.magicSnapUrl
-        onStatusChanged: if (status === Image.Ready) magicPosterCanvas.requestPaint()
-    }
-    Image {
-        id: magicSpaceImg
-        visible: false
-        source: Qt.resolvedUrl("../assets/kids/kids_space_bg.jpg")
-        onStatusChanged: if (status === Image.Ready && studio.magicModalOpen) magicPosterCanvas.requestPaint()
-    }
-
-    // ==================== 100% FREE LOCAL ANIMATED MAGIC POSTER OVERLAY ====================
+    // ==================== 100% GPU-ACCELERATED ANIMATED MAGIC POSTER OVERLAY ====================
     Rectangle {
         visible: studio.magicModalOpen
         anchors.fill: parent
@@ -910,139 +1000,280 @@ Rectangle {
                             }
                             border.width: sel ? 2 : 1; border.color: sel ? "#FDE047" : Qt.rgba(1, 1, 1, 0.22)
                             Text { anchors.centerIn: parent; text: modelData.l; color: "#FFFFFF"; font.bold: true; font.pixelSize: 13 }
-                            KidsTapFeedback { onTapped: { studio.magicStyle = modelData.k; magicPosterCanvas.requestPaint() } }
+                            KidsTapFeedback { onTapped: studio.magicStyle = modelData.k }
                         }
                     }
                 }
 
-                // Live 60fps Animated Magic Poster Stage!
+                // Live 60fps GPU SceneGraph Stage (zero Canvas repaint timers -> < 1% CPU!)
                 Rectangle {
+                    id: magicStageRoot
                     Layout.fillWidth: true; Layout.fillHeight: true; radius: 20; clip: true
                     color: "#060A1D"; border.width: 2; border.color: "#FDE047"
 
-                    Canvas {
-                        id: magicPosterCanvas
+                    // 1. SPACE ADVENTURE BACKDROP
+                    Item {
                         anchors.fill: parent
-                        onPaint: {
-                            const ctx = getContext("2d")
-                            const w = width, h = height, t = studio.magicTime
-                            const mode = studio.magicStyle
-                            const child = studio.childUpper
-                            ctx.clearRect(0, 0, w, h)
+                        visible: studio.magicStyle === "space"
+                        Image {
+                            anchors.fill: parent
+                            source: Qt.resolvedUrl("../assets/kids/kids_space_bg.jpg")
+                            fillMode: Image.PreserveAspectCrop
+                        }
+                        Repeater {
+                            model: 20
+                            delegate: Rectangle {
+                                required property int index
+                                x: ((index * 97) % Math.max(100, magicStageRoot.width))
+                                y: ((index * 53) % Math.max(80, magicStageRoot.height))
+                                width: (index % 2) === 0 ? 5 : 3; height: width; radius: width / 2; color: "#FFFFFF"
+                                SequentialAnimation on opacity {
+                                    running: studio.visible && studio.magicModalOpen && studio.magicStyle === "space"
+                                    loops: Animation.Infinite
+                                    NumberAnimation { from: 0.25; to: 1.0; duration: 520 + (index % 5) * 140 }
+                                    NumberAnimation { from: 1.0; to: 0.25; duration: 520 + (index % 5) * 140 }
+                                }
+                            }
+                        }
+                    }
 
-                            if (mode === "space") {
-                                if (magicSpaceImg.status === Image.Ready) {
-                                    ctx.drawImage(magicSpaceImg, 0, 0, w, h)
-                                } else {
-                                    ctx.fillStyle = "#060B24"; ctx.fillRect(0, 0, w, h)
-                                }
-                                // Flying warp stars
-                                ctx.fillStyle = "#FFFFFF"
-                                for (let i = 0; i < 36; i++) {
-                                    const sx = (((i * 97) - t * 68 * (1 + (i % 3) * 0.4)) % w + w) % w
-                                    const sy = (i * 53) % Math.max(10, Math.floor(h))
-                                    ctx.globalAlpha = 0.5 + 0.5 * Math.sin(t * 4 + i)
-                                    ctx.beginPath(); ctx.arc(sx, sy, (i % 2) + 1.5, 0, Math.PI * 2); ctx.fill()
-                                }
-                                ctx.globalAlpha = 1.0
-                                // Floating drawing with twin plasma rocket flames beneath!
-                                const bobX = Math.sin(t * 1.1) * 18, bobY = Math.cos(t * 1.8) * 10
-                                const dw = w * 0.62, dh = h * 0.62
-                                const dx = (w - dw) / 2 + bobX, dy = (h - dh) / 2 - 8 + bobY
-                                const fl = 38 + Math.sin(t * 16) * 12
-                                const fg = ctx.createLinearGradient(w / 2 + bobX, dy + dh, w / 2 + bobX, dy + dh + fl)
-                                fg.addColorStop(0, "#FFFFFF"); fg.addColorStop(0.35, "#38BDF8"); fg.addColorStop(0.8, "#EC4899"); fg.addColorStop(1, "rgba(236,72,153,0)")
-                                ctx.fillStyle = fg
-                                ctx.beginPath(); ctx.moveTo(w / 2 + bobX - 30, dy + dh - 4); ctx.lineTo(w / 2 + bobX, dy + dh + fl); ctx.lineTo(w / 2 + bobX + 30, dy + dh - 4); ctx.closePath(); ctx.fill()
-                                if (magicSnapImg.status === Image.Ready) ctx.drawImage(magicSnapImg, dx, dy, dw, dh)
-                                ctx.strokeStyle = "#7DD3FC"; ctx.lineWidth = 4; ctx.strokeRect(dx, dy, dw, dh)
-                            } else if (mode === "comic") {
-                                // Spinning superhero sunburst
-                                ctx.fillStyle = "#FACC15"; ctx.fillRect(0, 0, w, h)
-                                ctx.save(); ctx.translate(w / 2, h / 2); ctx.rotate(t * 0.25)
+                    // 2. COMIC COVER SPINNING SUNBURST (painted ONCE, GPU-rotated!)
+                    Item {
+                        anchors.fill: parent
+                        visible: studio.magicStyle === "comic"
+                        Rectangle { anchors.fill: parent; color: "#FACC15" }
+                        Canvas {
+                            id: comicSunburst
+                            width: Math.max(magicStageRoot.width, magicStageRoot.height) * 1.5
+                            height: width
+                            anchors.centerIn: parent
+                            onPaint: {
+                                const ctx = getContext("2d")
+                                const cx = width / 2, cy = height / 2, r = width / 2
+                                ctx.clearRect(0, 0, width, height)
                                 for (let i = 0; i < 16; i++) {
                                     ctx.fillStyle = i % 2 === 0 ? "#EF4444" : "#F59E0B"
-                                    ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, w, i * Math.PI / 8, (i + 0.5) * Math.PI / 8); ctx.closePath(); ctx.fill()
+                                    ctx.beginPath(); ctx.moveTo(cx, cy)
+                                    ctx.arc(cx, cy, r, i * Math.PI / 8, (i + 0.5) * Math.PI / 8)
+                                    ctx.closePath(); ctx.fill()
                                 }
-                                ctx.restore()
-                                const dw = w * 0.68, dh = h * 0.64, dx = (w - dw) / 2, dy = h * 0.23
-                                ctx.fillStyle = "#0F172A"; ctx.fillRect(dx - 8, dy - 8, dw + 16, dh + 16)
-                                if (magicSnapImg.status === Image.Ready) ctx.drawImage(magicSnapImg, dx, dy, dw, dh)
-                                ctx.strokeStyle = "#FFFFFF"; ctx.lineWidth = 5; ctx.strokeRect(dx - 4, dy - 4, dw + 8, dh + 8)
-                                // Comic masthead
-                                ctx.fillStyle = "#1D4ED8"; ctx.fillRect(w * 0.14, 12, w * 0.72, 44)
-                                ctx.strokeStyle = "#FEF08A"; ctx.lineWidth = 3; ctx.strokeRect(w * 0.14, 12, w * 0.72, 44)
-                                ctx.fillStyle = "#FEF08A"; ctx.font = "bold 22px sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle"
-                                ctx.fillText("SUPER " + child + " COMICS #1", w / 2, 34)
-                                // Bouncing POW! starburst badge
-                                const ps = 1.0 + Math.sin(t * 5) * 0.08
-                                ctx.save(); ctx.translate(w - 78, h - 56); ctx.scale(ps, ps); ctx.rotate(-0.14)
-                                ctx.fillStyle = "#EC4899"; ctx.strokeStyle = "#FFFFFF"; ctx.lineWidth = 3
-                                ctx.beginPath()
-                                for (let i = 0; i < 16; i++) {
-                                    const a = i * Math.PI / 8, r = i % 2 === 0 ? 48 : 28
-                                    if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r)
-                                    else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r)
-                                }
-                                ctx.closePath(); ctx.fill(); ctx.stroke()
-                                ctx.fillStyle = "#FEF08A"; ctx.font = "bold 18px sans-serif"; ctx.fillText("POW!", 0, 2)
-                                ctx.restore()
-                            } else if (mode === "fireworks") {
-                                const g = ctx.createLinearGradient(0, 0, 0, h)
-                                g.addColorStop(0, "#050716"); g.addColorStop(1, "#1E1B4B")
-                                ctx.fillStyle = g; ctx.fillRect(0, 0, w, h)
-                                // Sweeping spotlights
-                                const beamCols = ["rgba(56,189,248,0.28)", "rgba(236,72,153,0.28)", "rgba(250,204,21,0.24)"]
-                                for (let i = 0; i < 3; i++) {
-                                    ctx.save(); ctx.translate(w * (0.2 + i * 0.3), h); ctx.rotate(Math.sin(t * 1.2 + i * 2) * 0.45)
-                                    const sg = ctx.createLinearGradient(0, 0, 0, -h * 1.2)
-                                    sg.addColorStop(0, beamCols[i]); sg.addColorStop(1, "rgba(0,0,0,0)")
-                                    ctx.fillStyle = sg; ctx.beginPath(); ctx.moveTo(-20, 0); ctx.lineTo(-110, -h * 1.2); ctx.lineTo(110, -h * 1.2); ctx.lineTo(20, 0); ctx.closePath(); ctx.fill()
-                                    ctx.restore()
-                                }
-                                const dw = w * 0.64, dh = h * 0.68, dx = (w - dw) / 2, dy = (h - dh) / 2
-                                if (magicSnapImg.status === Image.Ready) ctx.drawImage(magicSnapImg, dx, dy, dw, dh)
-                                ctx.strokeStyle = studio.rainbowCycle[Math.floor(t * 4) % studio.rainbowCycle.length]
-                                ctx.lineWidth = 5; ctx.strokeRect(dx, dy, dw, dh)
-                                // Bursting fireworks!
-                                const fcols = ["#38BDF8", "#EC4899", "#FACC15", "#4ADE80", "#A855F7", "#F97316"]
-                                for (let b = 0; b < 6; b++) {
-                                    const prog = (t * 0.7 + b * 1.1) % 1.4
-                                    if (prog < 1.0) {
-                                        const bx = (0.14 + (b % 3) * 0.36) * w
-                                        const by = (0.20 + Math.floor(b / 3) * 0.56) * h
-                                        const rad = prog * 54
-                                        ctx.save(); ctx.globalAlpha = 1.0 - prog; ctx.strokeStyle = fcols[b]; ctx.lineWidth = 3
-                                        for (let r = 0; r < 12; r++) {
-                                            const a = (r / 12) * Math.PI * 2
-                                            ctx.beginPath(); ctx.moveTo(bx + Math.cos(a) * rad * 0.35, by + Math.sin(a) * rad * 0.35)
-                                            ctx.lineTo(bx + Math.cos(a) * rad, by + Math.sin(a) * rad); ctx.stroke()
-                                        }
-                                        ctx.restore()
-                                    }
-                                }
-                            } else {
-                                // Golden Storybook Poster
-                                const g = ctx.createRadialGradient(w / 2, h / 2, 20, w / 2, h / 2, w * 0.7)
-                                g.addColorStop(0, "#312E81"); g.addColorStop(0.6, "#1E1B4B"); g.addColorStop(1, "#0B1026")
-                                ctx.fillStyle = g; ctx.fillRect(0, 0, w, h)
-                                ctx.strokeStyle = "#FACC15"; ctx.lineWidth = 5; ctx.strokeRect(12, 12, w - 24, h - 24)
-                                ctx.strokeStyle = "rgba(254,240,138,0.5)"; ctx.lineWidth = 2; ctx.strokeRect(22, 22, w - 44, h - 44)
-                                const dw = w * 0.68, dh = h * 0.64, dx = (w - dw) / 2, dy = 34
-                                if (magicSnapImg.status === Image.Ready) ctx.drawImage(magicSnapImg, dx, dy, dw, dh)
-                                ctx.strokeStyle = "#FDE047"; ctx.lineWidth = 3; ctx.strokeRect(dx, dy, dw, dh)
-                                // Drifting golden firefly dust motes
-                                for (let i = 0; i < 20; i++) {
-                                    const fx = (w * 0.1 + (i * 89) % Math.max(10, Math.floor(w * 0.8))) + Math.sin(t * 2 + i) * 14
-                                    const fy = (h * 0.1 + (i * 47) % Math.max(10, Math.floor(h * 0.8))) + Math.cos(t * 1.7 + i) * 10
-                                    ctx.fillStyle = "rgba(254, 240, 138, " + (0.4 + 0.6 * Math.abs(Math.sin(t * 3 + i))).toFixed(2) + ")"
-                                    ctx.beginPath(); ctx.arc(fx, fy, 3.2, 0, Math.PI * 2); ctx.fill()
-                                }
-                                ctx.fillStyle = "#B45309"; ctx.fillRect(w * 0.20, h - 52, w * 0.60, 34)
-                                ctx.strokeStyle = "#FEF08A"; ctx.lineWidth = 2; ctx.strokeRect(w * 0.20, h - 52, w * 0.60, 34)
-                                ctx.fillStyle = "#FEF9C3"; ctx.font = "bold 17px serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle"
-                                ctx.fillText(child + "'S MASTERPIECE", w / 2, h - 35)
                             }
+                            RotationAnimator on rotation {
+                                running: studio.visible && studio.magicModalOpen && studio.magicStyle === "comic"
+                                from: 0; to: 360; duration: 22000; loops: Animation.Infinite
+                            }
+                        }
+                    }
+
+                    // 3. FIREWORK SHOW SPOTLIGHTS & BURSTS (100% GPU!)
+                    Item {
+                        anchors.fill: parent
+                        visible: studio.magicStyle === "fireworks"
+                        Rectangle {
+                            anchors.fill: parent
+                            gradient: Gradient {
+                                GradientStop { position: 0.0; color: "#050716" }
+                                GradientStop { position: 1.0; color: "#1E1B4B" }
+                            }
+                        }
+                        Repeater {
+                            model: ["#4438BDF8", "#44EC4899", "#3CFACC15"]
+                            delegate: Rectangle {
+                                required property string modelData
+                                required property int index
+                                width: 140; height: magicStageRoot.height * 1.4
+                                x: magicStageRoot.width * (0.18 + index * 0.30) - width / 2
+                                y: magicStageRoot.height * 0.25
+                                transformOrigin: Item.Bottom
+                                gradient: Gradient {
+                                    GradientStop { position: 0.0; color: "transparent" }
+                                    GradientStop { position: 1.0; color: modelData }
+                                }
+                                SequentialAnimation on rotation {
+                                    running: studio.visible && studio.magicModalOpen && studio.magicStyle === "fireworks"
+                                    loops: Animation.Infinite
+                                    NumberAnimation { from: -22; to: 22; duration: 1900 + index * 320; easing.type: Easing.InOutSine }
+                                    NumberAnimation { from: 22; to: -22; duration: 1900 + index * 320; easing.type: Easing.InOutSine }
+                                }
+                            }
+                        }
+                        Repeater {
+                            model: [
+                                { rx: 0.12, ry: 0.20, c: "#38BDF8" }, { rx: 0.86, ry: 0.22, c: "#EC4899" },
+                                { rx: 0.14, ry: 0.78, c: "#FACC15" }, { rx: 0.86, ry: 0.78, c: "#4ADE80" }
+                            ]
+                            delegate: Rectangle {
+                                required property var modelData
+                                required property int index
+                                width: 88; height: 88; radius: 44
+                                x: magicStageRoot.width * modelData.rx - 44
+                                y: magicStageRoot.height * modelData.ry - 44
+                                color: "transparent"; border.width: 4; border.color: modelData.c
+                                SequentialAnimation on scale {
+                                    running: studio.visible && studio.magicModalOpen && studio.magicStyle === "fireworks"
+                                    loops: Animation.Infinite
+                                    NumberAnimation { from: 0.15; to: 1.25; duration: 1100 + index * 180; easing.type: Easing.OutCubic }
+                                }
+                                SequentialAnimation on opacity {
+                                    running: studio.visible && studio.magicModalOpen && studio.magicStyle === "fireworks"
+                                    loops: Animation.Infinite
+                                    NumberAnimation { from: 1.0; to: 0.0; duration: 1100 + index * 180 }
+                                }
+                            }
+                        }
+                    }
+
+                    // 4. GOLDEN STORYBOOK BACKDROP (100% GPU!)
+                    Item {
+                        anchors.fill: parent
+                        visible: studio.magicStyle === "storybook"
+                        Rectangle {
+                            anchors.fill: parent
+                            gradient: Gradient {
+                                GradientStop { position: 0.0; color: "#312E81" }
+                                GradientStop { position: 1.0; color: "#0B1026" }
+                            }
+                        }
+                        Rectangle { anchors.fill: parent; anchors.margins: 12; radius: 14; color: "transparent"; border.width: 4; border.color: "#FACC15" }
+                        Rectangle { anchors.fill: parent; anchors.margins: 21; radius: 10; color: "transparent"; border.width: 1.5; border.color: Qt.rgba(0.99, 0.94, 0.54, 0.55) }
+                        Repeater {
+                            model: 16
+                            delegate: Rectangle {
+                                required property int index
+                                x: 36 + ((index * 79) % Math.max(80, magicStageRoot.width - 72))
+                                y: 36 + ((index * 47) % Math.max(60, magicStageRoot.height - 92))
+                                width: 7; height: 7; radius: 3.5; color: "#FEF08A"
+                                SequentialAnimation on opacity {
+                                    running: studio.visible && studio.magicModalOpen && studio.magicStyle === "storybook"
+                                    loops: Animation.Infinite
+                                    NumberAnimation { from: 0.2; to: 1.0; duration: 800 + (index % 4) * 240 }
+                                    NumberAnimation { from: 1.0; to: 0.2; duration: 800 + (index % 4) * 240 }
+                                }
+                            }
+                        }
+                    }
+
+                    // COMIC MASTHEAD BANNER
+                    Rectangle {
+                        visible: studio.magicStyle === "comic"
+                        anchors.top: parent.top; anchors.topMargin: 12; anchors.horizontalCenter: parent.horizontalCenter
+                        width: parent.width * 0.72; height: 44; color: "#1D4ED8"
+                        border.width: 3; border.color: "#FEF08A"
+                        Text {
+                            anchors.centerIn: parent
+                            text: "SUPER " + studio.childUpper + " COMICS #1"
+                            color: "#FEF08A"; font.family: Theme.display; font.pixelSize: 22; font.bold: true
+                        }
+                    }
+
+                    // HERO FRAMED DRAWING (GPU-animated bobbing in Space mode!)
+                    Item {
+                        id: heroArtContainer
+                        width: magicStageRoot.width * (studio.magicStyle === "space" ? 0.62 : 0.66)
+                        height: magicStageRoot.height * (studio.magicStyle === "comic" ? 0.62 : 0.64)
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        anchors.verticalCenter: parent.verticalCenter
+                        anchors.verticalCenterOffset: studio.magicStyle === "comic" ? 18 : (studio.magicStyle === "storybook" ? -14 : -8)
+
+                        // Plasma rocket flame underneath drawing in Space mode!
+                        Rectangle {
+                            visible: studio.magicStyle === "space"
+                            anchors.top: parent.bottom; anchors.topMargin: -4; anchors.horizontalCenter: parent.horizontalCenter
+                            width: 46; height: 42; radius: 23
+                            gradient: Gradient {
+                                GradientStop { position: 0.0; color: "#FFFFFF" }
+                                GradientStop { position: 0.4; color: "#38BDF8" }
+                                GradientStop { position: 1.0; color: "#EC4899" }
+                            }
+                            SequentialAnimation on scale {
+                                running: studio.visible && studio.magicModalOpen && studio.magicStyle === "space"
+                                loops: Animation.Infinite
+                                NumberAnimation { from: 0.82; to: 1.22; duration: 240; easing.type: Easing.InOutQuad }
+                                NumberAnimation { from: 1.22; to: 0.82; duration: 240; easing.type: Easing.InOutQuad }
+                            }
+                        }
+
+                        Rectangle {
+                            anchors.fill: parent
+                            color: "#0F172A"
+                            clip: true
+                            radius: studio.magicStyle === "comic" ? 4 : 14
+                            border.width: studio.magicStyle === "comic" ? 5 : 4
+                            border.color: studio.magicStyle === "space" ? "#7DD3FC"
+                                        : studio.magicStyle === "comic" ? "#FFFFFF"
+                                        : studio.magicStyle === "storybook" ? "#FDE047"
+                                        : "#EC4899"
+
+                            SequentialAnimation on border.color {
+                                running: studio.visible && studio.magicModalOpen && studio.magicStyle === "fireworks"
+                                loops: Animation.Infinite
+                                ColorAnimation { to: "#38BDF8"; duration: 300 }
+                                ColorAnimation { to: "#FACC15"; duration: 300 }
+                                ColorAnimation { to: "#4ADE80"; duration: 300 }
+                                ColorAnimation { to: "#EC4899"; duration: 300 }
+                            }
+
+                            Image {
+                                id: magicSnapImg
+                                anchors.fill: parent
+                                anchors.margins: 4
+                                source: studio.magicSnapUrl
+                                fillMode: Image.PreserveAspectCrop
+                                smooth: true
+                            }
+                        }
+
+                        transform: Translate {
+                            id: spaceBob
+                            y: 0
+                            SequentialAnimation on y {
+                                running: studio.visible && studio.magicModalOpen && studio.magicStyle === "space"
+                                loops: Animation.Infinite
+                                NumberAnimation { from: -9; to: 9; duration: 1200; easing.type: Easing.InOutSine }
+                                NumberAnimation { from: 9; to: -9; duration: 1200; easing.type: Easing.InOutSine }
+                            }
+                        }
+                    }
+
+                    // COMIC BOUNCING POW! BADGE (painted ONCE, GPU-scaled!)
+                    Canvas {
+                        visible: studio.magicStyle === "comic"
+                        width: 112; height: 112
+                        anchors.right: parent.right; anchors.rightMargin: 22
+                        anchors.bottom: parent.bottom; anchors.bottomMargin: 10
+                        rotation: -8
+                        onPaint: {
+                            const ctx = getContext("2d")
+                            const cx = width / 2, cy = height / 2
+                            ctx.clearRect(0, 0, width, height)
+                            ctx.fillStyle = "#EC4899"; ctx.strokeStyle = "#FFFFFF"; ctx.lineWidth = 3
+                            ctx.beginPath()
+                            for (let i = 0; i < 16; i++) {
+                                const a = i * Math.PI / 8, r = i % 2 === 0 ? 48 : 28
+                                if (i === 0) ctx.moveTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r)
+                                else ctx.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r)
+                            }
+                            ctx.closePath(); ctx.fill(); ctx.stroke()
+                        }
+                        Text { anchors.centerIn: parent; text: "POW!"; color: "#FEF08A"; font.family: Theme.display; font.pixelSize: 20; font.bold: true }
+                        SequentialAnimation on scale {
+                            running: studio.visible && studio.magicModalOpen && studio.magicStyle === "comic"
+                            loops: Animation.Infinite
+                            NumberAnimation { from: 0.94; to: 1.12; duration: 480; easing.type: Easing.InOutSine }
+                            NumberAnimation { from: 1.12; to: 0.94; duration: 480; easing.type: Easing.InOutSine }
+                        }
+                    }
+
+                    // STORYBOOK ROYAL RIBBON
+                    Rectangle {
+                        visible: studio.magicStyle === "storybook"
+                        anchors.bottom: parent.bottom; anchors.bottomMargin: 16; anchors.horizontalCenter: parent.horizontalCenter
+                        width: parent.width * 0.60; height: 34; radius: 6
+                        color: "#B45309"; border.width: 2; border.color: "#FEF08A"
+                        Text {
+                            anchors.centerIn: parent
+                            text: studio.childUpper + "'S MASTERPIECE"
+                            color: "#FEF9C3"; font.family: Theme.display; font.pixelSize: 17; font.bold: true
                         }
                     }
                 }

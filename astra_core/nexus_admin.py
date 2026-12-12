@@ -620,7 +620,10 @@ def install_admin_routes(app, store, config, router, allowed, headers, read_json
     install_ota(app, store, terminals, check_origin, require, ApiError)
 
     from .junior import install_junior_routes
-    install_junior_routes(app, store.path, terminals, identity, require, ApiError, tz_name=config.household_timezone)
+    install_junior_routes(
+        app, store.path, terminals, identity, require, ApiError,
+        tz_name=config.household_timezone, synthesize=synthesize, settings_store=store,
+    )
 
     from .kids_web_routes import install_kids_web_routes
     install_kids_web_routes(app, store, router, terminals, lighting, ApiError)

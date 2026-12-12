@@ -76,14 +76,16 @@
     toastTimer = setTimeout(() => t.classList.add("hidden"), ms);
   }
 
-  function speak(text) {
-    const clean = String(text || "").trim();
-    if (!clean || !("speechSynthesis" in window)) return;
+  let speechSeq = 0;
+  let speechAudio = null;
+
+  function fallbackSpeak(clean) {
+    if (!("speechSynthesis" in window)) return;
     try {
       window.speechSynthesis.cancel();
       const u = new SpeechSynthesisUtterance(clean);
-      u.rate = 0.96;
-      u.pitch = 1.06;
+      u.rate = 0.98;
+      u.pitch = 1.04;
       u.onstart = () => setOrbState("speaking");
       u.onend = () => setOrbState("idle");
       u.onerror = () => setOrbState("idle");
@@ -91,7 +93,48 @@
     } catch (_) {}
   }
 
+  function speak(text) {
+    const clean = String(text || "").trim().slice(0, 280);
+    if (!clean) return;
+    const seq = ++speechSeq;
+    if (speechAudio) {
+      try { speechAudio.pause(); speechAudio.src = ""; } catch (_) {}
+      speechAudio = null;
+    }
+    if ("speechSynthesis" in window) {
+      try { window.speechSynthesis.cancel(); } catch (_) {}
+    }
+    try {
+      const a = new Audio(`/kids-api/tts?text=${encodeURIComponent(clean)}`);
+      speechAudio = a;
+      a.onplay = () => { if (seq === speechSeq) setOrbState("speaking"); };
+      a.onended = () => { if (seq === speechSeq) { speechAudio = null; setOrbState("idle"); } };
+      a.onerror = () => {
+        if (seq !== speechSeq) return;
+        speechAudio = null;
+        setOrbState("idle");
+        fallbackSpeak(clean);
+      };
+      const p = a.play();
+      if (p && typeof p.catch === "function") {
+        p.catch(() => {
+          if (seq !== speechSeq) return;
+          speechAudio = null;
+          setOrbState("idle");
+          fallbackSpeak(clean);
+        });
+      }
+    } catch (_) {
+      fallbackSpeak(clean);
+    }
+  }
+
   function stopSpeech() {
+    speechSeq++;
+    if (speechAudio) {
+      try { speechAudio.pause(); speechAudio.src = ""; } catch (_) {}
+      speechAudio = null;
+    }
     if ("speechSynthesis" in window) {
       try { window.speechSynthesis.cancel(); } catch (_) {}
     }

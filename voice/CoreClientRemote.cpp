@@ -1,12 +1,22 @@
 #include "CoreClient.h"
+#include <QColor>
+#include <QCryptographicHash>
 #include <QDateTime>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
 #include <QGuiApplication>
+#include <QImage>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QStandardPaths>
 #include <QSysInfo>
 #include <QElapsedTimer>
 #include <QUuid>
+#include <algorithm>
+#include <cmath>
+#include <vector>
 #ifdef Q_OS_ANDROID
 #include <QCoreApplication>
 #include <QJniObject>
@@ -431,6 +441,129 @@ void CoreClient::saveJuniorArtwork(const QString &title, const QString &pngBase6
          });
 }
 
+void CoreClient::saveJuniorArtworkFile(const QString &title, const QString &pngFilePath)
+{
+    QString localPath = pngFilePath;
+    if (localPath.startsWith(QStringLiteral("file://")))
+        localPath = QUrl(localPath).toLocalFile();
+    QFile f(localPath);
+    if (localPath.isEmpty() || !f.open(QIODevice::ReadOnly)) {
+        emit juniorArtworkSaved(false, QStringLiteral("Could not export drawing."));
+        return;
+    }
+    const QByteArray bytes = f.readAll();
+    f.close();
+    QFile::remove(localPath);
+    if (bytes.size() < 64) {
+        emit juniorArtworkSaved(false, QStringLiteral("Could not export drawing."));
+        return;
+    }
+    const QString dataUrl = QStringLiteral("data:image/png;base64,") + QString::fromLatin1(bytes.toBase64());
+    saveJuniorArtwork(title, dataUrl);
+}
+
+QString CoreClient::kidsTempArtPath(const QString &prefix) const
+{
+    const QString baseDir = QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + QStringLiteral("/kids_art");
+    QDir dir(baseDir);
+    dir.mkpath(QStringLiteral("."));
+    const QFileInfoList existing = dir.entryInfoList(QStringList{QStringLiteral("*.png")}, QDir::Files, QDir::Time);
+    for (int i = 36; i < existing.size(); ++i)
+        QFile::remove(existing.at(i).absoluteFilePath());
+    const QString safe = prefix.isEmpty() ? QStringLiteral("art") : prefix;
+    return baseDir + QStringLiteral("/") + safe + QStringLiteral("_")
+           + QUuid::createUuid().toString(QUuid::Id128).left(12) + QStringLiteral(".png");
+}
+
+QString CoreClient::kidsFloodFillFile(const QString &pngFilePath, double normX, double normY, const QString &hexColor) const
+{
+    QString localPath = pngFilePath;
+    if (localPath.startsWith(QStringLiteral("file://")))
+        localPath = QUrl(localPath).toLocalFile();
+    QImage img(localPath);
+    QFile::remove(localPath);
+    if (img.isNull() || img.width() <= 0 || img.height() <= 0)
+        return QString();
+    if (img.format() != QImage::Format_RGBA8888)
+        img = img.convertToFormat(QImage::Format_RGBA8888);
+
+    const int w = img.width();
+    const int h = img.height();
+    const int x0 = std::clamp(static_cast<int>(normX * w), 0, w - 1);
+    const int y0 = std::clamp(static_cast<int>(normY * h), 0, h - 1);
+
+    const QColor fillCol(hexColor.isEmpty() ? QStringLiteral("#38BDF8") : hexColor);
+    const uchar fr = static_cast<uchar>(fillCol.red());
+    const uchar fg = static_cast<uchar>(fillCol.green());
+    const uchar fb = static_cast<uchar>(fillCol.blue());
+    const uchar fa = 255;
+
+    const uchar *seedRow = img.constScanLine(y0);
+    const uchar tr = seedRow[x0 * 4 + 0];
+    const uchar tg = seedRow[x0 * 4 + 1];
+    const uchar tb = seedRow[x0 * 4 + 2];
+    const uchar ta = seedRow[x0 * 4 + 3];
+
+    if (std::abs(int(tr) - int(fr)) < 12 && std::abs(int(tg) - int(fg)) < 12
+        && std::abs(int(tb) - int(fb)) < 12 && std::abs(int(ta) - int(fa)) < 12) {
+        return QString();
+    }
+
+    constexpr int tol = 48;
+    auto matches = [&](const uchar *px) -> bool {
+        return std::abs(int(px[0]) - int(tr)) <= tol
+            && std::abs(int(px[1]) - int(tg)) <= tol
+            && std::abs(int(px[2]) - int(tb)) <= tol
+            && std::abs(int(px[3]) - int(ta)) <= tol;
+    };
+
+    std::vector<uint8_t> seen(static_cast<size_t>(w) * static_cast<size_t>(h), 0);
+    std::vector<std::pair<int, int>> stack;
+    stack.reserve(2048);
+    stack.emplace_back(x0, y0);
+
+    while (!stack.empty()) {
+        const auto [sx, sy] = stack.back();
+        stack.pop_back();
+        uchar *row = img.scanLine(sy);
+        const size_t rowOff = static_cast<size_t>(sy) * static_cast<size_t>(w);
+        int lx = sx;
+        while (lx >= 0 && !seen[rowOff + static_cast<size_t>(lx)] && matches(row + lx * 4))
+            --lx;
+        ++lx;
+
+        const uchar *upRow = (sy > 0) ? img.constScanLine(sy - 1) : nullptr;
+        const uchar *dnRow = (sy + 1 < h) ? img.constScanLine(sy + 1) : nullptr;
+        const size_t upOff = (sy > 0) ? static_cast<size_t>(sy - 1) * static_cast<size_t>(w) : 0;
+        const size_t dnOff = (sy + 1 < h) ? static_cast<size_t>(sy + 1) * static_cast<size_t>(w) : 0;
+        bool spanUp = false;
+        bool spanDn = false;
+
+        while (lx < w && !seen[rowOff + static_cast<size_t>(lx)] && matches(row + lx * 4)) {
+            seen[rowOff + static_cast<size_t>(lx)] = 1;
+            uchar *px = row + lx * 4;
+            px[0] = fr; px[1] = fg; px[2] = fb; px[3] = fa;
+
+            if (upRow) {
+                const bool m = !seen[upOff + static_cast<size_t>(lx)] && matches(upRow + lx * 4);
+                if (!spanUp && m) { stack.emplace_back(lx, sy - 1); spanUp = true; }
+                else if (spanUp && !m) spanUp = false;
+            }
+            if (dnRow) {
+                const bool m = !seen[dnOff + static_cast<size_t>(lx)] && matches(dnRow + lx * 4);
+                if (!spanDn && m) { stack.emplace_back(lx, sy + 1); spanDn = true; }
+                else if (spanDn && !m) spanDn = false;
+            }
+            ++lx;
+        }
+    }
+
+    const QString outPath = kidsTempArtPath(QStringLiteral("fill"));
+    if (!img.save(outPath, "PNG"))
+        return QString();
+    return QUrl::fromLocalFile(outPath).toString();
+}
+
 void CoreClient::deleteJuniorArtwork(const QString &artId)
 {
     if (!m_connected || artId.trimmed().isEmpty())
@@ -538,21 +671,85 @@ QString CoreClient::juniorFullUrl(const QString &path) const
 
 void CoreClient::speakKids(const QString &text)
 {
-    const QString clean = text.trimmed();
+    const QString clean = text.trimmed().left(280);
     if (clean.isEmpty())
         return;
+
+    const quint64 seq = ++m_kidsSpeechSeq;
+    stop(m_kidsTtsReply);
 #ifdef Q_OS_ANDROID
-    const auto context = QNativeInterface::QAndroidApplication::context();
-    const auto jtext = QJniObject::fromString(clean);
-    QJniObject::callStaticMethod<void>(
-        "org/astra/terminal/KidsSpeech", "speak",
-        "(Landroid/content/Context;Ljava/lang/String;)V",
-        context.object(), jtext.object());
+    QJniObject::callStaticMethod<void>("org/astra/terminal/KidsSpeech", "stop", "()V");
 #endif
+
+    const QString cacheDir = QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + QStringLiteral("/kids_tts");
+    QDir().mkpath(cacheDir);
+    const QString keySrc = (m_voice.isEmpty() ? QStringLiteral("default") : m_voice) + QStringLiteral("|") + clean;
+    const QString key = QString::fromLatin1(QCryptographicHash::hash(keySrc.toUtf8(), QCryptographicHash::Sha256).toHex().left(24));
+    const QString cachePath = cacheDir + QStringLiteral("/") + key + QStringLiteral(".wav");
+
+    auto playLocalWav = [](const QString &path) {
+#ifdef Q_OS_ANDROID
+        const auto context = QNativeInterface::QAndroidApplication::context();
+        const auto jpath = QJniObject::fromString(path);
+        QJniObject::callStaticMethod<void>(
+            "org/astra/terminal/KidsSpeech", "playFile",
+            "(Landroid/content/Context;Ljava/lang/String;)V",
+            context.object(), jpath.object());
+#else
+        Q_UNUSED(path);
+#endif
+    };
+
+    auto fallbackTts = [](const QString &msg) {
+#ifdef Q_OS_ANDROID
+        const auto context = QNativeInterface::QAndroidApplication::context();
+        const auto jtext = QJniObject::fromString(msg);
+        QJniObject::callStaticMethod<void>(
+            "org/astra/terminal/KidsSpeech", "speak",
+            "(Landroid/content/Context;Ljava/lang/String;)V",
+            context.object(), jtext.object());
+#else
+        Q_UNUSED(msg);
+#endif
+    };
+
+    const QFileInfo cachedInfo(cachePath);
+    if (cachedInfo.isFile() && cachedInfo.size() > 64) {
+        playLocalWav(cachePath);
+        return;
+    }
+
+    if (!m_connected) {
+        fallbackTts(clean);
+        return;
+    }
+
+    m_kidsTtsReply = send(
+        QStringLiteral("/v1/junior/tts?text=") + QString::fromUtf8(QUrl::toPercentEncoding(clean)),
+        {}, {}, 10000, 4 * 1024 * 1024,
+        [this, seq, cachePath, clean, playLocalWav, fallbackTts](const QByteArray &body, const QString &error) {
+            if (seq != m_kidsSpeechSeq)
+                return;
+            if (error.isEmpty() && body.size() > 64 && body.startsWith("RIFF")) {
+                const QString tmpPath = cachePath + QStringLiteral(".tmp");
+                QFile f(tmpPath);
+                if (f.open(QIODevice::WriteOnly)) {
+                    f.write(body);
+                    f.close();
+                    QFile::remove(cachePath);
+                    QFile::rename(tmpPath, cachePath);
+                    playLocalWav(cachePath);
+                    return;
+                }
+            }
+            fallbackTts(clean);
+        });
 }
 
 void CoreClient::stopKidsSpeech()
 {
+    ++m_kidsSpeechSeq;
+    stop(m_kidsTtsReply);
 #ifdef Q_OS_ANDROID
     QJniObject::callStaticMethod<void>("org/astra/terminal/KidsSpeech", "stop", "()V");
 #endif

@@ -201,6 +201,9 @@ public:
     Q_INVOKABLE void toggleJuniorRoutine(const QString &rid);
     Q_INVOKABLE void toggleJuniorFavorite(const QString &id, const QString &title, const QString &kind, const QString &coverUrl = QString());
     Q_INVOKABLE void saveJuniorArtwork(const QString &title, const QString &pngBase64);
+    Q_INVOKABLE void saveJuniorArtworkFile(const QString &title, const QString &pngFilePath);
+    Q_INVOKABLE QString kidsTempArtPath(const QString &prefix) const;
+    Q_INVOKABLE QString kidsFloodFillFile(const QString &pngFilePath, double normX, double normY, const QString &hexColor) const;
     Q_INVOKABLE void transformJuniorArtwork(const QString &title, const QString &style, const QString &pngBase64);
     Q_INVOKABLE void deleteJuniorArtwork(const QString &artId);
     Q_INVOKABLE void verifyJuniorPin(const QString &pin);
@@ -395,4 +398,6 @@ private:
     int m_lastAppliedSettingsRev = 0;
     QVariantMap m_juniorState;
     bool m_juniorBusy = false;
+    quint64 m_kidsSpeechSeq = 0;
+    QPointer<QNetworkReply> m_kidsTtsReply;
 };

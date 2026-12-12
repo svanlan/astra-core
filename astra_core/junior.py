@@ -590,9 +590,66 @@ class JuniorStore:
         }
 
 
-def install_junior_routes(app, store_path: Path, terminals: dict, identity, require_admin, ApiError, tz_name: str = "America/Chicago"):
+def install_junior_routes(
+    app,
+    store_path: Path,
+    terminals: dict,
+    identity,
+    require_admin,
+    ApiError,
+    tz_name: str = "America/Chicago",
+    synthesize=None,
+    settings_store=None,
+):
     junior = JuniorStore(store_path, tz_name=tz_name)
     app.state.junior = junior
+    tts_cache_dir = Path(store_path).parent / "junior_tts_cache"
+    tts_cache_dir.mkdir(parents=True, exist_ok=True)
+    tts_inflight: dict[str, asyncio.Lock] = {}
+
+    async def kids_tts_response(text: str):
+        clean = " ".join(str(text or "").strip().split())[:280]
+        if not clean:
+            raise ApiError(400, "empty_text", "Text is required.")
+        if synthesize is None:
+            raise ApiError(503, "tts_unavailable", "Voice synthesis is unavailable.")
+        voice_sig = "default"
+        if settings_store is not None:
+            try:
+                _, cur = await asyncio.to_thread(settings_store.settings)
+                voice_sig = f"{getattr(cur, 'voice', '')}:{getattr(cur, 'speed', 1.0)}"
+            except Exception:
+                voice_sig = "default"
+        key = hashlib.sha256(f"{voice_sig}|{clean}".encode("utf-8")).hexdigest()[:32]
+        cache_path = tts_cache_dir / f"{key}.wav"
+        if cache_path.is_file() and cache_path.stat().st_size > 64:
+            wav = await asyncio.to_thread(cache_path.read_bytes)
+            return Response(wav, media_type="audio/wav", headers={
+                "Cache-Control": "public, max-age=86400",
+                "X-Kids-TTS-Cache": "hit",
+            })
+        lock = tts_inflight.setdefault(key, asyncio.Lock())
+        async with lock:
+            if cache_path.is_file() and cache_path.stat().st_size > 64:
+                wav = await asyncio.to_thread(cache_path.read_bytes)
+                return Response(wav, media_type="audio/wav", headers={
+                    "Cache-Control": "public, max-age=86400",
+                    "X-Kids-TTS-Cache": "hit",
+                })
+            resp = await synthesize(clean)
+            wav = bytes(getattr(resp, "body", b"") or b"")
+            if len(wav) < 64:
+                raise ApiError(502, "tts_empty", "Synthesizer returned empty audio.")
+            tmp = tts_cache_dir / f".{key}.{uuid4().hex[:6]}.tmp"
+            await asyncio.to_thread(tmp.write_bytes, wav)
+            await asyncio.to_thread(tmp.replace, cache_path)
+            return Response(wav, media_type="audio/wav", headers={
+                "Cache-Control": "public, max-age=86400",
+                "X-Kids-TTS-Cache": "miss",
+                "X-Astra-Voice": str(getattr(resp, "headers", {}).get("X-Astra-Voice", "")),
+            })
+
+    app.state.kids_tts = kids_tts_response
 
     def _terminal_name(terminal_id: str) -> str:
         entry = terminals.get(terminal_id)
@@ -1474,5 +1531,10 @@ def install_junior_routes(app, store_path: Path, terminals: dict, identity, requ
                     await client.aclose()
 
         return StreamingResponse(_iter_chunks(), status_code=status_code, media_type=mime, headers=resp_headers)
+
+    @app.get("/v1/junior/tts")
+    async def junior_tts(request: Request, text: str = ""):
+        identity.verify_terminal(request)
+        return await kids_tts_response(text)
 
     return junior

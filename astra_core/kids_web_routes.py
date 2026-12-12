@@ -391,6 +391,14 @@ def install_kids_web_routes(app, store, router, terminals: dict, lighting, ApiEr
         ok = junior.verify_pin(str(body.get("pin") or ""))
         return JSONResponse({"ok": ok}, headers={"Cache-Control": "no-store"})
 
+    @app.get("/kids-api/tts", include_in_schema=False)
+    async def kids_web_tts(request: Request, text: str = ""):
+        require_lan(request)
+        fn = getattr(app.state, "kids_tts", None)
+        if fn is None:
+            raise ApiError(503, "tts_unavailable", "Voice synthesis is unavailable.")
+        return await fn(text)
+
     @app.get("/kids-api/nasa", include_in_schema=False)
     async def kids_web_nasa(request: Request):
         require_lan(request)
