@@ -63,7 +63,7 @@ def test_operator_lock_rate_origin_and_reattach(tmp_path):
         assert not client.get("/api/status",headers=headers).json()["unlocked"]
 
 
-def test_session_is_fixed_thirty_minutes_even_when_active(tmp_path):
+def test_session_is_fixed_sixty_minutes_and_supports_explicit_extend(tmp_path):
     password = "fixture long password"
     terminal.set_password(password, tmp_path)
     clock = [10.0]
@@ -72,10 +72,13 @@ def test_session_is_fixed_thirty_minutes_even_when_active(tmp_path):
     headers = {"Host":"127.0.0.1:8767","Origin":terminal.ORIGIN}
     with TestClient(app, client=("127.0.0.1",1), base_url="https://127.0.0.1:8767") as client:
         reply = client.post("/api/unlock", json={"password":password}, headers=headers)
-        assert reply.json()["remaining"] == 1800 and "Max-Age=1800" in reply.headers["set-cookie"]
-        clock[0] += 1799
+        assert reply.json()["remaining"] == 3600 and "Max-Age=3600" in reply.headers["set-cookie"]
+        clock[0] += 3599
         session = client.post("/api/sessions", json={"profile":"fixture"}, headers=headers).json()["id"]
         assert client.delete("/api/sessions/"+session, headers=headers).status_code == 200
         assert client.get("/api/status", headers=headers).json()["remaining"] == 1
-        clock[0] += 1
+        ext = client.post("/api/extend", headers=headers)
+        assert ext.status_code == 200 and ext.json()["remaining"] == 3600 and "Max-Age=3600" in ext.headers["set-cookie"]
+        clock[0] += 3600
         assert client.get("/api/status", headers=headers).json()["unlocked"] is False
+        assert client.post("/api/extend", headers=headers).status_code == 401

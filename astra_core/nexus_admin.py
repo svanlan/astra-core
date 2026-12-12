@@ -431,6 +431,10 @@ def install_admin_routes(app, store, config, router, allowed, headers, read_json
         form = await read_json(request, Unlock)
         return await session_reply(request, "unlock", form.model_dump())
 
+    @app.post("/nexus-admin/session/extend")
+    async def session_extend(request: Request):
+        return await session_reply(request, "extend")
+
     @app.delete("/nexus-admin/session")
     async def session_lock(request: Request):
         return await session_reply(request, "lock")

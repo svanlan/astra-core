@@ -109,7 +109,7 @@
     status: null,
     aegis: null,
     recovery: null,
-    session: { unlocked: false, remaining: 0 },
+    session: { unlocked: false, remaining: 0, expiresAtMs: 0, warned5m: false, warned1m: false },
     prefs: {
       reducedMotion: localStorage.getItem("nexus_motion") === "off",
       compactSidebar: localStorage.getItem("nexus_compact") === "1",
@@ -275,8 +275,7 @@
       err.status = res.status;
       err.code = data.error && data.error.code;
       if (res.status === 401) {
-        state.session = { unlocked: false, remaining: 0 };
-        updateSessionUI();
+        setSessionState({ unlocked: false, remaining: 0 });
       } else if (!isRelReport && res.status >= 500) {
         _sendFrontendReport({ surface_id: state.view || "unknown", widget_id: "api", kind: "api_error", ok: false, status: "http_" + res.status, message: err.message, endpoint: String(path || "").slice(0, 200) });
       }
@@ -444,17 +443,70 @@
     updateSessionUI();
   }
 
+  function setSessionState(s) {
+    const unlocked = Boolean(s && s.unlocked);
+    const rem = unlocked ? Math.max(0, Number(s.remaining || 0)) : 0;
+    const prevWarn5 = Boolean(state.session && state.session.warned5m);
+    const prevWarn1 = Boolean(state.session && state.session.warned1m);
+    state.session = {
+      unlocked,
+      remaining: rem,
+      expiresAtMs: unlocked ? (Date.now() + rem * 1000) : 0,
+      warned5m: unlocked && rem <= 300 ? prevWarn5 : false,
+      warned1m: unlocked && rem <= 60 ? prevWarn1 : false,
+    };
+    updateSessionUI();
+  }
+
+  function fmtCountdown(totalSec) {
+    const s = Math.max(0, Math.floor(totalSec || 0));
+    const m = Math.floor(s / 60);
+    const r = s % 60;
+    return String(m).padStart(2, "0") + ":" + String(r).padStart(2, "0");
+  }
+
   function updateSessionUI() {
     const btn = document.getElementById("session-btn");
     const lbl = document.getElementById("session-btn-label");
+    const extBtn = document.getElementById("session-extend-btn");
     if (!btn || !lbl) return;
     if (state.session.unlocked) {
-      btn.className = "topbar-btn unlocked";
-      const mins = Math.max(1, Math.round((state.session.remaining || 1800) / 60));
-      lbl.textContent = "Unlocked · " + mins + "m";
+      const rem = state.session.expiresAtMs
+        ? Math.max(0, Math.ceil((state.session.expiresAtMs - Date.now()) / 1000))
+        : Math.max(0, Math.round(state.session.remaining || 0));
+      state.session.remaining = rem;
+      if (rem <= 0) {
+        state.session = { unlocked: false, remaining: 0, expiresAtMs: 0, warned5m: false, warned1m: false };
+        btn.className = "topbar-btn";
+        lbl.textContent = "Locked";
+        if (extBtn) extBtn.hidden = true;
+        toast("Admin session expired and locked. Unlock to save changes (unsaved edits remain on screen).", true);
+        renderSidebar();
+        return;
+      }
+      let cls = "topbar-btn unlocked";
+      if (rem <= 60) {
+        cls += " critical";
+        if (!state.session.warned1m) {
+          state.session.warned1m = true;
+          toast("Admin session locks in 1 minute! Click +60m in the top bar to extend without losing edits.", true);
+        }
+      } else if (rem <= 300) {
+        cls += " warn";
+        if (!state.session.warned5m) {
+          state.session.warned5m = true;
+          toast("Admin session locks in 5 minutes — click +60m in the top bar to extend.", true);
+        }
+      }
+      btn.className = cls;
+      btn.title = "Click to lock admin session now (" + fmtCountdown(rem) + " remaining)";
+      lbl.textContent = "Unlocked · " + fmtCountdown(rem);
+      if (extBtn) extBtn.hidden = false;
     } else {
       btn.className = "topbar-btn";
+      btn.title = "Click to unlock administration for 60 minutes";
       lbl.textContent = "Locked";
+      if (extBtn) extBtn.hidden = true;
     }
   }
 
@@ -1568,7 +1620,7 @@
   async function lockSession() {
     try {
       await api("/nexus-admin/session", { method: "DELETE" });
-      state.session = { unlocked: false, remaining: 0 };
+      setSessionState({ unlocked: false, remaining: 0 });
       toast("Administration session locked.");
       renderSidebar();
       updateTopbar();
@@ -1578,17 +1630,31 @@
     }
   }
 
+  async function extendSession() {
+    const extBtn = document.getElementById("session-extend-btn");
+    if (extBtn) extBtn.disabled = true;
+    try {
+      const s = await api("/nexus-admin/session/extend", { method: "POST" });
+      setSessionState(s);
+      toast("Admin session extended — 60:00 remaining.");
+    } catch (e) {
+      toast(e.message || "Could not extend session — unlock again.", true);
+      if (e && e.status === 401) openUnlock();
+    } finally {
+      if (extBtn) extBtn.disabled = false;
+    }
+  }
+
   async function checkSession() {
     try {
       const s = await api("/nexus-admin/session");
-      state.session = s;
+      setSessionState(s);
       if (s.unlocked && !state.recovery) {
         state.recovery = await api("/nexus-admin/recovery").catch(() => null);
       }
     } catch (_) {
-      state.session = { unlocked: false, remaining: 0 };
+      setSessionState({ unlocked: false, remaining: 0 });
     }
-    updateSessionUI();
     renderSidebar();
   }
 
@@ -1650,6 +1716,12 @@
     document.getElementById("session-btn").addEventListener("click", () => {
       if (state.session.unlocked) lockSession(); else openUnlock();
     });
+    const sessionExtendBtn = document.getElementById("session-extend-btn");
+    if (sessionExtendBtn) {
+      sessionExtendBtn.addEventListener("click", () => {
+        if (state.session.unlocked) extendSession(); else openUnlock();
+      });
+    }
     document.getElementById("unlock-close").addEventListener("click", () => document.getElementById("unlock-dialog").close());
     document.getElementById("unlock-cancel").addEventListener("click", () => document.getElementById("unlock-dialog").close());
     document.getElementById("unlock-form").addEventListener("submit", async (e) => {
@@ -1659,9 +1731,9 @@
       err.hidden = true;
       try {
         const res = await api("/nexus-admin/session", { method: "POST", body: { password: pwd } });
-        state.session = res;
+        setSessionState(res);
         document.getElementById("unlock-dialog").close();
-        toast("Administration unlocked for 30 minutes.");
+        toast("Administration unlocked for 60 minutes.");
         await checkSession();
         renderCurrentView(true);
       } catch (ex) {
@@ -1752,6 +1824,8 @@
 
     checkSession().then(() => pollStatus(true));
     setInterval(() => pollStatus(false), Math.max(3000, state.prefs.pollMs));
+    setInterval(() => { if (state.session.unlocked) updateSessionUI(); }, 1000);
+    setInterval(() => { if (state.session.unlocked) checkSession(); }, 60000);
   }
 
   const _knownSurfaceIds = new Set(NAV_GROUPS.flatMap((g) => g.items.map((i) => i.id)));

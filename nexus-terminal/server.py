@@ -24,7 +24,7 @@ BASE = Path(__file__).resolve().parent
 ORIGIN = "http://127.0.0.1:8767"
 STATE = Path(os.environ.get("NEXUS_TERMINAL_STATE", "/var/lib/astra-terminal"))
 PROFILES = Path("/etc/astra-terminal/profiles.json")
-SESSION_SECONDS = 30 * 60
+SESSION_SECONDS = 60 * 60
 COOKIE = "astra_terminal_session"
 log = logging.getLogger("uvicorn.error")
 HEADER = {
@@ -246,6 +246,15 @@ def create_app(state=STATE, profiles=None, command=ssh_command, clock=time.monot
             reply.set_cookie(COOKIE, token, httponly=True, secure=True, samesite="strict", max_age=SESSION_SECONDS)
             log.info("Terminal workspace unlocked")
             return reply
+
+    @app.post("/api/extend")
+    async def extend_session(request: Request):
+        token = require(request, True)
+        unlocked[token] = clock() + SESSION_SECONDS
+        reply = JSONResponse({"unlocked": True, "remaining": SESSION_SECONDS}, headers=HEADER)
+        reply.set_cookie(COOKIE, token, httponly=True, secure=True, samesite="strict", max_age=SESSION_SECONDS)
+        log.info("Terminal workspace session extended")
+        return reply
 
     @app.post("/api/lock")
     async def lock(request: Request):

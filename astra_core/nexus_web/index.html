@@ -74,10 +74,13 @@
             <span id="core-status-text">Connecting…</span>
           </div>
 
-          <button type="button" class="topbar-btn" id="session-btn" aria-label="Admin session status">
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg>
-            <span id="session-btn-label">Locked</span>
-          </button>
+          <div class="session-controls">
+            <button type="button" class="topbar-btn" id="session-btn" aria-label="Admin session status">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg>
+              <span id="session-btn-label">Locked</span>
+            </button>
+            <button type="button" class="topbar-btn extend-btn" id="session-extend-btn" title="Reset admin timer back to 60 minutes without losing edits" aria-label="Extend admin session by 60 minutes" hidden>+60m</button>
+          </div>
 
           <button type="button" class="icon-btn badge-btn" id="alerts-btn" aria-label="Priority alerts" aria-expanded="false">
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 01-3.46 0"/></svg>
@@ -154,7 +157,7 @@
         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
       </button>
     </div>
-    <p class="dialog-desc">Enter the ASTRA master password to unlock administration controls for 30 minutes. Unsaved local edits are preserved.</p>
+    <p class="dialog-desc">Enter the ASTRA master password to unlock administration controls for 60 minutes. Unsaved local edits are preserved.</p>
     <form id="unlock-form" class="apex-form">
       <label class="field-label">
         <span>Master Password</span>
