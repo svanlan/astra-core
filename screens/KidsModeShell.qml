@@ -21,7 +21,10 @@ Item {
 
     readonly property var juniorData: (core && core.juniorState) ? core.juniorState : ({})
     readonly property var profile: juniorData.profile || ({})
-    readonly property var stories: juniorData.stories || []
+    readonly property var allMedia: juniorData.stories || []
+    readonly property var stories: allMedia.filter(x => (x.media_type || "bedtime") === "bedtime")
+    readonly property var musicItems: allMedia.filter(x => x.media_type === "music")
+    readonly property var videoItems: allMedia.filter(x => x.media_type === "video")
     readonly property var calmingSounds: juniorData.calming_sounds || []
     readonly property var approvedPlex: juniorData.approved_plex || []
     readonly property var artworks: juniorData.artworks || []
@@ -59,6 +62,13 @@ Item {
     }
 
     onActiveViewChanged: {
+        if (activeView === "watch") {
+            listenScreen.stopAudio()
+            bedtimeScreen.stopAudio()
+        } else if (activeView === "bedtime") {
+            listenScreen.stopAudio()
+            watchScreen.stopVideo()
+        }
         if (core && core.refreshJuniorState && (activeView === "bedtime" || activeView === "listen" || activeView === "mystuff" || activeView === "watch")) {
             core.refreshJuniorState()
         }
@@ -71,6 +81,26 @@ Item {
     }
 
     function openStoryInBedtime(story) {
+        if (!story) return
+        const mt = story.media_type || "bedtime"
+        if (mt === "music") {
+            bedtimeScreen.stopAudio()
+            watchScreen.stopVideo()
+            activeView = "listen"
+            listenScreen.activeTab = "music"
+            listenScreen.playTrack(story)
+            return
+        }
+        if (mt === "video") {
+            bedtimeScreen.stopAudio()
+            listenScreen.stopAudio()
+            activeView = "watch"
+            watchScreen.activeTab = "movies"
+            watchScreen.playUploadedVideo(story)
+            return
+        }
+        listenScreen.stopAudio()
+        watchScreen.stopVideo()
         activeView = "bedtime"
         bedtimeScreen.playStory(story)
     }
@@ -501,23 +531,20 @@ Item {
                     }
                 }
 
-                // ---- 4. MY STUFF & LISTEN VIEWS (Saved Drawings + Bedtime Stories) ----
+                // ---- 4. MY STUFF VIEW (Saved Drawings + Uploaded Songs, Stories & Movies) ----
                 Rectangle {
-                    anchors.fill: parent; visible: kids.activeView === "mystuff" || kids.activeView === "listen"; radius: 24
+                    anchors.fill: parent; visible: kids.activeView === "mystuff"; radius: 24
                     color: Qt.rgba(0.06, 0.10, 0.22, 0.84); border.width: 1.5; border.color: Qt.rgba(0.6, 0.8, 1.0, 0.35)
                     ColumnLayout {
                         anchors.fill: parent; anchors.margins: 20; spacing: 12
                         RowLayout {
                             Layout.fillWidth: true
                             Text {
-                                text: kids.activeView === "listen"
-                                    ? "Listen — Bedtime Stories & Audio"
-                                    : (kids.childName + "'s Saved Art & Stories")
+                                text: kids.childName + "'s Saved Art & Media"
                                 color: "#F9A8D4"; font.family: Theme.display; font.pixelSize: 24; font.bold: true
                             }
                             Item { Layout.fillWidth: true }
                             Rectangle {
-                                visible: kids.activeView === "mystuff"
                                 implicitHeight: 38; implicitWidth: 148; radius: 19
                                 color: "#F59E0B"; border.width: 1.5; border.color: "#FDE68A"
                                 Text { anchors.centerIn: parent; text: "🎨 New Drawing"; color: "#111827"; font.bold: true; font.pixelSize: 13 }
@@ -528,10 +555,9 @@ Item {
                             Layout.fillWidth: true; Layout.fillHeight: true; clip: true
                             cellWidth: 240; cellHeight: 210
                             model: {
-                                if (kids.activeView === "listen") return kids.stories
                                 const combined = []
                                 for (let a of (kids.artworks || [])) combined.push(Object.assign({ _itemKind: "art" }, a))
-                                for (let s of (kids.stories || [])) combined.push(Object.assign({ _itemKind: "story" }, s))
+                                for (let s of (kids.allMedia || [])) combined.push(Object.assign({ _itemKind: "media" }, s))
                                 return combined
                             }
                             delegate: Item {
@@ -539,6 +565,7 @@ Item {
                                 required property int index
                                 width: 224; height: 194
                                 readonly property bool isArt: modelData._itemKind === "art"
+                                readonly property string mediaType: modelData.media_type || "bedtime"
                                 readonly property string imgSrc: {
                                     const raw = isArt ? (modelData.image_url || "") : (modelData.cover_url || "")
                                     return (raw && kids.core && kids.core.juniorFullUrl) ? kids.core.juniorFullUrl(raw) : ""
@@ -548,10 +575,10 @@ Item {
                                     radius: 20
                                     clip: true
                                     gradient: Gradient {
-                                        GradientStop { position: 0.0; color: isArt ? "#B45309" : (index % 3 === 0 ? "#4338CA" : index % 3 === 1 ? "#9D174D" : "#0F766E") }
+                                        GradientStop { position: 0.0; color: isArt ? "#B45309" : (mediaType === "music" ? "#9D174D" : mediaType === "video" ? "#6D28D9" : "#4338CA") }
                                         GradientStop { position: 1.0; color: "#151A38" }
                                     }
-                                    border.width: 2; border.color: isArt ? "#FDE68A" : "#F9A8D4"
+                                    border.width: 2; border.color: isArt ? "#FDE68A" : (mediaType === "music" ? "#F9A8D4" : "#A5B4FC")
                                     Image {
                                         anchors.fill: parent; anchors.margins: 2
                                         visible: imgSrc.length > 0
@@ -570,17 +597,24 @@ Item {
                                     }
                                     ColumnLayout {
                                         anchors.fill: parent; anchors.margins: 12; spacing: 4
-                                        Text { visible: imgSrc.length === 0; text: isArt ? "🎨" : "📖"; font.pixelSize: 42; Layout.alignment: Qt.AlignHCenter }
+                                        Text {
+                                            visible: imgSrc.length === 0
+                                            text: isArt ? "🎨" : (mediaType === "music" ? "🎵" : mediaType === "video" ? "🎬" : "📖")
+                                            font.pixelSize: 42; Layout.alignment: Qt.AlignHCenter
+                                        }
                                         Item { Layout.fillHeight: true }
                                         Text {
                                             Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter
-                                            text: modelData.title || (isArt ? "My Drawing" : "Story")
+                                            text: modelData.title || (isArt ? "My Drawing" : "Media")
                                             color: "#FFFFFF"; font.family: Theme.display; font.pixelSize: 16; font.bold: true
                                             wrapMode: Text.WordWrap; maximumLineCount: 2; elide: Text.ElideRight
                                         }
                                         Text {
                                             Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter
-                                            text: isArt ? "🎨 Saved Drawing" : (modelData.description || "Tap to listen in Bedtime")
+                                            text: isArt ? "🎨 Saved Drawing"
+                                                : (mediaType === "music" ? "🎵 Song — Tap to Listen"
+                                                   : mediaType === "video" ? "🎬 Movie — Tap to Watch"
+                                                   : "📖 Bedtime Story")
                                             color: isArt ? "#FDE68A" : "#CBD5F5"; font.pixelSize: 11; elide: Text.ElideRight; maximumLineCount: 1
                                         }
                                     }
@@ -597,16 +631,41 @@ Item {
                     }
                 }
 
-                // ---- 5. WATCH VIEW (In-Window Signed-In YouTube + Approved Plex) ----
+                // ---- 4B. DEDICATED LISTEN MUSIC & AUDIO PLAYER VIEW ----
+                KidsListenScreen {
+                    id: listenScreen
+                    anchors.fill: parent
+                    visible: kids.activeView === "listen"
+                    core: kids.core
+                    musicItems: kids.musicItems
+                    bedtimeStories: kids.stories
+                    onBackRequested: kids.activeView = "home"
+                    onPlaybackStarted: {
+                        bedtimeScreen.stopAudio()
+                        watchScreen.stopVideo()
+                    }
+                }
+
+                // ---- 5. WATCH VIEW (In-Window Signed-In YouTube + Approved Plex + Uploaded Movies) ----
                 KidsWatchScreen {
+                    id: watchScreen
                     anchors.fill: parent
                     visible: kids.activeView === "watch"
                     core: kids.core
                     profile: kids.profile
                     approvedPlex: kids.approvedPlex
+                    uploadedVideos: kids.videoItems
                     overlayBlocking: kids.overlayBlocking || kids.pinModalOpen || Boolean(kids.viewingArtwork) || !kids.visible
                     onBackRequested: kids.activeView = "home"
-                    onOpenPlexItemRequested: item => kids.openPlexItemRequested(item)
+                    onOpenPlexItemRequested: item => {
+                        listenScreen.stopAudio()
+                        bedtimeScreen.stopAudio()
+                        kids.openPlexItemRequested(item)
+                    }
+                    onVideoPlaybackStarted: {
+                        listenScreen.stopAudio()
+                        bedtimeScreen.stopAudio()
+                    }
                 }
 
                 // ---- 5B. GAMES ARCADE VIEW (5 Native 60fps Touch Games) ----

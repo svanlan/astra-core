@@ -52,7 +52,7 @@
         el("div", { class: "view-header" },
           el("div", {},
             el("h2", { class: "view-title" }, "ASTRA-KIDS (PROJECT JUNIOR)"),
-            el("p", { class: "view-sub" }, "Remote Kids Mode switching, JUNIOR parental controls, and local Bedtime Story Library")
+            el("p", { class: "view-sub" }, "Remote Kids Mode switching, JUNIOR parental controls, and local Media Upload & Library (Bedtime, Listen & Watch)")
           ),
           el("div", { class: "view-header-actions" },
             el("button", { type: "button", class: "btn-primary btn-sm", onClick: load }, "Refresh")
@@ -187,50 +187,106 @@
         )
       );
 
-      // 3. Bedtime Story Library (Upload + Manage + Preview + Reorder + Delete)
-      const stTitleIn = el("input", { class: "apex-input", placeholder: "e.g. Jensen's First Lamborghini" });
-      const stDescIn = el("input", { class: "apex-input", placeholder: "Short story description" });
-      const stAudioIn = el("input", { class: "apex-input", type: "file", accept: ".mp3,.wav,.m4a,audio/*" });
+      // 3. Unified Media Upload & Library (Bedtime Stories, Listen Music/Songs & Watch Movies/Videos)
+      const MEDIA_TYPES = [
+        { value: "bedtime", label: "🌙 Bedtime Story (Bedtime)", short: "Bedtime", icon: "📖", pill: "warn" },
+        { value: "music",   label: "🎵 Music / Song (Listen)",   short: "Listen (Music)", icon: "🎵", pill: "ok" },
+        { value: "video",   label: "🎬 Movie / Video (Watch)",   short: "Watch (Movie)", icon: "🎬", pill: "ok" },
+      ];
+      const metaForType = (t) => MEDIA_TYPES.find((m) => m.value === t) || MEDIA_TYPES[0];
+
+      const stTitleIn = el("input", { class: "apex-input", placeholder: "e.g. Jensen's First Lamborghini or Favorite Song" });
+      const stTypeIn = el("select", { class: "apex-input" },
+        ...MEDIA_TYPES.map((m) => el("option", { value: m.value }, m.label))
+      );
+      const stDescIn = el("input", { class: "apex-input", placeholder: "Artist, short description, or notes" });
+      const stAudioIn = el("input", { class: "apex-input", type: "file", accept: ".mp3,.wav,.m4a,.mp4,.m4v,.mov,.webm,audio/*,video/*" });
       const stCoverIn = el("input", { class: "apex-input", type: "file", accept: ".jpg,.jpeg,.png,.webp,image/*" });
       const stPubChk = el("input", { type: "checkbox" }); stPubChk.checked = true;
       const uploadStatus = el("span", { class: "mono-muted" }, "");
+
+      stAudioIn.addEventListener("change", () => {
+        const f = stAudioIn.files && stAudioIn.files[0];
+        if (!f) return;
+        const lower = f.name.toLowerCase();
+        if (lower.endsWith(".mp4") || lower.endsWith(".m4v") || lower.endsWith(".mov") || lower.endsWith(".webm")) {
+          stTypeIn.value = "video";
+        }
+        if (!stTitleIn.value.trim()) {
+          stTitleIn.value = f.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").trim();
+        }
+      });
+
+      function uploadBinaryMedia(file, qs, onProgress) {
+        return new Promise((resolve, reject) => {
+          const xhr = new XMLHttpRequest();
+          xhr.open("POST", `/nexus-api/junior/media/upload?${qs.toString()}`, true);
+          xhr.withCredentials = true;
+          xhr.setRequestHeader("Content-Type", "application/octet-stream");
+          xhr.upload.onprogress = (ev) => {
+            if (ev.lengthComputable && onProgress) {
+              onProgress(Math.round((ev.loaded / ev.total) * 100));
+            }
+          };
+          xhr.onload = () => {
+            try {
+              const parsed = JSON.parse(xhr.responseText || "{}");
+              if (xhr.status >= 200 && xhr.status < 300) resolve(parsed);
+              else reject(new Error(parsed?.error?.message || parsed?.detail || `Upload failed (HTTP ${xhr.status})`));
+            } catch {
+              if (xhr.status >= 200 && xhr.status < 300) resolve({ ok: true });
+              else reject(new Error(`Upload failed (HTTP ${xhr.status})`));
+            }
+          };
+          xhr.onerror = () => reject(new Error("Network error during upload."));
+          xhr.send(file);
+        });
+      }
 
       const uploadBtn = el("button", {
         type: "button",
         class: "btn-primary btn-sm",
         onClick: async () => {
-          const audioFile = stAudioIn.files && stAudioIn.files[0];
-          if (!stTitleIn.value.trim() || !audioFile) {
-            N().toast("Enter a story title and choose an MP3, WAV, or M4A recording.", true);
+          const mediaFile = stAudioIn.files && stAudioIn.files[0];
+          if (!stTitleIn.value.trim() || !mediaFile) {
+            N().toast("Enter a title and choose an audio (MP3/WAV/M4A) or video (MP4/MOV/WEBM) file.", true);
             return;
           }
           uploadBtn.disabled = true;
-          uploadStatus.textContent = "Uploading recording…";
+          uploadStatus.textContent = "Uploading media… 0%";
           try {
-            const payload = {
+            const qs = new URLSearchParams({
               title: stTitleIn.value.trim(),
               description: stDescIn.value.trim(),
-              published: stPubChk.checked,
-              assigned_terminals: [],
-              audio_filename: audioFile.name,
-              audio_base64: await fileToBase64(audioFile),
-            };
+              filename: mediaFile.name,
+              media_type: stTypeIn.value || "bedtime",
+              published: stPubChk.checked ? "1" : "0",
+            });
+            const uploaded = await uploadBinaryMedia(mediaFile, qs, (pct) => {
+              uploadStatus.textContent = pct < 100 ? `Uploading media… ${pct}%` : "Processing media…";
+            });
             const coverFile = stCoverIn.files && stCoverIn.files[0];
-            if (coverFile) {
-              payload.cover_filename = coverFile.name;
-              payload.cover_base64 = await fileToBase64(coverFile);
+            if (coverFile && uploaded?.story?.id) {
+              uploadStatus.textContent = "Uploading cover artwork…";
+              await N().api(`/nexus-api/junior/stories/${encodeURIComponent(uploaded.story.id)}`, {
+                method: "POST",
+                body: {
+                  cover_filename: coverFile.name,
+                  cover_base64: await fileToBase64(coverFile),
+                },
+              });
             }
-            await N().api("/nexus-api/junior/stories", { method: "POST", body: payload });
-            N().toast(`Uploaded story "${payload.title}".`);
+            const meta = metaForType(stTypeIn.value);
+            N().toast(`Uploaded "${stTitleIn.value.trim()}" to ${meta.short}.`);
             load();
           } catch (ex) {
             uploadStatus.textContent = ex?.message || "Upload failed.";
-            N().toast(ex?.message || "Story upload failed.", true);
+            N().toast(ex?.message || "Media upload failed.", true);
           } finally {
             uploadBtn.disabled = false;
           }
         },
-      }, "Upload Bedtime Story");
+      }, "Upload Media");
 
       const moveStory = async (idx, dir) => {
         const ids = stories.map((s) => s.id);
@@ -241,55 +297,138 @@
         load();
       };
 
+      const countByType = (t) => stories.filter((s) => (s.media_type || "bedtime") === t).length;
+      let activeMediaFilter = "all";
+      const mediaListHost = el("div", {});
+
+      function renderMediaList() {
+        mediaListHost.textContent = "";
+        const filtered = activeMediaFilter === "all"
+          ? stories
+          : stories.filter((s) => (s.media_type || "bedtime") === activeMediaFilter);
+
+        if (!filtered.length) {
+          mediaListHost.appendChild(el("p", { class: "mono-muted" },
+            stories.length
+              ? "No uploaded items in this category yet. You can change any existing item's type below or upload a new file above."
+              : "No media uploaded yet. Upload an MP3 song, bedtime story, or MP4 movie above to build Jensen's library."
+          ));
+          return;
+        }
+
+        mediaListHost.appendChild(
+          el("div", { class: "feed-list" }, ...filtered.map((s) => {
+            const idx = stories.findIndex((x) => x.id === s.id);
+            const curType = s.media_type || "bedtime";
+            const meta = metaForType(curType);
+            const typeSelect = el("select", {
+              class: "apex-input",
+              style: "width:auto;min-width:190px;padding:4px 8px;font-size:12px",
+              onChange: async () => {
+                const nextType = typeSelect.value;
+                typeSelect.disabled = true;
+                try {
+                  await N().api(`/nexus-api/junior/stories/${encodeURIComponent(s.id)}`, {
+                    method: "POST",
+                    body: { media_type: nextType },
+                  });
+                  const nm = metaForType(nextType);
+                  N().toast(`Moved "${s.title}" to ${nm.short}.`);
+                  load();
+                } catch (ex) {
+                  N().toast(ex?.message || "Could not update media type.", true);
+                  typeSelect.value = curType;
+                  typeSelect.disabled = false;
+                }
+              },
+            }, ...MEDIA_TYPES.map((m) => {
+              const opt = el("option", { value: m.value }, m.label);
+              if (m.value === curType) opt.selected = true;
+              return opt;
+            }));
+
+            return el("div", { class: "feed-item", style: "align-items:center;gap:12px;flex-wrap:wrap" },
+              s.nexus_cover_url
+                ? el("img", { src: s.nexus_cover_url, alt: s.title, style: "width:54px;height:54px;object-fit:cover;border-radius:10px" })
+                : el("div", { style: "width:54px;height:54px;border-radius:10px;background:rgba(128,222,244,0.14);display:grid;place-items:center;font-weight:700;font-size:22px" }, meta.icon),
+              el("div", { class: "feed-item-main", style: "min-width:220px" },
+                el("div", { class: "feed-item-title" },
+                  s.title, " ",
+                  N().statusPill(meta.short, meta.pill), " ",
+                  N().statusPill(s.published ? "Published" : "Draft", s.published ? "ok" : "muted")
+                ),
+                el("div", { class: "feed-item-meta" }, `${fmtDur(s.duration_sec)} · ${s.description || "No description"}`),
+                s.is_video
+                  ? el("video", { controls: "true", preload: "none", src: s.nexus_media_url || s.nexus_audio_url, style: "max-height:90px;margin-top:6px;max-width:240px;border-radius:8px;background:#000" })
+                  : el("audio", { controls: "true", preload: "none", src: s.nexus_audio_url, style: "height:32px;margin-top:6px;max-width:300px" })
+              ),
+              el("div", { class: "cc-att-actions", style: "display:flex;align-items:center;gap:6px;flex-wrap:wrap" },
+                typeSelect,
+                el("button", { type: "button", class: "btn-ghost btn-xs", disabled: idx <= 0, onClick: () => moveStory(idx, -1) }, "↑"),
+                el("button", { type: "button", class: "btn-ghost btn-xs", disabled: idx < 0 || idx >= stories.length - 1, onClick: () => moveStory(idx, 1) }, "↓"),
+                el("button", {
+                  type: "button", class: "btn-ghost btn-xs",
+                  onClick: async () => {
+                    await N().api(`/nexus-api/junior/stories/${encodeURIComponent(s.id)}`, { method: "POST", body: { published: !s.published } });
+                    load();
+                  },
+                }, s.published ? "Unpublish" : "Publish"),
+                el("button", {
+                  type: "button", class: "btn-ghost btn-xs",
+                  onClick: async () => {
+                    await N().api(`/nexus-api/junior/stories/${encodeURIComponent(s.id)}`, { method: "DELETE" });
+                    N().toast(`Deleted "${s.title}".`);
+                    load();
+                  },
+                }, "Delete")
+              )
+            );
+          }))
+        );
+      }
+
+      const filterBtns = [
+        { k: "all",     l: `All (${stories.length})` },
+        { k: "bedtime", l: `🌙 Bedtime (${countByType("bedtime")})` },
+        { k: "music",   l: `🎵 Music (${countByType("music")})` },
+        { k: "video",   l: `🎬 Movies (${countByType("video")})` },
+      ];
+      const filterBar = el("div", { style: "display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px" });
+      function drawFilterBar() {
+        filterBar.textContent = "";
+        filterBtns.forEach((fb) => {
+          filterBar.appendChild(el("button", {
+            type: "button",
+            class: activeMediaFilter === fb.k ? "btn-primary btn-xs" : "btn-ghost btn-xs",
+            onClick: () => { activeMediaFilter = fb.k; drawFilterBar(); renderMediaList(); },
+          }, fb.l));
+        });
+      }
+      drawFilterBar();
+      renderMediaList();
+
       root.appendChild(
         el("section", { class: "glass-card" },
           el("div", { class: "card-head" },
-            el("div", {}, el("h3", { class: "card-title" }, `Bedtime Story Library (${stories.length})`), el("span", { class: "card-subtitle" }, "Upload MP3, WAV, or M4A recordings with optional cover art — played directly on ASTRA-KIDS"))
+            el("div", {},
+              el("h3", { class: "card-title" }, `Media Upload & Library (${stories.length})`),
+              el("span", { class: "card-subtitle" }, "Upload MP3/WAV/M4A songs & bedtime stories or MP4/MOV/WEBM movies — pick where each appears, or re-categorize existing uploads anytime")
+            )
           ),
           el("div", { style: "display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-bottom:10px" },
-            el("label", {}, "Story Title", stTitleIn),
-            el("label", {}, "Description", stDescIn),
-            el("label", {}, "Audio Recording (MP3 / WAV / M4A)", stAudioIn),
-            el("label", {}, "Optional Cover Art (JPG / PNG / WEBP)", stCoverIn)
+            el("label", {}, "Title", stTitleIn),
+            el("label", {}, "Destination / Media Type", stTypeIn),
+            el("label", {}, "Description / Artist", stDescIn),
+            el("label", {}, "Media File (MP3/WAV/M4A/MP4/MOV/WEBM)", stAudioIn),
+            el("label", {}, "Optional Cover Art (JPG/PNG/WEBP)", stCoverIn)
           ),
-          el("div", { style: "display:flex;align-items:center;gap:14px;margin-bottom:16px" },
+          el("div", { style: "display:flex;align-items:center;gap:14px;margin-bottom:14px;flex-wrap:wrap" },
             el("label", { style: "display:inline-flex;align-items:center;gap:6px" }, stPubChk, "Published immediately"),
             uploadBtn,
             uploadStatus
           ),
-          stories.length
-            ? el("div", { class: "feed-list" }, ...stories.map((s, idx) =>
-                el("div", { class: "feed-item", style: "align-items:center;gap:12px" },
-                  s.nexus_cover_url
-                    ? el("img", { src: s.nexus_cover_url, alt: s.title, style: "width:54px;height:54px;object-fit:cover;border-radius:10px" })
-                    : el("div", { style: "width:54px;height:54px;border-radius:10px;background:rgba(128,222,244,0.14);display:grid;place-items:center;font-weight:700" }, "📖"),
-                  el("div", { class: "feed-item-main" },
-                    el("div", { class: "feed-item-title" }, s.title, " ", N().statusPill(s.published ? "Published" : "Draft", s.published ? "ok" : "muted")),
-                    el("div", { class: "feed-item-meta" }, `${fmtDur(s.duration_sec)} · ${s.description || "No description"}`),
-                    el("audio", { controls: "true", preload: "none", src: s.nexus_audio_url, style: "height:32px;margin-top:6px;max-width:300px" })
-                  ),
-                  el("div", { class: "cc-att-actions" },
-                    el("button", { type: "button", class: "btn-ghost btn-xs", disabled: idx === 0, onClick: () => moveStory(idx, -1) }, "↑"),
-                    el("button", { type: "button", class: "btn-ghost btn-xs", disabled: idx === stories.length - 1, onClick: () => moveStory(idx, 1) }, "↓"),
-                    el("button", {
-                      type: "button", class: "btn-ghost btn-xs",
-                      onClick: async () => {
-                        await N().api(`/nexus-api/junior/stories/${encodeURIComponent(s.id)}`, { method: "POST", body: { published: !s.published } });
-                        load();
-                      },
-                    }, s.published ? "Unpublish" : "Publish"),
-                    el("button", {
-                      type: "button", class: "btn-ghost btn-xs",
-                      onClick: async () => {
-                        await N().api(`/nexus-api/junior/stories/${encodeURIComponent(s.id)}`, { method: "DELETE" });
-                        N().toast(`Deleted "${s.title}".`);
-                        load();
-                      },
-                    }, "Delete")
-                  )
-                )
-              ))
-            : el("p", { class: "mono-muted" }, "No bedtime stories uploaded yet. Record an MP3, WAV, or M4A above to build Jensen's library.")
+          filterBar,
+          mediaListHost
         )
       );
 

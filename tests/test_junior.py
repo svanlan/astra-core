@@ -222,6 +222,44 @@ class JuniorStoreTests(unittest.TestCase):
         self.assertEqual(play_res["action"]["type"], "play_bedtime_story")
         self.assertEqual(play_res["action"]["story"]["title"], "Jensen's First Lamborghini")
 
+    def test_media_types_and_recategorization_without_reupload(self) -> None:
+        song = self.store.create_story(
+            title="Rocket Dance Party",
+            description="Jensen's favorite song",
+            audio_bytes=_make_wav_bytes(1.0),
+            audio_ext=".wav",
+            published=True,
+            media_type="music",
+        )
+        self.assertEqual(song["media_type"], "music")
+        self.assertFalse(song["is_video"])
+
+        # Existing default bedtime upload can be recategorized without re-uploading audio
+        orig = self.store.create_story(
+            title="Space Beats",
+            description="Uploaded originally to bedtime",
+            audio_bytes=_make_wav_bytes(1.0),
+            audio_ext=".wav",
+            published=True,
+        )
+        self.assertEqual(orig["media_type"], "bedtime")
+        orig_file = orig["audio_file"]
+        moved = self.store.update_story(orig["id"], media_type="music")
+        self.assertEqual(moved["media_type"], "music")
+        self.assertEqual(moved["audio_file"], orig_file)
+
+        # Video upload sets is_video and media_type='video'
+        vid = self.store.create_story(
+            title="Home Race Video",
+            description="Track day clip",
+            audio_bytes=b"\x00\x00\x00\x18ftypmp42",
+            audio_ext=".mp4",
+            published=True,
+            media_type="video",
+        )
+        self.assertEqual(vid["media_type"], "video")
+        self.assertTrue(vid["is_video"])
+
 
 if __name__ == "__main__":
     unittest.main()

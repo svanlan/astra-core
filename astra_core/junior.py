@@ -73,9 +73,13 @@ def _extract_calming_youtube_audio(video_id: str) -> tuple[str, dict, str]:
     return stream_url, headers, mime_map.get(ext, "audio/mp4")
 
 AUDIO_EXTS = {".mp3": "audio/mpeg", ".wav": "audio/wav", ".m4a": "audio/mp4"}
+VIDEO_EXTS = {".mp4": "video/mp4", ".m4v": "video/mp4", ".mov": "video/quicktime", ".webm": "video/webm"}
+MEDIA_EXTS = {**AUDIO_EXTS, **VIDEO_EXTS}
+VALID_MEDIA_TYPES = {"bedtime", "music", "video"}
 COVER_EXTS = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp"}
-MAX_AUDIO_BYTES = 120 * 1024 * 1024  # 120 MB
-MAX_COVER_BYTES = 8 * 1024 * 1024    # 8 MB
+MAX_AUDIO_BYTES = 120 * 1024 * 1024           # 120 MB (JSON base64)
+MAX_MEDIA_STREAM_BYTES = 2 * 1024 * 1024 * 1024  # 2 GB (streaming binary upload)
+MAX_COVER_BYTES = 8 * 1024 * 1024             # 8 MB
 
 ALL_KIDS_APPS = [
     "games", "watch", "listen", "learn", "create",
@@ -200,10 +204,14 @@ class JuniorStore:
                     sort_order INTEGER NOT NULL DEFAULT 0,
                     published INTEGER NOT NULL DEFAULT 1,
                     assigned_terminals_json TEXT NOT NULL DEFAULT '[]',
+                    media_type TEXT NOT NULL DEFAULT 'bedtime',
                     created_at TEXT NOT NULL,
                     updated_at TEXT NOT NULL
                 )
             """)
+            cols = {r[1] for r in db.execute("PRAGMA table_info(bedtime_stories)").fetchall()}
+            if "media_type" not in cols:
+                db.execute("ALTER TABLE bedtime_stories ADD COLUMN media_type TEXT NOT NULL DEFAULT 'bedtime'")
             db.execute("""
                 CREATE TABLE IF NOT EXISTS kids_artworks (
                     id TEXT PRIMARY KEY,
@@ -306,10 +314,16 @@ class JuniorStore:
                     continue
             asig = self._sign_media(r["id"], "audio")
             csig = self._sign_media(r["id"], "cover")
+            mtype = str(r["media_type"] if "media_type" in r.keys() else "bedtime").strip().lower()
+            if mtype not in VALID_MEDIA_TYPES:
+                mtype = "bedtime"
+            is_video = Path(str(r["audio_file"] or "")).suffix.lower() in VIDEO_EXTS
             items.append({
                 "id": r["id"],
                 "title": r["title"],
                 "description": r["description"],
+                "media_type": mtype,
+                "is_video": is_video,
                 "audio_file": r["audio_file"],
                 "cover_file": r["cover_file"],
                 "duration_sec": float(r["duration_sec"] or 0),
@@ -319,8 +333,10 @@ class JuniorStore:
                 "created_at": r["created_at"],
                 "updated_at": r["updated_at"],
                 "audio_url": f"/v1/junior/stories/{r['id']}/audio?sig={asig}",
+                "media_url": f"/v1/junior/stories/{r['id']}/audio?sig={asig}",
                 "cover_url": f"/v1/junior/stories/{r['id']}/cover?sig={csig}" if r["cover_file"] else "",
                 "nexus_audio_url": f"/nexus-api/junior/stories/{r['id']}/audio",
+                "nexus_media_url": f"/nexus-api/junior/stories/{r['id']}/audio",
                 "nexus_cover_url": f"/nexus-api/junior/stories/{r['id']}/cover" if r["cover_file"] else "",
             })
         return items
@@ -330,11 +346,50 @@ class JuniorStore:
 
     def create_story(self, title: str, description: str, audio_bytes: bytes, audio_ext: str,
                      cover_bytes: bytes | None = None, cover_ext: str = "",
-                     published: bool = True, assigned_terminals: list[str] | None = None) -> dict:
+                     published: bool = True, assigned_terminals: list[str] | None = None,
+                     media_type: str = "bedtime") -> dict:
         sid = "story_" + uuid4().hex[:12]
         audio_name = f"{sid}{audio_ext}"
         audio_path = self.storage_dir / audio_name
         audio_path.write_bytes(audio_bytes)
+        return self._finalize_media_record(
+            sid=sid,
+            title=title,
+            description=description,
+            audio_name=audio_name,
+            audio_path=audio_path,
+            cover_bytes=cover_bytes,
+            cover_ext=cover_ext,
+            published=published,
+            assigned_terminals=assigned_terminals,
+            media_type=media_type,
+        )
+
+    def create_story_from_staged(self, sid: str, title: str, description: str,
+                                 audio_name: str, audio_path: Path,
+                                 published: bool = True, assigned_terminals: list[str] | None = None,
+                                 media_type: str = "bedtime") -> dict:
+        return self._finalize_media_record(
+            sid=sid,
+            title=title,
+            description=description,
+            audio_name=audio_name,
+            audio_path=audio_path,
+            cover_bytes=None,
+            cover_ext="",
+            published=published,
+            assigned_terminals=assigned_terminals,
+            media_type=media_type,
+        )
+
+    def _finalize_media_record(self, sid: str, title: str, description: str,
+                               audio_name: str, audio_path: Path,
+                               cover_bytes: bytes | None = None, cover_ext: str = "",
+                               published: bool = True, assigned_terminals: list[str] | None = None,
+                               media_type: str = "bedtime") -> dict:
+        mtype = str(media_type or "bedtime").strip().lower()
+        if mtype not in VALID_MEDIA_TYPES:
+            mtype = "bedtime"
         duration = detect_audio_duration(audio_path)
 
         cover_name = ""
@@ -347,24 +402,25 @@ class JuniorStore:
             max_order = db.execute("SELECT COALESCE(MAX(sort_order), -1) FROM bedtime_stories").fetchone()[0]
             db.execute(
                 """INSERT INTO bedtime_stories
-                   (id, title, description, audio_file, cover_file, duration_sec, sort_order, published, assigned_terminals_json, created_at, updated_at)
-                   VALUES(?,?,?,?,?,?,?,?,?,?,?)""",
+                   (id, title, description, audio_file, cover_file, duration_sec, sort_order, published, assigned_terminals_json, media_type, created_at, updated_at)
+                   VALUES(?,?,?,?,?,?,?,?,?,?,?,?)""",
                 (sid, title.strip()[:120], description.strip()[:500], audio_name, cover_name,
                  duration, int(max_order) + 1, 1 if published else 0,
-                 json.dumps(assigned_terminals or []), stamp, stamp),
+                 json.dumps(assigned_terminals or []), mtype, stamp, stamp),
             )
         return self.get_story(sid)
 
     def update_story(self, story_id: str, title: str | None = None, description: str | None = None,
                      published: bool | None = None, assigned_terminals: list[str] | None = None,
                      audio_bytes: bytes | None = None, audio_ext: str = "",
-                     cover_bytes: bytes | None = None, cover_ext: str = "") -> dict | None:
+                     cover_bytes: bytes | None = None, cover_ext: str = "",
+                     media_type: str | None = None) -> dict | None:
         existing = self.get_story(story_id)
         if not existing:
             return None
         audio_name = existing["audio_file"]
         duration = existing["duration_sec"]
-        if audio_bytes and audio_ext in AUDIO_EXTS:
+        if audio_bytes and audio_ext in MEDIA_EXTS:
             old_p = self.storage_dir / audio_name
             audio_name = f"{story_id}_{secrets.token_hex(4)}{audio_ext}"
             new_p = self.storage_dir / audio_name
@@ -378,10 +434,15 @@ class JuniorStore:
                 (self.storage_dir / cover_name).unlink(missing_ok=True)
             cover_name = f"{story_id}_cover_{secrets.token_hex(4)}{cover_ext}"
             (self.storage_dir / cover_name).write_bytes(cover_bytes)
+        next_type = existing.get("media_type", "bedtime")
+        if media_type is not None:
+            cand = str(media_type).strip().lower()
+            if cand in VALID_MEDIA_TYPES:
+                next_type = cand
         with self._db() as db:
             db.execute(
                 """UPDATE bedtime_stories
-                   SET title=?, description=?, audio_file=?, cover_file=?, duration_sec=?, published=?, assigned_terminals_json=?, updated_at=?
+                   SET title=?, description=?, audio_file=?, cover_file=?, duration_sec=?, published=?, assigned_terminals_json=?, media_type=?, updated_at=?
                    WHERE id=?""",
                 (
                     (title.strip()[:120] if title is not None else existing["title"]),
@@ -389,6 +450,7 @@ class JuniorStore:
                     audio_name, cover_name, duration,
                     1 if (existing["published"] if published is None else published) else 0,
                     json.dumps(existing["assigned_terminals"] if assigned_terminals is None else assigned_terminals),
+                    next_type,
                     _now_iso(), story_id,
                 ),
             )
@@ -870,7 +932,7 @@ def install_junior_routes(app, store_path: Path, terminals: dict, identity, requ
         fpath = (junior.storage_dir / story["audio_file"]).resolve()
         if not str(fpath).startswith(str(junior.storage_dir.resolve())) or not fpath.is_file():
             return Response(status_code=404)
-        return FileResponse(fpath, media_type=AUDIO_EXTS.get(fpath.suffix.lower(), "audio/mpeg"), headers={"Cache-Control": "private, no-store"})
+        return FileResponse(fpath, media_type=MEDIA_EXTS.get(fpath.suffix.lower(), "audio/mpeg"), headers={"Cache-Control": "private, no-store"})
 
     @app.get("/v1/junior/stories/{story_id}/cover", include_in_schema=False)
     async def terminal_story_cover(request: Request, story_id: str, sig: str = ""):
@@ -1110,6 +1172,54 @@ def install_junior_routes(app, store_path: Path, terminals: dict, identity, requ
         push_kids_terminals()
         return JSONResponse({"ok": True, "profile": updated}, headers={"Cache-Control": "no-store"})
 
+    @app.post("/nexus-api/junior/media/upload", include_in_schema=False)
+    async def nexus_upload_media_stream(
+        request: Request,
+        title: str = "",
+        description: str = "",
+        filename: str = "media.mp3",
+        media_type: str = "bedtime",
+        published: str = "1",
+    ):
+        await require_admin(request)
+        clean_title = str(title or "").strip()
+        if not clean_title:
+            raise ApiError(422, "invalid_title", "Media title is required.")
+        ext = Path(str(filename or "media.mp3")).suffix.lower()
+        if ext not in MEDIA_EXTS:
+            raise ApiError(422, "invalid_media", "Supported formats: MP3, WAV, M4A, MP4, M4V, MOV, WEBM.")
+        mtype = str(media_type or "bedtime").strip().lower()
+        if mtype not in VALID_MEDIA_TYPES:
+            mtype = "video" if ext in VIDEO_EXTS else "bedtime"
+        pub = str(published or "1").strip().lower() not in ("0", "false", "no")
+
+        sid = "story_" + uuid4().hex[:12]
+        media_name = f"{sid}{ext}"
+        dest = junior.storage_dir / media_name
+        total = 0
+        try:
+            with dest.open("wb") as fh:
+                async for chunk in request.stream():
+                    if not chunk:
+                        continue
+                    total += len(chunk)
+                    if total > MAX_MEDIA_STREAM_BYTES:
+                        raise ApiError(413, "media_too_large", "Media file exceeds 2 GB limit.")
+                    fh.write(chunk)
+        except Exception:
+            dest.unlink(missing_ok=True)
+            raise
+        if total == 0:
+            dest.unlink(missing_ok=True)
+            raise ApiError(422, "invalid_media", "Uploaded media file is empty.")
+
+        story = await asyncio.to_thread(
+            junior.create_story_from_staged,
+            sid, clean_title, str(description or "").strip(), media_name, dest, pub, [], mtype,
+        )
+        push_kids_terminals()
+        return JSONResponse({"ok": True, "story": story}, headers={"Cache-Control": "no-store"})
+
     @app.post("/nexus-api/junior/stories", include_in_schema=False)
     async def nexus_create_story(request: Request):
         await require_admin(request)
@@ -1117,21 +1227,24 @@ def install_junior_routes(app, store_path: Path, terminals: dict, identity, requ
         body = await request.json()
         title = str(body.get("title") or "").strip()
         if not title:
-            raise ApiError(422, "invalid_title", "Story title is required.")
+            raise ApiError(422, "invalid_title", "Media title is required.")
         description = str(body.get("description") or "").strip()
         published = bool(body.get("published", True))
         assigned = [str(x) for x in (body.get("assigned_terminals") or [])]
         audio_b64 = str(body.get("audio_base64") or "")
         audio_name = str(body.get("audio_filename") or "story.mp3")
         ext = Path(audio_name).suffix.lower()
-        if ext not in AUDIO_EXTS:
-            raise ApiError(422, "invalid_audio", "Audio must be MP3, WAV, or M4A.")
+        if ext not in MEDIA_EXTS:
+            raise ApiError(422, "invalid_audio", "Media must be MP3, WAV, M4A, MP4, M4V, MOV, or WEBM.")
+        mtype = str(body.get("media_type") or ("video" if ext in VIDEO_EXTS else "bedtime")).strip().lower()
+        if mtype not in VALID_MEDIA_TYPES:
+            mtype = "bedtime"
         try:
             audio_bytes = base64.b64decode(audio_b64) if audio_b64 else b""
         except Exception:
-            raise ApiError(422, "invalid_audio", "Invalid audio data.") from None
+            raise ApiError(422, "invalid_audio", "Invalid media data.") from None
         if not audio_bytes or len(audio_bytes) > MAX_AUDIO_BYTES:
-            raise ApiError(413, "audio_too_large", "Audio file must be between 1 byte and 120 MB.")
+            raise ApiError(413, "audio_too_large", "Media file must be between 1 byte and 120 MB (use streaming upload for larger movies).")
         cover_bytes, cover_ext = None, ""
         cover_b64 = str(body.get("cover_base64") or "")
         if cover_b64:
@@ -1146,7 +1259,7 @@ def install_junior_routes(app, store_path: Path, terminals: dict, identity, requ
                 raise ApiError(413, "cover_too_large", "Cover artwork exceeds 8 MB.")
         story = await asyncio.to_thread(
             junior.create_story,
-            title, description, audio_bytes, ext, cover_bytes, cover_ext, published, assigned,
+            title, description, audio_bytes, ext, cover_bytes, cover_ext, published, assigned, mtype,
         )
         push_kids_terminals()
         return JSONResponse({"ok": True, "story": story}, headers={"Cache-Control": "no-store"})
@@ -1168,11 +1281,11 @@ def install_junior_routes(app, store_path: Path, terminals: dict, identity, requ
         audio_bytes, audio_ext = None, ""
         if body.get("audio_base64"):
             audio_ext = Path(str(body.get("audio_filename") or "story.mp3")).suffix.lower()
-            if audio_ext not in AUDIO_EXTS:
-                raise ApiError(422, "invalid_audio", "Audio must be MP3, WAV, or M4A.")
+            if audio_ext not in MEDIA_EXTS:
+                raise ApiError(422, "invalid_audio", "Media must be MP3, WAV, M4A, MP4, M4V, MOV, or WEBM.")
             audio_bytes = base64.b64decode(str(body["audio_base64"]))
             if len(audio_bytes) > MAX_AUDIO_BYTES:
-                raise ApiError(413, "audio_too_large", "Audio file exceeds 120 MB.")
+                raise ApiError(413, "audio_too_large", "Media file exceeds 120 MB.")
         cover_bytes, cover_ext = None, ""
         if body.get("cover_base64"):
             cover_ext = Path(str(body.get("cover_filename") or "cover.jpg")).suffix.lower()
@@ -1189,6 +1302,7 @@ def install_junior_routes(app, store_path: Path, terminals: dict, identity, requ
             assigned_terminals=body.get("assigned_terminals"),
             audio_bytes=audio_bytes, audio_ext=audio_ext,
             cover_bytes=cover_bytes, cover_ext=cover_ext,
+            media_type=body.get("media_type"),
         )
         if not story:
             raise ApiError(404, "story_not_found", "Story not found.")
@@ -1212,7 +1326,7 @@ def install_junior_routes(app, store_path: Path, terminals: dict, identity, requ
         fpath = (junior.storage_dir / story["audio_file"]).resolve()
         if not str(fpath).startswith(str(junior.storage_dir.resolve())) or not fpath.is_file():
             return Response(status_code=404)
-        return FileResponse(fpath, media_type=AUDIO_EXTS.get(fpath.suffix.lower(), "audio/mpeg"), headers={"Cache-Control": "private, no-store"})
+        return FileResponse(fpath, media_type=MEDIA_EXTS.get(fpath.suffix.lower(), "audio/mpeg"), headers={"Cache-Control": "private, no-store"})
 
     @app.get("/nexus-api/junior/stories/{story_id}/cover", include_in_schema=False)
     async def nexus_story_cover(request: Request, story_id: str):
