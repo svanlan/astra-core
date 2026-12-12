@@ -984,9 +984,8 @@ ApplicationWindow {
             relayPanel.open()
         }
         onOpenPlexItemRequested: item => {
-            window.parentSettingsOverride = true
-            const isShow = String(item?.kind || item?.type || "").toLowerCase() === "show"
-            window.openCinemaRecommendation(item, !isShow, "")
+            // Plex movies & TV shows now play natively inside ASTRA-KIDS (KidsWatchScreen)
+            // so the tablet never exits Kids Mode into standard ASTRA.
         }
     }
 

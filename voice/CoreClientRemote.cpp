@@ -524,3 +524,54 @@ void CoreClient::stopKidsSpeech()
     QJniObject::callStaticMethod<void>("org/astra/terminal/KidsSpeech", "stop", "()V");
 #endif
 }
+
+void CoreClient::loadKidsPlexEpisodes(const QString &showId)
+{
+    const QString cleanId = showId.trimmed();
+    if (!m_connected || cleanId.isEmpty()) {
+        emit kidsPlexEpisodesLoaded(cleanId, {}, QStringLiteral("Not connected to ASTRA Core."));
+        return;
+    }
+    send(QStringLiteral("/v1/media/plex/episodes/") + QString::fromUtf8(QUrl::toPercentEncoding(cleanId)),
+         {}, {}, 15000, 2 * 1024 * 1024,
+         [this, cleanId](const QByteArray &body, const QString &error) {
+             if (!error.isEmpty()) {
+                 emit kidsPlexEpisodesLoaded(cleanId, {}, error);
+                 return;
+             }
+             const auto obj = QJsonDocument::fromJson(body).object();
+             const auto status = obj.value(QStringLiteral("status")).toString();
+             const auto arr = obj.value(QStringLiteral("items")).toArray();
+             if (arr.isEmpty() && status != QStringLiteral("connected")) {
+                 emit kidsPlexEpisodesLoaded(cleanId, {}, QStringLiteral("Could not load episodes from Plex."));
+                 return;
+             }
+             emit kidsPlexEpisodesLoaded(cleanId, arr.toVariantList(), QString());
+         });
+}
+
+void CoreClient::startKidsPlexPlay(const QString &mediaId, const QString &title)
+{
+    const QString cleanId = mediaId.trimmed();
+    if (!m_connected || cleanId.isEmpty()) {
+        emit kidsPlexPlayReady(QString(), title, QStringLiteral("Not connected to ASTRA Core."));
+        return;
+    }
+    send(QStringLiteral("/v1/media/plex/play/") + QString::fromUtf8(QUrl::toPercentEncoding(cleanId)),
+         QByteArray("{}"), QByteArray("application/json"), 12000, 65536,
+         [this, title](const QByteArray &body, const QString &error) {
+             const auto obj = QJsonDocument::fromJson(body).object();
+             if (!error.isEmpty()) {
+                 const QString msg = obj.value(QStringLiteral("message")).toString();
+                 emit kidsPlexPlayReady(QString(), title, msg.isEmpty() ? error : msg);
+                 return;
+             }
+             const QString path = obj.value(QStringLiteral("path")).toString();
+             if (path.isEmpty()) {
+                 const QString msg = obj.value(QStringLiteral("message")).toString();
+                 emit kidsPlexPlayReady(QString(), title, msg.isEmpty() ? QStringLiteral("Plex could not start this video.") : msg);
+                 return;
+             }
+             emit kidsPlexPlayReady(juniorFullUrl(path), title, QString());
+         });
+}

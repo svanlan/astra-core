@@ -207,6 +207,8 @@ public:
     Q_INVOKABLE QString juniorFullUrl(const QString &path) const;
     Q_INVOKABLE void speakKids(const QString &text);
     Q_INVOKABLE void stopKidsSpeech();
+    Q_INVOKABLE void loadKidsPlexEpisodes(const QString &showId);
+    Q_INVOKABLE void startKidsPlexPlay(const QString &mediaId, const QString &title);
 
 signals:
     void clockChanged();
@@ -267,6 +269,8 @@ signals:
     void juniorStoryPlayRequested(const QVariantMap &story);
     void juniorVoiceHandled(const QString &message);
     void juniorArtworkSaved(bool ok, const QString &message);
+    void kidsPlexEpisodesLoaded(const QString &showId, const QVariantList &episodes, const QString &error);
+    void kidsPlexPlayReady(const QString &streamUrl, const QString &title, const QString &error);
 
 private:
     QVariantMap m_clockState;

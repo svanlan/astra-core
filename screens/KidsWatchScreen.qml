@@ -11,6 +11,16 @@ Rectangle {
     property var approvedPlex: []
     property var uploadedVideos: []
     property var activeVideo: null
+    property string videoStatusText: ""
+    property string videoErrorText: ""
+    property bool playerControlsVisible: true
+    // TV Show Episode Picker state (stays 100% inside ASTRA-KIDS!)
+    property var selectedShow: null
+    property var showEpisodes: []
+    property int selectedSeason: -1
+    property bool episodesLoading: false
+    property string episodesError: ""
+    property int currentEpisodeIndex: -1
     property bool overlayBlocking: false
     property string activeTab: "youtube" // youtube | plex | movies
     property bool justSynced: false
@@ -20,21 +30,145 @@ Rectangle {
     signal openPlexItemRequested(var item)
     signal videoPlaybackStarted()
 
+    readonly property var availableSeasons: {
+        const seen = {}
+        const list = []
+        for (let ep of (showEpisodes || [])) {
+            const sn = (ep.season !== undefined && ep.season !== null) ? Number(ep.season) : 1
+            if (!seen[sn]) { seen[sn] = true; list.push(sn) }
+        }
+        list.sort((a, b) => a - b)
+        return list
+    }
+
+    readonly property var filteredEpisodes: {
+        const all = showEpisodes || []
+        if (selectedSeason < 0) return all
+        return all.filter(ep => Number((ep.season !== undefined && ep.season !== null) ? ep.season : 1) === selectedSeason)
+    }
+
+    function openPlexItem(item) {
+        if (!item) return
+        const kind = String(item.kind || item.type || "movie").toLowerCase()
+        if (kind === "show") {
+            selectedShow = item
+            showEpisodes = []
+            selectedSeason = -1
+            episodesError = ""
+            episodesLoading = true
+            if (core && core.loadKidsPlexEpisodes) {
+                core.loadKidsPlexEpisodes(String(item.id || ""))
+            } else {
+                episodesLoading = false
+                episodesError = "Plex episode browser unavailable."
+            }
+            return
+        }
+        // Plex Movie: start streaming directly inside ASTRA-KIDS!
+        currentEpisodeIndex = -1
+        startPlexStream(String(item.id || ""), item.title || item.name || "Movie", item)
+    }
+
+    function playShowEpisode(ep, indexInAll) {
+        if (!ep) return
+        currentEpisodeIndex = indexInAll
+        const sNum = (ep.season !== undefined && ep.season !== null) ? ("S" + ep.season + "·E" + (ep.episode || "") + "  ") : ""
+        const showTitle = selectedShow ? ((selectedShow.title || selectedShow.name || "") + " — ") : ""
+        startPlexStream(String(ep.id || ""), showTitle + sNum + (ep.name || ep.title || "Episode"), ep)
+    }
+
+    function playNextEpisode() {
+        const eps = showEpisodes || []
+        if (currentEpisodeIndex >= 0 && currentEpisodeIndex + 1 < eps.length) {
+            playShowEpisode(eps[currentEpisodeIndex + 1], currentEpisodeIndex + 1)
+            return true
+        }
+        return false
+    }
+
+    function playRandomEpisode() {
+        const eps = showEpisodes || []
+        if (!eps.length) return
+        const pick = Math.floor(Math.random() * eps.length)
+        playShowEpisode(eps[pick], pick)
+    }
+
+    function startPlexStream(mediaId, displayTitle, metaObj) {
+        if (!mediaId) return
+        videoPlaybackStarted()
+        activeVideo = Object.assign({ title: displayTitle, _source: "plex" }, metaObj || {})
+        videoStatusText = "Starting " + displayTitle + "…"
+        videoErrorText = ""
+        playerControlsVisible = true
+        controlsAutoHide.stop()
+        moviePlayer.stop()
+        if (core && core.startKidsPlexPlay) {
+            core.startKidsPlexPlay(mediaId, displayTitle)
+        } else {
+            videoErrorText = "Plex playback unavailable."
+        }
+    }
+
     function playUploadedVideo(item) {
         if (!item) return
         videoPlaybackStarted()
-        activeVideo = item
+        currentEpisodeIndex = -1
+        activeVideo = Object.assign({ _source: "uploaded" }, item)
+        videoStatusText = "Loading…"
+        videoErrorText = ""
+        playerControlsVisible = true
         const url = (core && core.juniorFullUrl) ? core.juniorFullUrl(item.media_url || item.audio_url || "") : ""
         moviePlayer.stop()
         if (url) {
             moviePlayer.source = url
             moviePlayer.play()
+            controlsAutoHide.restart()
+        } else {
+            videoErrorText = "Video URL unavailable."
         }
     }
 
     function stopVideo() {
+        controlsAutoHide.stop()
         moviePlayer.stop()
         activeVideo = null
+        videoStatusText = ""
+        videoErrorText = ""
+    }
+
+    Connections {
+        target: watch.core
+        function onKidsPlexEpisodesLoaded(showId, episodes, error) {
+            if (!watch.selectedShow || String(watch.selectedShow.id || "") !== String(showId || "")) return
+            watch.episodesLoading = false
+            watch.episodesError = error || ""
+            watch.showEpisodes = episodes || []
+            if (watch.availableSeasons.length > 0) watch.selectedSeason = watch.availableSeasons[0]
+        }
+        function onKidsPlexPlayReady(streamUrl, title, error) {
+            if (!watch.activeVideo || watch.activeVideo._source !== "plex") return
+            if (error || !streamUrl) {
+                watch.videoStatusText = ""
+                watch.videoErrorText = error || "Could not start playback from Plex."
+                return
+            }
+            watch.videoStatusText = "Buffering…"
+            watch.videoErrorText = ""
+            moviePlayer.stop()
+            moviePlayer.source = streamUrl
+            moviePlayer.play()
+            controlsAutoHide.restart()
+        }
+    }
+
+    Timer {
+        id: controlsAutoHide
+        interval: 4500
+        onTriggered: {
+            if (moviePlayer.playbackState === MediaPlayer.PlayingState && !watch.videoErrorText) {
+                watch.playerControlsVisible = false
+            }
+        }
     }
 
     function fmtMs(ms) {
@@ -391,7 +525,8 @@ Rectangle {
                                         wrapMode: Text.WordWrap; maximumLineCount: 2; elide: Text.ElideRight
                                     }
                                     Text {
-                                        text: "▶ Tap to Watch"
+                                        text: String(modelData.kind || modelData.type || "movie").toLowerCase() === "show"
+                                            ? "📺 Tap for Episodes" : "▶ Tap to Watch"
                                         color: "#60A5FA"; font.pixelSize: 11; font.bold: true
                                     }
                                 }
@@ -399,7 +534,7 @@ Rectangle {
 
                             KidsTapFeedback {
                                 pressedScale: 0.94
-                                onTapped: watch.openPlexItemRequested(modelData)
+                                onTapped: watch.openPlexItem(modelData)
                             }
                         }
                     }
@@ -409,7 +544,7 @@ Rectangle {
                 ColumnLayout {
                     anchors.centerIn: parent
                     width: Math.min(540, parent.width * 0.82)
-                    visible: watch.displayPlexItems.length === 0
+                    visible: watch.displayPlexItems.length === 0 && !watch.selectedShow
                     spacing: 12
                     Text { Layout.alignment: Qt.AlignHCenter; text: "🎬"; font.pixelSize: 56 }
                     Text {
@@ -421,6 +556,180 @@ Rectangle {
                         Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter
                         text: "Open NEXUS → ASTRA-KIDS (JUNIOR) → Approved Plex Movies & Shows to search your Plex library and approve favorites for " + String((watch.profile && watch.profile.child_name) || "Jensen") + "."
                         color: "#A9C4E4"; font.pixelSize: 15; wrapMode: Text.WordWrap
+                    }
+                }
+
+                // ---- KID-FRIENDLY TV SHOW EPISODE PICKER (100% INSIDE ASTRA-KIDS!) ----
+                Rectangle {
+                    anchors.fill: parent
+                    visible: Boolean(watch.selectedShow)
+                    radius: 18
+                    color: "#090F24"
+                    border.width: 2
+                    border.color: "#60A5FA"
+                    z: 10
+
+                    ColumnLayout {
+                        anchors.fill: parent
+                        anchors.margins: 14
+                        spacing: 10
+
+                        // Show Header Bar
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 10
+
+                            Rectangle {
+                                implicitHeight: 42; implicitWidth: 132; radius: 21
+                                color: Qt.rgba(1, 1, 1, 0.14); border.width: 1.5; border.color: "#93C5FD"
+                                Text { anchors.centerIn: parent; text: "← All Plex"; color: "#FFFFFF"; font.pixelSize: 14; font.bold: true }
+                                KidsTapFeedback { onTapped: { watch.selectedShow = null; watch.showEpisodes = [] } }
+                            }
+
+                            Text {
+                                Layout.fillWidth: true
+                                text: "📺 " + String((watch.selectedShow && (watch.selectedShow.title || watch.selectedShow.name)) || "TV Show")
+                                color: "#FFFFFF"; font.family: Theme.display; font.pixelSize: 22; font.bold: true; elide: Text.ElideRight
+                            }
+
+                            Rectangle {
+                                visible: (watch.showEpisodes || []).length > 0
+                                implicitHeight: 40; implicitWidth: 176; radius: 20
+                                gradient: Gradient {
+                                    GradientStop { position: 0.0; color: "#EC4899" }
+                                    GradientStop { position: 1.0; color: "#7C3AED" }
+                                }
+                                border.width: 1.5; border.color: "#FDE68A"
+                                Text { anchors.centerIn: parent; text: "🔀 Random Episode"; color: "#FFFFFF"; font.pixelSize: 14; font.bold: true }
+                                KidsTapFeedback { onTapped: watch.playRandomEpisode() }
+                            }
+                        }
+
+                        // Season Selector Pills
+                        Flickable {
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: watch.availableSeasons.length > 1 ? 40 : 0
+                            visible: watch.availableSeasons.length > 1
+                            contentWidth: seasonRow.implicitWidth
+                            clip: true
+                            Row {
+                                id: seasonRow
+                                spacing: 8
+                                Repeater {
+                                    model: watch.availableSeasons
+                                    delegate: Rectangle {
+                                        required property int modelData
+                                        readonly property bool sel: watch.selectedSeason === modelData
+                                        implicitHeight: 36; implicitWidth: sLbl.implicitWidth + 26; radius: 18
+                                        color: sel ? "#3B82F6" : Qt.rgba(1, 1, 1, 0.10)
+                                        border.width: sel ? 2 : 1; border.color: sel ? "#93C5FD" : Qt.rgba(1, 1, 1, 0.22)
+                                        Text { id: sLbl; anchors.centerIn: parent; text: modelData === 0 ? "Specials" : ("Season " + modelData); color: "#FFFFFF"; font.bold: true; font.pixelSize: 13 }
+                                        KidsTapFeedback { onTapped: watch.selectedSeason = modelData }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Loading / Error / Episode Cards Grid
+                        Item {
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+
+                            ColumnLayout {
+                                anchors.centerIn: parent
+                                visible: watch.episodesLoading
+                                spacing: 10
+                                Text { Layout.alignment: Qt.AlignHCenter; text: "📺"; font.pixelSize: 48 }
+                                Text { Layout.alignment: Qt.AlignHCenter; text: "Loading episodes from Plex…"; color: "#93C5FD"; font.family: Theme.display; font.pixelSize: 20; font.bold: true }
+                            }
+
+                            ColumnLayout {
+                                anchors.centerIn: parent
+                                width: Math.min(480, parent.width * 0.8)
+                                visible: !watch.episodesLoading && (watch.episodesError.length > 0 || watch.filteredEpisodes.length === 0)
+                                spacing: 10
+                                Text { Layout.alignment: Qt.AlignHCenter; text: "😕"; font.pixelSize: 44 }
+                                Text {
+                                    Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter
+                                    text: watch.episodesError.length > 0 ? watch.episodesError : "No episodes found for this show."
+                                    color: "#FCA5A5"; font.pixelSize: 16; font.bold: true; wrapMode: Text.WordWrap
+                                }
+                            }
+
+                            GridView {
+                                id: epGrid
+                                anchors.fill: parent
+                                clip: true
+                                visible: !watch.episodesLoading && watch.filteredEpisodes.length > 0
+                                readonly property int cols: Math.max(2, Math.floor(width / 290))
+                                cellWidth: Math.floor(width / cols)
+                                cellHeight: 136
+                                model: watch.filteredEpisodes
+
+                                delegate: Item {
+                                    required property var modelData
+                                    required property int index
+                                    width: epGrid.cellWidth - 10
+                                    height: epGrid.cellHeight - 10
+                                    readonly property int allIdx: {
+                                        const eps = watch.showEpisodes || []
+                                        for (let i = 0; i < eps.length; i++) if (eps[i].id === modelData.id) return i
+                                        return -1
+                                    }
+                                    readonly property int durMin: modelData.duration ? Math.max(1, Math.round(Number(modelData.duration) / 60000)) : 0
+
+                                    Rectangle {
+                                        anchors.fill: parent
+                                        radius: 18
+                                        gradient: Gradient {
+                                            GradientStop { position: 0.0; color: index % 3 === 0 ? "#1E3A8A" : index % 3 === 1 ? "#4C1D95" : "#115E59" }
+                                            GradientStop { position: 1.0; color: "#0D132B" }
+                                        }
+                                        border.width: 1.8; border.color: Qt.rgba(0.60, 0.82, 1.0, 0.45)
+
+                                        ColumnLayout {
+                                            anchors.fill: parent; anchors.margins: 12; spacing: 4
+                                            RowLayout {
+                                                Layout.fillWidth: true; spacing: 6
+                                                Rectangle {
+                                                    implicitHeight: 22; implicitWidth: epNumTxt.implicitWidth + 14; radius: 11
+                                                    color: "#3B82F6"
+                                                    Text {
+                                                        id: epNumTxt; anchors.centerIn: parent
+                                                        text: "S" + (modelData.season !== undefined && modelData.season !== null ? modelData.season : 1) + " · E" + (modelData.episode || (index + 1))
+                                                        color: "#FFFFFF"; font.pixelSize: 11; font.bold: true
+                                                    }
+                                                }
+                                                Text {
+                                                    visible: durMin > 0
+                                                    text: durMin + " min"
+                                                    color: "#93C5FD"; font.pixelSize: 11; font.bold: true
+                                                }
+                                                Item { Layout.fillWidth: true }
+                                                Text { text: "▶ Play"; color: "#4ADE80"; font.pixelSize: 12; font.bold: true }
+                                            }
+                                            Text {
+                                                Layout.fillWidth: true
+                                                text: modelData.name || modelData.title || ("Episode " + (index + 1))
+                                                color: "#FFFFFF"; font.family: Theme.display; font.pixelSize: 16; font.bold: true
+                                                elide: Text.ElideRight; maximumLineCount: 1
+                                            }
+                                            Text {
+                                                Layout.fillWidth: true; Layout.fillHeight: true
+                                                text: modelData.summary || "Tap to start watching this episode!"
+                                                color: "#CBD5F5"; font.pixelSize: 12
+                                                wrapMode: Text.WordWrap; maximumLineCount: 2; elide: Text.ElideRight
+                                            }
+                                        }
+
+                                        KidsTapFeedback {
+                                            pressedScale: 0.96
+                                            onTapped: watch.playShowEpisode(modelData, allIdx)
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -521,14 +830,34 @@ Rectangle {
         }
     }
 
-    // ==================== BUILT-IN KID-FRIENDLY MOVIE PLAYER OVERLAY ====================
+    // ==================== BUILT-IN KID-FRIENDLY MOVIE & TV SHOW PLAYER OVERLAY ====================
     AudioOutput { id: movieAudio; volume: movieVol.value }
     MediaPlayer {
         id: moviePlayer
         audioOutput: movieAudio
         videoOutput: movieSurface
+        onPlaybackStateChanged: {
+            if (playbackState === MediaPlayer.PlayingState) {
+                watch.videoStatusText = ""
+                controlsAutoHide.restart()
+            } else if (playbackState === MediaPlayer.PausedState) {
+                watch.playerControlsVisible = true
+                controlsAutoHide.stop()
+            }
+        }
         onMediaStatusChanged: {
-            if (mediaStatus === MediaPlayer.EndOfMedia) watch.stopVideo()
+            if (mediaStatus === MediaPlayer.LoadingMedia || mediaStatus === MediaPlayer.BufferingMedia) {
+                watch.videoStatusText = "Buffering…"
+            } else if (mediaStatus === MediaPlayer.BufferedMedia || mediaStatus === MediaPlayer.LoadedMedia) {
+                watch.videoStatusText = ""
+            } else if (mediaStatus === MediaPlayer.EndOfMedia) {
+                if (!watch.playNextEpisode()) watch.stopVideo()
+            }
+        }
+        onErrorOccurred: (err, errStr) => {
+            watch.videoStatusText = ""
+            watch.videoErrorText = "Playback error: " + (errStr || "Unable to play this video.")
+            watch.playerControlsVisible = true
         }
     }
 
@@ -545,34 +874,78 @@ Rectangle {
             fillMode: VideoOutput.PreserveAspectFit
         }
 
-        // Top glowing Back pill + Movie title
+        // Tap anywhere on video to show/hide kid-friendly controls
+        MouseArea {
+            anchors.fill: parent
+            onClicked: {
+                watch.playerControlsVisible = !watch.playerControlsVisible
+                if (watch.playerControlsVisible && moviePlayer.playbackState === MediaPlayer.PlayingState) {
+                    controlsAutoHide.restart()
+                }
+            }
+        }
+
+        // Centered loading / error feedback
+        ColumnLayout {
+            anchors.centerIn: parent
+            width: Math.min(520, parent.width * 0.8)
+            visible: watch.videoStatusText.length > 0 || watch.videoErrorText.length > 0
+            spacing: 10
+            Text {
+                Layout.alignment: Qt.AlignHCenter
+                text: watch.videoErrorText.length > 0 ? "⚠️" : "🎬"
+                font.pixelSize: 48
+            }
+            Text {
+                Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter
+                text: watch.videoErrorText.length > 0 ? watch.videoErrorText : watch.videoStatusText
+                color: watch.videoErrorText.length > 0 ? "#FCA5A5" : "#E0F2FE"
+                font.family: Theme.display; font.pixelSize: 20; font.bold: true; wrapMode: Text.WordWrap
+            }
+        }
+
+        // Top glowing Back pill + Movie/Episode title
         RowLayout {
+            visible: watch.playerControlsVisible || watch.videoErrorText.length > 0
             anchors.top: parent.top; anchors.left: parent.left; anchors.right: parent.right
             anchors.margins: 16; spacing: 12
             Rectangle {
-                implicitHeight: 46; implicitWidth: 186; radius: 23
+                implicitHeight: 46; implicitWidth: backVidTxt.implicitWidth + 32; radius: 23
                 gradient: Gradient {
                     GradientStop { position: 0.0; color: "#EC4899" }
                     GradientStop { position: 1.0; color: "#7C3AED" }
                 }
                 border.width: 2; border.color: "#FDE68A"
-                Text { anchors.centerIn: parent; text: "✕ Back to Movies"; color: "#FFFFFF"; font.family: Theme.display; font.pixelSize: 16; font.bold: true }
+                Text {
+                    id: backVidTxt; anchors.centerIn: parent
+                    text: watch.selectedShow ? "✕ Back to Episodes" : "✕ Back to Watch"
+                    color: "#FFFFFF"; font.family: Theme.display; font.pixelSize: 16; font.bold: true
+                }
                 KidsTapFeedback { onTapped: watch.stopVideo() }
             }
             Rectangle {
-                implicitHeight: 40; implicitWidth: Math.min(480, movTitleLbl.implicitWidth + 28); radius: 20
-                color: Qt.rgba(0.03, 0.05, 0.14, 0.80)
+                implicitHeight: 40; implicitWidth: Math.min(540, movTitleLbl.implicitWidth + 28); radius: 20
+                color: Qt.rgba(0.03, 0.05, 0.14, 0.82)
                 Text {
                     id: movTitleLbl; anchors.centerIn: parent
-                    text: watch.activeVideo ? (watch.activeVideo.title || "Movie") : ""
-                    color: "#FFFFFF"; font.family: Theme.display; font.pixelSize: 18; font.bold: true; elide: Text.ElideRight
+                    width: Math.min(510, implicitWidth)
+                    text: watch.activeVideo ? (watch.activeVideo.title || "Video") : ""
+                    color: "#FFFFFF"; font.family: Theme.display; font.pixelSize: 17; font.bold: true; elide: Text.ElideRight
                 }
             }
             Item { Layout.fillWidth: true }
+            Rectangle {
+                visible: watch.currentEpisodeIndex >= 0 && (watch.currentEpisodeIndex + 1) < (watch.showEpisodes || []).length
+                implicitHeight: 42; implicitWidth: 162; radius: 21
+                color: "#2563EB"; border.width: 1.5; border.color: "#93C5FD"
+                Text { anchors.centerIn: parent; text: "⏭ Next Episode"; color: "#FFFFFF"; font.bold: true; font.pixelSize: 14 }
+                KidsTapFeedback { onTapped: watch.playNextEpisode() }
+            }
         }
 
         // Bottom Kid-Friendly Transport Bar
         Rectangle {
+            visible: watch.playerControlsVisible
             anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
             anchors.margins: 14; height: 74; radius: 22
             color: Qt.rgba(0.05, 0.08, 0.20, 0.88)
@@ -583,7 +956,7 @@ Rectangle {
                 Rectangle {
                     width: 44; height: 44; radius: 22; color: Qt.rgba(1, 1, 1, 0.12)
                     Text { anchors.centerIn: parent; text: "⏪"; font.pixelSize: 18 }
-                    KidsTapFeedback { activeRadius: 22; onTapped: moviePlayer.setPosition(Math.max(0, moviePlayer.position - 15000)) }
+                    KidsTapFeedback { activeRadius: 22; onTapped: { moviePlayer.setPosition(Math.max(0, moviePlayer.position - 15000)); controlsAutoHide.restart() } }
                 }
                 Rectangle {
                     width: 52; height: 52; radius: 26; color: "#3B82F6"; border.width: 2; border.color: "#93C5FD"
@@ -596,21 +969,21 @@ Rectangle {
                         activeRadius: 26
                         onTapped: {
                             if (moviePlayer.playbackState === MediaPlayer.PlayingState) moviePlayer.pause()
-                            else moviePlayer.play()
+                            else { moviePlayer.play(); controlsAutoHide.restart() }
                         }
                     }
                 }
                 Rectangle {
                     width: 44; height: 44; radius: 22; color: Qt.rgba(1, 1, 1, 0.12)
                     Text { anchors.centerIn: parent; text: "⏩"; font.pixelSize: 18 }
-                    KidsTapFeedback { activeRadius: 22; onTapped: moviePlayer.setPosition(Math.min(moviePlayer.duration, moviePlayer.position + 15000)) }
+                    KidsTapFeedback { activeRadius: 22; onTapped: { moviePlayer.setPosition(Math.min(moviePlayer.duration, moviePlayer.position + 15000)); controlsAutoHide.restart() } }
                 }
                 Text { text: watch.fmtMs(moviePlayer.position); color: "#E2E8F0"; font.pixelSize: 12; font.bold: true }
                 Slider {
                     Layout.fillWidth: true
                     from: 0; to: Math.max(1000, moviePlayer.duration)
                     value: pressed ? value : moviePlayer.position
-                    onMoved: moviePlayer.setPosition(value)
+                    onMoved: { moviePlayer.setPosition(value); controlsAutoHide.restart() }
                 }
                 Text { text: watch.fmtMs(moviePlayer.duration); color: "#E2E8F0"; font.pixelSize: 12; font.bold: true }
                 Text { text: "🔊"; font.pixelSize: 16 }
