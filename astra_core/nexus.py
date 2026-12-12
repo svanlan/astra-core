@@ -106,7 +106,7 @@ def install_nexus(app, terminals, router, config, version, synthesis_gate, ready
             "index.html", "nexus.js", "nexus_admin_views.js", "nexus_actions.js",
             "nexus_home.js", "nexus_direct.js", "nexus_platform.js", "nexus_ops.js", "nexus_infra.js",
             "nexus_knowledge.js", "nexus_exec.js", "nexus_life.js", "nexus_ioc.js", "nexus_reliability.js",
-            "nexus.css", "Rajdhani.ttf",
+            "nexus_junior.js", "nexus.css", "Rajdhani.ttf",
         }:
             return Response(status_code=404)
         if asset == "index.html":
