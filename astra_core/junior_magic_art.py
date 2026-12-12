@@ -10,6 +10,7 @@ from typing import Any
 GEMINI_VAULT_ID = "junior-gemini-api-key"
 DEFAULT_MAGIC_MODELS = (
     "gemini-2.5-flash-image",
+    "gemini-2.5-flash-image-preview",
     "gemini-2.0-flash-exp-image-generation",
 )
 
@@ -140,9 +141,24 @@ async def bring_drawing_to_life(
                 last_err = f"Model {model} unavailable"
                 continue
             if resp.status_code in (401, 403):
-                raise ValueError("Gemini API key was rejected. Check the key in NEXUS → ASTRA-KIDS → Magic Art.")
+                try:
+                    detail = resp.json().get("error", {}).get("message", "")
+                except Exception:
+                    detail = ""
+                raise ValueError(f"Gemini API key was rejected ({detail or 'HTTP ' + str(resp.status_code)}). Check the key in NEXUS → ASTRA-KIDS → Magic Art.")
             if resp.status_code == 429:
-                raise ValueError("Gemini is busy right now — try the Magic Wand again in a moment!")
+                try:
+                    detail = resp.json().get("error", {}).get("message", "")
+                except Exception:
+                    detail = ""
+                if "limit: 0" in detail or "quota" in detail.lower() or "billing" in detail.lower():
+                    last_err = (
+                        "Google AI Studio reports image-generation quota is 0 for this key (billing not linked to the API key's project). "
+                        "In aistudio.google.com/apikey click 'Set up billing' on that project to enable Nano Banana!"
+                    )
+                else:
+                    last_err = f"Gemini rate limit (HTTP 429): {detail or 'try again in a moment.'}"
+                continue
             if resp.status_code >= 400:
                 try:
                     detail = resp.json().get("error", {}).get("message", "")
