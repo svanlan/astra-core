@@ -42,7 +42,7 @@ def package(destination):
                 'index.html', 'nexus.css', 'nexus.js', 'nexus_admin_views.js', 'Rajdhani.ttf',
                 'nexus_actions.js', 'nexus_home.js', 'nexus_direct.js', 'nexus_platform.js',
                 'nexus_ops.js', 'nexus_infra.js', 'nexus_knowledge.js', 'nexus_exec.js', 'nexus_life.js', 'nexus_ioc.js',
-                'nexus_reliability.js', 'nexus_junior.js',
+                'nexus_reliability.js', 'nexus_junior.js', 'nexus_challenges.js',
             }) or (relative.parent == Path('astra_core/kids_web') and path.suffix.lower() in {
                 '.html', '.css', '.js', '.webmanifest', '.json', '.svg', '.png', '.jpg', '.jpeg', '.webp', '.ttf',
             })

@@ -28,6 +28,7 @@ class CoreClient : public QObject
     Q_PROPERTY(QString clockStatus READ clockStatus NOTIFY clockChanged)
     Q_PROPERTY(bool kidsMode READ kidsMode NOTIFY juniorChanged)
     Q_PROPERTY(QVariantMap juniorState READ juniorState NOTIFY juniorChanged)
+    Q_PROPERTY(QVariantMap juniorChallenges READ juniorChallenges NOTIFY juniorChallengesChanged)
     Q_PROPERTY(bool juniorBusy READ juniorBusy NOTIFY juniorChanged)
 
     Q_PROPERTY(bool adultBrowserEnabled READ adultBrowserEnabled NOTIFY adultBrowserChanged)
@@ -195,8 +196,11 @@ public:
     Q_INVOKABLE bool restartApplication();
     bool kidsMode() const;
     QVariantMap juniorState() const { return m_juniorState; }
+    QVariantMap juniorChallenges() const { return m_juniorChallenges; }
     bool juniorBusy() const { return m_juniorBusy; }
     Q_INVOKABLE void refreshJuniorState(bool force = false);
+    Q_INVOKABLE void refreshJuniorChallenges(bool markDadAnnounced = false);
+    Q_INVOKABLE void juniorChallengeAction(const QString &action, const QVariantMap &fields = {});
     Q_INVOKABLE void applyJuniorPayload(const QVariantMap &payload);
     Q_INVOKABLE void toggleJuniorRoutine(const QString &rid);
     Q_INVOKABLE void toggleJuniorFavorite(const QString &id, const QString &title, const QString &kind, const QString &coverUrl = QString());
@@ -269,6 +273,9 @@ signals:
     void speechReady(const QByteArray &wav);
     void speechFailed(const QString &message);
     void juniorChanged();
+    void juniorChallengesChanged();
+    void juniorChallengeResult(const QVariantMap &result);
+    void juniorChallengeVoiceOpen(const QString &tab, const QString &challengeId);
     void juniorPinResult(bool ok);
     void juniorStoryPlayRequested(const QVariantMap &story);
     void juniorVoiceHandled(const QString &message);
@@ -397,6 +404,7 @@ private:
     QStringList m_executedCommandOrder;
     int m_lastAppliedSettingsRev = 0;
     QVariantMap m_juniorState;
+    QVariantMap m_juniorChallenges;
     bool m_juniorBusy = false;
     quint64 m_kidsSpeechSeq = 0;
     QPointer<QNetworkReply> m_kidsTtsReply;

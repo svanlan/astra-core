@@ -77,6 +77,7 @@ Item {
     onVisibleChanged: {
         if (visible && core) {
             if (core.refreshJuniorState) core.refreshJuniorState()
+            if (core.refreshJuniorChallenges) core.refreshJuniorChallenges(false)
             if (core.watchHome) core.watchHome(true)
         }
     }
@@ -116,6 +117,7 @@ Item {
         if (tile.key === "learn") { activeView = "learn"; return }
         if (tile.key === "build") { activeView = "build"; return }
         if (tile.key === "discover") { activeView = "discover"; return }
+        if (tile.key === "challenges") { activeView = "challenges"; return }
         placeholderKey = tile.key
         placeholderTitle = tile.title
         activeView = "placeholder"
@@ -134,6 +136,10 @@ Item {
         }
         function onJuniorStoryPlayRequested(story) {
             kids.openStoryInBedtime(story)
+        }
+        function onJuniorChallengeVoiceOpen(tab, challengeId) {
+            kids.activeView = "challenges"
+            challengesScreen.openFromVoice(tab, challengeId)
         }
     }
 
@@ -359,6 +365,8 @@ Item {
                             Layout.preferredWidth: Math.round(kids.height * 0.165)
                             Layout.preferredHeight: Layout.preferredWidth
                             stateName: kids.orbMode()
+                            cosmeticTheme: (kids.core && kids.core.juniorChallenges && kids.core.juniorChallenges.equipped && kids.core.juniorChallenges.equipped.orb)
+                                ? kids.core.juniorChallenges.equipped.orb.preview : null
                             KidsTapFeedback {
                                 activeRadius: homeOrb.width / 2
                                 pressedScale: 0.92
@@ -483,7 +491,12 @@ Item {
                         anchors.fill: parent; anchors.margins: 18; spacing: 12
                         RowLayout {
                             Layout.fillWidth: true; spacing: 12
-                            KidsOrb { Layout.preferredWidth: 70; Layout.preferredHeight: 70; stateName: kids.orbMode() }
+                            KidsOrb {
+                                Layout.preferredWidth: 70; Layout.preferredHeight: 70
+                                stateName: kids.orbMode()
+                                cosmeticTheme: (kids.core && kids.core.juniorChallenges && kids.core.juniorChallenges.equipped && kids.core.juniorChallenges.equipped.orb)
+                                    ? kids.core.juniorChallenges.equipped.orb.preview : null
+                            }
                             ColumnLayout {
                                 Text { text: "Chat with ASTRA"; color: "#FFFFFF"; font.family: Theme.display; font.pixelSize: 24; font.bold: true }
                                 Text { text: "Safe JUNIOR voice & text companion for " + kids.childName; color: "#A9C4E4"; font.pixelSize: 14 }
@@ -710,6 +723,16 @@ Item {
                 KidsDiscoverScreen {
                     anchors.fill: parent
                     visible: kids.activeView === "discover"
+                    core: kids.core
+                    voice: kids.voice
+                    onBackRequested: kids.activeView = "home"
+                }
+
+                // ---- 5G. CHALLENGES ADVENTURE BOARD (Real-World Quests, Achievements & Rewards) ----
+                KidsChallengesScreen {
+                    id: challengesScreen
+                    anchors.fill: parent
+                    visible: kids.activeView === "challenges"
                     core: kids.core
                     voice: kids.voice
                     onBackRequested: kids.activeView = "home"

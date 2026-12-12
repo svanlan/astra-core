@@ -648,8 +648,16 @@ void CoreClient::checkJuniorVoiceCommand(const QString &text)
              if (!obj.value(QStringLiteral("handled")).toBool(false))
                  return;
              const auto action = obj.value(QStringLiteral("action")).toObject();
-             if (action.value(QStringLiteral("type")).toString() == QStringLiteral("play_bedtime_story")) {
+             const QString atype = action.value(QStringLiteral("type")).toString();
+             if (atype == QStringLiteral("play_bedtime_story")) {
                  emit juniorStoryPlayRequested(action.value(QStringLiteral("story")).toObject().toVariantMap());
+             } else if (atype == QStringLiteral("open_challenges")) {
+                 refreshJuniorChallenges(false);
+                 emit juniorChallengeVoiceOpen(action.value(QStringLiteral("tab")).toString(),
+                                               action.value(QStringLiteral("challenge_id")).toString());
+             } else if (atype == QStringLiteral("challenge_completed")) {
+                 refreshJuniorChallenges(false);
+                 emit juniorChallengeResult(action.value(QStringLiteral("result")).toObject().toVariantMap());
              }
              const QString msg = obj.value(QStringLiteral("response")).toString();
              if (!msg.isEmpty())
@@ -753,6 +761,57 @@ void CoreClient::stopKidsSpeech()
 #ifdef Q_OS_ANDROID
     QJniObject::callStaticMethod<void>("org/astra/terminal/KidsSpeech", "stop", "()V");
 #endif
+}
+
+void CoreClient::refreshJuniorChallenges(bool markDadAnnounced)
+{
+    if (!m_connected)
+        return;
+    const QString path = markDadAnnounced
+        ? QStringLiteral("/v1/junior/challenges/state?mark_dad=1")
+        : QStringLiteral("/v1/junior/challenges/state");
+    send(path, {}, {}, 10000, 2 * 1024 * 1024,
+         [this](const QByteArray &body, const QString &error) {
+             if (!error.isEmpty())
+                 return;
+             const auto obj = QJsonDocument::fromJson(body).object();
+             if (!obj.isEmpty()) {
+                 m_juniorChallenges = obj.toVariantMap();
+                 emit juniorChallengesChanged();
+             }
+         });
+}
+
+void CoreClient::juniorChallengeAction(const QString &action, const QVariantMap &fields)
+{
+    if (!m_connected || action.trimmed().isEmpty())
+        return;
+    QJsonObject payload = QJsonObject::fromVariantMap(fields);
+    payload.insert(QStringLiteral("action"), action.trimmed());
+    send(QStringLiteral("/v1/junior/challenges/action"),
+         QJsonDocument(payload).toJson(QJsonDocument::Compact),
+         QByteArray("application/json"), 12000, 2 * 1024 * 1024,
+         [this, action](const QByteArray &body, const QString &error) {
+             const auto obj = QJsonDocument::fromJson(body).object();
+             if (!error.isEmpty()) {
+                 const auto errObj = obj.value(QStringLiteral("error")).toObject();
+                 const QString msg = errObj.value(QStringLiteral("message")).toString();
+                 QVariantMap fail;
+                 fail.insert(QStringLiteral("ok"), false);
+                 fail.insert(QStringLiteral("action"), action);
+                 fail.insert(QStringLiteral("error"), msg.isEmpty() ? error : msg);
+                 emit juniorChallengeResult(fail);
+                 return;
+             }
+             const auto st = obj.value(QStringLiteral("state")).toObject();
+             if (!st.isEmpty()) {
+                 m_juniorChallenges = st.toVariantMap();
+                 emit juniorChallengesChanged();
+             }
+             QVariantMap res = obj.toVariantMap();
+             res.insert(QStringLiteral("action"), action);
+             emit juniorChallengeResult(res);
+         });
 }
 
 void CoreClient::loadKidsPlexEpisodes(const QString &showId)

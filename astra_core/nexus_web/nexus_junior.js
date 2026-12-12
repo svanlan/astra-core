@@ -55,6 +55,7 @@
             el("p", { class: "view-sub" }, "Remote Kids Mode switching, JUNIOR parental controls, and local Media Upload & Library (Bedtime, Listen & Watch)")
           ),
           el("div", { class: "view-header-actions" },
+            el("button", { type: "button", class: "btn-ghost btn-sm", onClick: () => N().navigate("junior-challenges") }, "🏆 Challenges & Rewards"),
             el("button", { type: "button", class: "btn-primary btn-sm", onClick: load }, "Refresh")
           )
         )

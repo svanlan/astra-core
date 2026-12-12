@@ -44,7 +44,7 @@ if [[ -f $source_dir/astra_core/nexus_web/index.html ]]; then
     for asset in index.html nexus.css nexus.js nexus_admin_views.js Rajdhani.ttf \
         nexus_actions.js nexus_home.js nexus_direct.js nexus_platform.js nexus_ops.js \
         nexus_infra.js nexus_knowledge.js nexus_exec.js nexus_life.js nexus_ioc.js \
-        nexus_reliability.js nexus_junior.js; do
+        nexus_reliability.js nexus_junior.js nexus_challenges.js; do
         install -m 0644 "$source_dir/astra_core/nexus_web/$asset" "$release/astra_core/nexus_web/$asset"
     done
 fi

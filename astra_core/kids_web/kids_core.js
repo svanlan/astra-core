@@ -992,6 +992,10 @@
         else { navigate("bedtime"); audioOwner = "bedtime"; state.bedtimeTrack = s; audioEl.src = s.audio_url; audioEl.play().catch(() => {}); renderBedtime(); }
         return;
       }
+      if (res.action && (res.action.type === "open_challenges" || res.action.type === "challenge_completed")) {
+        navigate("challenges");
+        return;
+      }
       if (state.view === "chat" || state.view === "home") renderView();
     } catch (_) {
       setOrbState("idle");

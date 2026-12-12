@@ -37,6 +37,7 @@
       items: [
         { id: "astra-hub", label: "ASTRA Workspace", icon: "chat" },
         { id: "junior-hub", label: "ASTRA-KIDS (JUNIOR)", icon: "tablet", admin: true },
+        { id: "junior-challenges", label: "KIDS Challenges", icon: "star", admin: true },
         { id: "knowledge-center", label: "Knowledge Center", icon: "book", admin: true },
       ],
     },

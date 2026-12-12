@@ -715,6 +715,13 @@ def install_junior_routes(
                         "story": story,
                     },
                 }
+
+        # 3. Deterministic ASTRA-KIDS Challenges voice commands (stars, daily, hints, completion, Dad challenges)
+        ch_store = getattr(app.state, "junior_challenges", None)
+        if ch_store is not None:
+            ch_res = ch_store.handle_voice_command(raw)
+            if ch_res:
+                return ch_res
         return None
 
     app.state.junior_voice_handler = handle_voice_command
@@ -1534,7 +1541,22 @@ def install_junior_routes(
 
     @app.get("/v1/junior/tts")
     async def junior_tts(request: Request, text: str = ""):
-        identity.verify_terminal(request)
+        await identity(request)
         return await kids_tts_response(text)
+
+    from .junior_challenges import install_challenge_routes
+    import ipaddress
+
+    def _require_lan(request: Request):
+        host = getattr(getattr(request, "client", None), "host", "") or ""
+        try:
+            ip = ipaddress.ip_address(host.split("%")[0])
+            if ip.is_private or ip.is_loopback or ip.is_link_local:
+                return
+        except Exception:
+            pass
+        raise ApiError(403, "lan_only", "ASTRA-KIDS Web is only available on the local home network.")
+
+    install_challenge_routes(app, junior, identity, require_admin, _require_lan, ApiError, tz_name=tz_name)
 
     return junior
