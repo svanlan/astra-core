@@ -502,3 +502,25 @@ QString CoreClient::juniorFullUrl(const QString &path) const
         base.chop(1);
     return base + (path.startsWith('/') ? path : (QStringLiteral("/") + path));
 }
+
+void CoreClient::speakKids(const QString &text)
+{
+    const QString clean = text.trimmed();
+    if (clean.isEmpty())
+        return;
+#ifdef Q_OS_ANDROID
+    const auto context = QNativeInterface::QAndroidApplication::context();
+    const auto jtext = QJniObject::fromString(clean);
+    QJniObject::callStaticMethod<void>(
+        "org/astra/terminal/KidsSpeech", "speak",
+        "(Landroid/content/Context;Ljava/lang/String;)V",
+        context.object(), jtext.object());
+#endif
+}
+
+void CoreClient::stopKidsSpeech()
+{
+#ifdef Q_OS_ANDROID
+    QJniObject::callStaticMethod<void>("org/astra/terminal/KidsSpeech", "stop", "()V");
+#endif
+}

@@ -16,8 +16,12 @@ Rectangle {
     border.width: 1.8
     border.color: Qt.rgba(0.18, 0.85, 0.78, 0.55)
 
+    onVisibleChanged: if (!visible && core && core.stopKidsSpeech) core.stopKidsSpeech()
+
     function speak(text) {
-        if (voice && voice.speakResponse && text) voice.speakResponse(text)
+        if (!text) return
+        if (core && core.speakKids) core.speakKids(text)
+        else if (voice && voice.speakResponse) voice.speakResponse(text)
     }
 
     // ==================== 1. DISCOVER HUB ====================

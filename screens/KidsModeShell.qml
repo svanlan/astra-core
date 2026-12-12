@@ -628,6 +628,7 @@ Item {
                 KidsLearnScreen {
                     anchors.fill: parent
                     visible: kids.activeView === "learn"
+                    core: kids.core
                     voice: kids.voice
                     onBackRequested: kids.activeView = "home"
                 }

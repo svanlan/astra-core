@@ -5,6 +5,7 @@ import Astra
 
 Rectangle {
     id: learn
+    required property var core
     required property var voice
     property string activeActivity: "hub" // hub | abc | math | shapes | words
     property int totalStars: 0
@@ -15,8 +16,12 @@ Rectangle {
     border.width: 1.8
     border.color: Qt.rgba(0.28, 0.85, 0.50, 0.55)
 
+    onVisibleChanged: if (!visible && core && core.stopKidsSpeech) core.stopKidsSpeech()
+
     function speak(text) {
-        if (voice && voice.speakResponse && text) voice.speakResponse(text)
+        if (!text) return
+        if (core && core.speakKids) core.speakKids(text)
+        else if (voice && voice.speakResponse) voice.speakResponse(text)
     }
 
     // ==================== 1. LEARN HUB ====================

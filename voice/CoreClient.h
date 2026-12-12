@@ -205,6 +205,8 @@ public:
     Q_INVOKABLE void verifyJuniorPin(const QString &pin);
     Q_INVOKABLE void checkJuniorVoiceCommand(const QString &text);
     Q_INVOKABLE QString juniorFullUrl(const QString &path) const;
+    Q_INVOKABLE void speakKids(const QString &text);
+    Q_INVOKABLE void stopKidsSpeech();
 
 signals:
     void clockChanged();

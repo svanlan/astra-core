@@ -69,32 +69,44 @@ Rectangle {
     function drawVectorRocket(ctx, x, y, s, flameLen) {
         ctx.save()
         ctx.translate(x, y)
-        // Animated thruster flame pointing left
+        // Animated layered plasma/fire thruster flame pointing left
         if (flameLen > 0) {
-            ctx.fillStyle = "#F97316"
-            ctx.beginPath(); ctx.moveTo(-s * 0.60, -s * 0.28); ctx.lineTo(-s * 0.60 - flameLen, 0); ctx.lineTo(-s * 0.60, s * 0.28); ctx.closePath(); ctx.fill()
-            ctx.fillStyle = "#FDE047"
-            ctx.beginPath(); ctx.moveTo(-s * 0.60, -s * 0.14); ctx.lineTo(-s * 0.60 - flameLen * 0.62, 0); ctx.lineTo(-s * 0.60, s * 0.14); ctx.closePath(); ctx.fill()
+            const fg = ctx.createLinearGradient(-s * 0.62, 0, -s * 0.62 - flameLen * 1.4, 0)
+            fg.addColorStop(0, "#FFFFFF"); fg.addColorStop(0.28, "#FDE047"); fg.addColorStop(0.65, "#F97316"); fg.addColorStop(1, "rgba(239,68,68,0)")
+            ctx.fillStyle = fg
+            ctx.beginPath(); ctx.moveTo(-s * 0.62, -s * 0.30); ctx.lineTo(-s * 0.62 - flameLen * 1.35, 0); ctx.lineTo(-s * 0.62, s * 0.30); ctx.closePath(); ctx.fill()
+            ctx.fillStyle = "#38BDF8"
+            ctx.beginPath(); ctx.moveTo(-s * 0.62, -s * 0.14); ctx.lineTo(-s * 0.62 - flameLen * 0.68, 0); ctx.lineTo(-s * 0.62, s * 0.14); ctx.closePath(); ctx.fill()
         }
-        // Fins
-        ctx.fillStyle = "#EF4444"
-        ctx.beginPath(); ctx.moveTo(-s * 0.35, -s * 0.34); ctx.lineTo(-s * 0.72, -s * 0.70); ctx.lineTo(-s * 0.62, -s * 0.22); ctx.closePath(); ctx.fill()
-        ctx.beginPath(); ctx.moveTo(-s * 0.35, s * 0.34); ctx.lineTo(-s * 0.72, s * 0.70); ctx.lineTo(-s * 0.62, s * 0.22); ctx.closePath(); ctx.fill()
-        // Fuselage pointing right
-        ctx.fillStyle = "#E2E8F0"
+        // Metallic engine bell nozzle
+        ctx.fillStyle = "#334155"
+        ctx.beginPath(); ctx.moveTo(-s * 0.56, -s * 0.24); ctx.lineTo(-s * 0.72, -s * 0.32); ctx.lineTo(-s * 0.72, s * 0.32); ctx.lineTo(-s * 0.56, s * 0.24); ctx.closePath(); ctx.fill()
+        // Swept 3D shaded red fins
+        const finG = ctx.createLinearGradient(0, -s * 0.75, 0, s * 0.75)
+        finG.addColorStop(0, "#FCA5A5"); finG.addColorStop(0.5, "#EF4444"); finG.addColorStop(1, "#991B1B")
+        ctx.fillStyle = finG
+        ctx.beginPath(); ctx.moveTo(-s * 0.24, -s * 0.32); ctx.lineTo(-s * 0.74, -s * 0.76); ctx.lineTo(-s * 0.60, -s * 0.22); ctx.closePath(); ctx.fill()
+        ctx.beginPath(); ctx.moveTo(-s * 0.24, s * 0.32); ctx.lineTo(-s * 0.74, s * 0.76); ctx.lineTo(-s * 0.60, s * 0.22); ctx.closePath(); ctx.fill()
+        // Cylindrical 3D-shaded metallic fuselage pointing right
+        const hullG = ctx.createLinearGradient(0, -s * 0.44, 0, s * 0.44)
+        hullG.addColorStop(0, "#FFFFFF"); hullG.addColorStop(0.32, "#E2E8F0"); hullG.addColorStop(0.75, "#94A3B8"); hullG.addColorStop(1, "#475569")
+        ctx.fillStyle = hullG
         ctx.beginPath()
-        ctx.moveTo(s * 0.92, 0)
-        ctx.quadraticCurveTo(s * 0.35, -s * 0.46, -s * 0.58, -s * 0.36)
-        ctx.lineTo(-s * 0.58, s * 0.36)
-        ctx.quadraticCurveTo(s * 0.35, s * 0.46, s * 0.92, 0)
+        ctx.moveTo(s * 1.02, 0)
+        ctx.quadraticCurveTo(s * 0.38, -s * 0.50, -s * 0.58, -s * 0.38)
+        ctx.lineTo(-s * 0.58, s * 0.38)
+        ctx.quadraticCurveTo(s * 0.38, s * 0.50, s * 1.02, 0)
         ctx.closePath(); ctx.fill()
-        // Red nose cone
-        ctx.fillStyle = "#EF4444"
+        ctx.strokeStyle = "rgba(255,255,255,0.55)"; ctx.lineWidth = 1.6; ctx.stroke()
+        // Red shaded nose cone
+        ctx.fillStyle = finG
         ctx.beginPath()
-        ctx.moveTo(s * 0.92, 0); ctx.lineTo(s * 0.38, -s * 0.28); ctx.lineTo(s * 0.38, s * 0.28); ctx.closePath(); ctx.fill()
-        // Glowing blue window
-        ctx.fillStyle = "#38BDF8"; ctx.strokeStyle = "#1E3A8A"; ctx.lineWidth = 2.5
-        ctx.beginPath(); ctx.arc(s * 0.04, 0, s * 0.20, 0, Math.PI * 2); ctx.fill(); ctx.stroke()
+        ctx.moveTo(s * 1.02, 0); ctx.lineTo(s * 0.40, -s * 0.31); ctx.lineTo(s * 0.40, s * 0.31); ctx.closePath(); ctx.fill()
+        // Glowing 3D cyan porthole with specular glint
+        const winG = ctx.createRadialGradient(s * 0.0, -s * 0.06, 2, s * 0.05, 0, s * 0.23)
+        winG.addColorStop(0, "#BAE6FD"); winG.addColorStop(0.55, "#38BDF8"); winG.addColorStop(1, "#1D4ED8")
+        ctx.fillStyle = winG; ctx.strokeStyle = "#CBD5E1"; ctx.lineWidth = 3
+        ctx.beginPath(); ctx.arc(s * 0.05, 0, s * 0.22, 0, Math.PI * 2); ctx.fill(); ctx.stroke()
         ctx.restore()
     }
 
@@ -330,14 +342,37 @@ Rectangle {
                     onPaint: {
                         const ctx = getContext("2d")
                         const w = width, h = height
-                        // Grass & asphalt road
-                        ctx.fillStyle = "#14532D"; ctx.fillRect(0, 0, w, h)
+                        // Twilight coastal highway grass & depth gradient
+                        const grassG = ctx.createLinearGradient(0, 0, 0, h)
+                        grassG.addColorStop(0, "#052E16"); grassG.addColorStop(1, "#14532D")
+                        ctx.fillStyle = grassG; ctx.fillRect(0, 0, w, h)
                         const roadL = w * 0.14, roadW = w * 0.72
-                        ctx.fillStyle = "#1F2937"; ctx.fillRect(roadL, 0, roadW, h)
-                        // Glowing curbs
-                        ctx.fillStyle = "#F59E0B"; ctx.fillRect(roadL - 8, 0, 8, h); ctx.fillRect(roadL + roadW, 0, 8, h)
-                        // Dashed lane dividers
-                        ctx.strokeStyle = "rgba(255,255,255,0.55)"; ctx.lineWidth = 5
+                        // Scrolling lush multi-puff roadside trees & glowing trackside markers
+                        for (let ty = (racerGame.roadOffset * 2) - 144; ty < h + 80; ty += 144) {
+                            for (let tx of [roadL * 0.48, roadL + roadW + roadL * 0.52]) {
+                                ctx.fillStyle = "rgba(0,0,0,0.40)"
+                                ctx.beginPath(); ctx.arc(tx + 5, ty + 7, 25, 0, Math.PI * 2); ctx.fill()
+                                ctx.fillStyle = "#15803D"
+                                ctx.beginPath(); ctx.arc(tx - 10, ty + 4, 16, 0, Math.PI * 2); ctx.arc(tx + 10, ty + 5, 16, 0, Math.PI * 2); ctx.arc(tx, ty - 9, 17, 0, Math.PI * 2); ctx.fill()
+                                ctx.fillStyle = "#22C55E"
+                                ctx.beginPath(); ctx.arc(tx - 6, ty - 2, 13, 0, Math.PI * 2); ctx.arc(tx + 6, ty - 3, 12, 0, Math.PI * 2); ctx.fill()
+                                ctx.fillStyle = "#86EFAC"
+                                ctx.beginPath(); ctx.arc(tx - 5, ty - 7, 6, 0, Math.PI * 2); ctx.fill()
+                            }
+                        }
+                        // Shaded asphalt highway
+                        const asphG = ctx.createLinearGradient(roadL, 0, roadL + roadW, 0)
+                        asphG.addColorStop(0, "#111827"); asphG.addColorStop(0.5, "#1F2937"); asphG.addColorStop(1, "#111827")
+                        ctx.fillStyle = asphG; ctx.fillRect(roadL, 0, roadW, h)
+                        // Red/White F1 racing rumble-strip curbs!
+                        for (let cy = racerGame.roadOffset - 72; cy < h + 72; cy += 36) {
+                            const isRed = (Math.floor((cy - racerGame.roadOffset + 720) / 36) % 2) === 0
+                            ctx.fillStyle = isRed ? "#EF4444" : "#F8FAFC"
+                            ctx.fillRect(roadL - 10, cy, 10, 36)
+                            ctx.fillRect(roadL + roadW, cy, 10, 36)
+                        }
+                        // Dashed glowing lane dividers
+                        ctx.strokeStyle = racerGame.turboTicks > 0 ? "rgba(56, 189, 248, 0.85)" : "rgba(255,255,255,0.55)"; ctx.lineWidth = 5
                         for (let div = 1; div <= 2; div++) {
                             const lx = roadL + (roadW / 3) * div
                             for (let y = racerGame.roadOffset - 72; y < h; y += 72) {
@@ -349,13 +384,13 @@ Rectangle {
                             const it = racerGame.items[i]
                             const ix = roadL + ((it.lane + 0.5) / 3) * roadW
                             if (it.kind === "star") {
-                                ctx.fillStyle = "rgba(250, 204, 21, 0.25)"
-                                ctx.beginPath(); ctx.arc(ix, it.y, 30, 0, Math.PI * 2); ctx.fill()
+                                ctx.fillStyle = "rgba(250, 204, 21, 0.28)"
+                                ctx.beginPath(); ctx.arc(ix, it.y, 32, 0, Math.PI * 2); ctx.fill()
                                 arcade.drawStar(ctx, ix, it.y, 24, "#FACC15", "#FEF9C3")
                             } else if (it.kind === "turbo") {
-                                arcade.drawTurboPad(ctx, ix, it.y, 30)
+                                arcade.drawTurboPad(ctx, ix, it.y, 32)
                             } else {
-                                arcade.drawCone(ctx, ix, it.y, 34)
+                                arcade.drawCone(ctx, ix, it.y, 36)
                             }
                         }
                         // Floating ASCII score popups
@@ -364,33 +399,58 @@ Rectangle {
                             ctx.save(); ctx.globalAlpha = Math.min(1, p.life / 16)
                             ctx.fillStyle = p.col; ctx.fillText(p.txt, p.x, p.y); ctx.restore()
                         }
-                        // Sleek Yellow Lamborghini!
+                        // Detailed 3D-Shaded Top-Down Metallic Yellow Lamborghini!
                         const cx = roadL + racerGame.carX * roadW
                         const cy = h - 92 + (racerGame.bounceTicks > 0 ? Math.sin(racerGame.bounceTicks * 1.1) * 10 : 0)
                         ctx.save()
                         ctx.translate(cx, cy)
+                        // Ground shadow + cyan turbo underglow
+                        ctx.fillStyle = racerGame.turboTicks > 0 ? "rgba(56, 189, 248, 0.45)" : "rgba(0, 0, 0, 0.55)"
+                        ctx.beginPath(); ctx.ellipse(-38, -54, 76, 114); ctx.fill()
+                        // Twin Exhaust Flames when Turbo!
                         if (racerGame.turboTicks > 0) {
-                            const fg = ctx.createLinearGradient(0, 34, 0, 92)
-                            fg.addColorStop(0, "#38BDF8"); fg.addColorStop(0.5, "#EC4899"); fg.addColorStop(1, "rgba(250,204,21,0)")
-                            ctx.fillStyle = fg
-                            ctx.beginPath(); ctx.moveTo(-18, 36); ctx.lineTo(0, 92); ctx.lineTo(18, 36); ctx.fill()
+                            for (let ex of [-11, 11]) {
+                                const fg = ctx.createLinearGradient(ex, 44, ex, 108)
+                                fg.addColorStop(0, "#FFFFFF"); fg.addColorStop(0.35, "#38BDF8"); fg.addColorStop(1, "rgba(236,72,153,0)")
+                                ctx.fillStyle = fg
+                                ctx.beginPath(); ctx.moveTo(ex - 7, 44); ctx.lineTo(ex, 108); ctx.lineTo(ex + 7, 44); ctx.fill()
+                            }
                         }
-                        // Headlight beams
-                        ctx.fillStyle = "rgba(254, 240, 138, 0.22)"
-                        ctx.beginPath(); ctx.moveTo(-20, -42); ctx.lineTo(-42, -130); ctx.lineTo(-4, -130); ctx.fill()
-                        ctx.beginPath(); ctx.moveTo(20, -42); ctx.lineTo(4, -130); ctx.lineTo(42, -130); ctx.fill()
-                        // Lambo body
-                        ctx.fillStyle = "#FACC15"
+                        // Glowing Twin Headlight Cones
+                        const hlg = ctx.createLinearGradient(0, -48, 0, -165)
+                        hlg.addColorStop(0, "rgba(254, 249, 195, 0.42)"); hlg.addColorStop(1, "rgba(254, 249, 195, 0)")
+                        ctx.fillStyle = hlg
+                        ctx.beginPath(); ctx.moveTo(-22, -46); ctx.lineTo(-48, -165); ctx.lineTo(-4, -165); ctx.fill()
+                        ctx.beginPath(); ctx.moveTo(22, -46); ctx.lineTo(4, -165); ctx.lineTo(48, -165); ctx.fill()
+                        // Wide Tires poking slightly at arches
+                        ctx.fillStyle = "#090D16"
+                        ctx.fillRect(-33, -34, 8, 22); ctx.fillRect(25, -34, 8, 22)
+                        ctx.fillRect(-34, 16, 9, 24); ctx.fillRect(25, 16, 9, 24)
+                        // Sculpted Metallic Lambo Body
+                        const carG = ctx.createLinearGradient(-30, 0, 30, 0)
+                        carG.addColorStop(0, "#CA8A04"); carG.addColorStop(0.35, "#FEF08A"); carG.addColorStop(0.6, "#FACC15"); carG.addColorStop(1, "#A16207")
+                        ctx.fillStyle = carG
                         ctx.beginPath()
-                        ctx.moveTo(0, -48); ctx.lineTo(26, -24); ctx.lineTo(28, 36); ctx.lineTo(20, 44)
-                        ctx.lineTo(-20, 44); ctx.lineTo(-28, 36); ctx.lineTo(-26, -24); ctx.closePath(); ctx.fill()
-                        ctx.strokeStyle = "#FEF08A"; ctx.lineWidth = 2; ctx.stroke()
-                        // Tinted windshield & rear louvers
+                        ctx.moveTo(0, -56)
+                        ctx.quadraticCurveTo(28, -46, 30, -16)
+                        ctx.lineTo(32, 34); ctx.quadraticCurveTo(30, 48, 18, 50)
+                        ctx.lineTo(-18, 50); ctx.quadraticCurveTo(-30, 48, -32, 34)
+                        ctx.lineTo(-30, -16); ctx.quadraticCurveTo(-28, -46, 0, -56)
+                        ctx.closePath(); ctx.fill()
+                        ctx.strokeStyle = "#FEF9C3"; ctx.lineWidth = 1.8; ctx.stroke()
+                        // Hood Twin Racing Stripes
+                        ctx.fillStyle = "#111827"; ctx.fillRect(-5, -52, 3, 28); ctx.fillRect(2, -52, 3, 28)
+                        // Glossy Tinted Windshield + Roof + Rear Engine Louvers
                         ctx.fillStyle = "#0F172A"
-                        ctx.beginPath(); ctx.moveTo(-16, -16); ctx.lineTo(16, -16); ctx.lineTo(12, 6); ctx.lineTo(-12, 6); ctx.closePath(); ctx.fill()
-                        ctx.fillRect(-14, 14, 28, 16)
-                        // Rear spoiler
-                        ctx.fillStyle = "#111827"; ctx.fillRect(-26, 36, 52, 7)
+                        ctx.beginPath(); ctx.moveTo(-18, -22); ctx.lineTo(18, -22); ctx.lineTo(14, 4); ctx.lineTo(-14, 4); ctx.closePath(); ctx.fill()
+                        ctx.fillStyle = "rgba(186, 230, 253, 0.35)"
+                        ctx.beginPath(); ctx.moveTo(-13, -19); ctx.lineTo(-2, -19); ctx.lineTo(-8, 1); ctx.lineTo(-14, 1); ctx.closePath(); ctx.fill()
+                        // Engine bay louvers
+                        ctx.fillStyle = "#1E293B"; ctx.fillRect(-15, 12, 30, 24)
+                        ctx.fillStyle = "#0F172A"; ctx.fillRect(-13, 15, 26, 4); ctx.fillRect(-13, 22, 26, 4); ctx.fillRect(-13, 29, 26, 4)
+                        // Glowing Red Taillights + Carbon GT Wing
+                        ctx.fillStyle = "#EF4444"; ctx.fillRect(-26, 45, 14, 4); ctx.fillRect(12, 45, 14, 4)
+                        ctx.fillStyle = "#090D16"; ctx.fillRect(-30, 39, 60, 6)
                         ctx.restore()
                     }
                 }
@@ -488,19 +548,22 @@ Rectangle {
             Rectangle {
                 Layout.fillWidth: true; Layout.fillHeight: true; radius: 20; clip: true
                 color: "#05091B"; border.width: 2; border.color: "#60A5FA"
+                Image {
+                    anchors.fill: parent
+                    source: Qt.resolvedUrl("../assets/kids/kids_space_bg.jpg")
+                    fillMode: Image.PreserveAspectCrop
+                }
                 Canvas {
                     id: rocketCanvas
                     anchors.fill: parent
                     onPaint: {
                         const ctx = getContext("2d")
                         const w = width, h = height
-                        const g = ctx.createLinearGradient(0, 0, w, h)
-                        g.addColorStop(0, "#05091B"); g.addColorStop(1, "#172554")
-                        ctx.fillStyle = g; ctx.fillRect(0, 0, w, h)
-                        // Moving starfield
-                        ctx.fillStyle = "rgba(255,255,255,0.75)"
-                        for (let s = 0; s < 36; s++) {
-                            const sx = (((s * 137) - rocketGame.tick * (1.2 + (s % 3))) % w + w) % w
+                        ctx.clearRect(0, 0, w, h)
+                        // Fast parallax warp stars over the nebula
+                        ctx.fillStyle = "rgba(255,255,255,0.82)"
+                        for (let s = 0; s < 30; s++) {
+                            const sx = (((s * 137) - rocketGame.tick * (1.8 + (s % 3) * 1.1)) % w + w) % w
                             const sy = ((s * 67) % Math.max(10, Math.floor(h)))
                             ctx.beginPath(); ctx.arc(sx, sy, (s % 2) + 1.2, 0, Math.PI * 2); ctx.fill()
                         }
@@ -891,12 +954,18 @@ Rectangle {
             Rectangle {
                 Layout.fillWidth: true; Layout.fillHeight: true; radius: 20; clip: true
                 color: "#060B1E"; border.width: 2; border.color: "#34D399"
+                Image {
+                    anchors.fill: parent
+                    source: Qt.resolvedUrl("../assets/kids/kids_space_bg.jpg")
+                    fillMode: Image.PreserveAspectCrop
+                    opacity: 0.85
+                }
                 Canvas {
                     id: bubbleCanvas
                     anchors.fill: parent
                     onPaint: {
                         const ctx = getContext("2d")
-                        ctx.fillStyle = "#060B1E"; ctx.fillRect(0, 0, width, height)
+                        ctx.clearRect(0, 0, width, height)
                         ctx.textAlign = "center"; ctx.textBaseline = "middle"
                         for (let b of bubbleGame.bubbles) {
                             ctx.save()
