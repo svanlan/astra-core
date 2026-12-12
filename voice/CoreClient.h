@@ -26,6 +26,8 @@ class CoreClient : public QObject
     Q_PROPERTY(QVariantMap clockState READ clockState NOTIFY clockChanged)
     Q_PROPERTY(bool clockBusy READ clockBusy NOTIFY clockChanged)
     Q_PROPERTY(QString clockStatus READ clockStatus NOTIFY clockChanged)
+    Q_PROPERTY(bool kidsMode READ kidsMode NOTIFY juniorChanged)
+    Q_PROPERTY(QVariantMap juniorState READ juniorState NOTIFY juniorChanged)
 
     Q_PROPERTY(bool adultBrowserEnabled READ adultBrowserEnabled NOTIFY adultBrowserChanged)
     Q_PROPERTY(QVariantList adultSites READ adultSites NOTIFY adultBrowserChanged)
@@ -190,6 +192,15 @@ public:
     Q_INVOKABLE bool setAudioMuted(bool muted);
     Q_INVOKABLE QVariantMap deviceDiagnostics() const;
     Q_INVOKABLE bool restartApplication();
+    bool kidsMode() const;
+    QVariantMap juniorState() const { return m_juniorState; }
+    Q_INVOKABLE void refreshJuniorState();
+    Q_INVOKABLE void applyJuniorPayload(const QVariantMap &payload);
+    Q_INVOKABLE void toggleJuniorRoutine(const QString &rid);
+    Q_INVOKABLE void toggleJuniorFavorite(const QString &id, const QString &title, const QString &kind, const QString &coverUrl = QString());
+    Q_INVOKABLE void verifyJuniorPin(const QString &pin);
+    Q_INVOKABLE void checkJuniorVoiceCommand(const QString &text);
+    Q_INVOKABLE QString juniorFullUrl(const QString &path) const;
 
 signals:
     void clockChanged();
@@ -245,6 +256,10 @@ signals:
     void transcriptionReady(const QString &text, const QString &language);
     void speechReady(const QByteArray &wav);
     void speechFailed(const QString &message);
+    void juniorChanged();
+    void juniorPinResult(bool ok);
+    void juniorStoryPlayRequested(const QVariantMap &story);
+    void juniorVoiceHandled(const QString &message);
 
 private:
     QVariantMap m_clockState;
@@ -365,4 +380,5 @@ private:
     QSet<QString> m_executedCommandIds;
     QStringList m_executedCommandOrder;
     int m_lastAppliedSettingsRev = 0;
+    QVariantMap m_juniorState;
 };

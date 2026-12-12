@@ -42,4 +42,11 @@ def install_home_routes(app, lighting, identity, read_json):
     async def control(request: Request):
         terminal = await identity(request)
         command = await read_json(request, Control, 65536)
+        junior = getattr(app.state, "junior", None)
+        if junior and junior.get_mode(terminal) == "kids":
+            permitted = set(junior.get_profile().get("permitted_devices") or [])
+            if permitted:
+                requested = list(command.entities or [])
+                if not requested or any(e not in permitted for e in requested):
+                    raise HomeError("kids_restricted", "This device is not enabled for ASTRA-KIDS.", 403)
         return await lighting.control(terminal, command)

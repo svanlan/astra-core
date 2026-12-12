@@ -71,6 +71,8 @@ ApplicationWindow {
     }
     property bool clockMode: false
     property bool displaySettingsFocus: false
+    property bool parentSettingsOverride: false
+    readonly property bool kidsActive: VoiceController.core.kidsMode === true && !parentSettingsOverride
     readonly property bool voiceActive: VoiceController.recording || VoiceController.busy
     readonly property bool displayBlocked: voiceActive || automaticCamera || previewKind !== "" || mediaExpanded
         || VoiceController.media.playing || !!cinemaLoader.item?.playbackOpen
@@ -240,6 +242,10 @@ ApplicationWindow {
             window.executeRemoteCommand(id, command, args || {})
         }
         function onConversationReady(turn) {
+            const spoken = String(turn?.transcript || turn?.prompt || "")
+            if (spoken && (/kids\s*mode|standard\s*mode|^play\s+/i.test(spoken))) {
+                VoiceController.core.checkJuniorVoiceCommand(spoken)
+            }
             if (turn?.tool?.name === "cortex" && !window.automaticCamera) {
                 window.cortexId = String(turn.tool.plan_id)
                 VoiceController.core.cortexRequest("state", window.cortexId)
@@ -248,6 +254,19 @@ ApplicationWindow {
             if (turn && turn.visual_response && !window.automaticCamera) {
                 window.leaveClock()
                 visualOverlay.show(turn.visual_response)
+            }
+        }
+        function onJuniorChanged() {
+            if (!VoiceController.core.kidsMode) window.parentSettingsOverride = false
+        }
+        function onJuniorVoiceHandled(message) {
+            if (kidsModeShell.visible) kidsModeShell.voiceBanner = message
+            if (message && VoiceController.speakResponse) VoiceController.speakResponse(message)
+        }
+        function onJuniorStoryPlayRequested(story) {
+            if (VoiceController.core.kidsMode) {
+                window.parentSettingsOverride = false
+                kidsModeShell.openStoryInBedtime(story)
             }
         }
     }
@@ -318,6 +337,7 @@ ApplicationWindow {
             themePreset: Theme.preset,
             ambientTheme: Theme.ambientTheme
         }
+        diag.operating_mode = VoiceController.core.kidsMode ? "kids" : "standard"
         diag.battery_percent = tabletStatus.batteryPercent
         diag.charging = tabletStatus.charging
         diag.thermal_status = tabletStatus.thermalStatus
@@ -467,6 +487,18 @@ ApplicationWindow {
 
     function executeRemoteCommand(id, command, args) {
         try {
+            if (command === "set_operating_mode") {
+                const targetMode = String(args.mode || "standard").toLowerCase() === "kids" ? "kids" : "standard"
+                const payload = args.junior ? args.junior : ({ mode: targetMode })
+                VoiceController.core.applyJuniorPayload(payload)
+                VoiceController.core.refreshJuniorState()
+                window.parentSettingsOverride = false
+                window.leaveClock()
+                const st = window.collectTerminalState()
+                VoiceController.core.reportTerminalState(st)
+                VoiceController.core.ackRemoteCommand(id, "succeeded", "Operating mode set to " + targetMode, st)
+                return
+            }
             if (command === "clock_settings") {
                 const clockOnly = {}
                 for (const key of ["clock24h", "clockAlertsEnabled", "clockSnoozeMinutes"]) if (args[key] !== undefined) clockOnly[key] = args[key]
@@ -796,13 +828,16 @@ ApplicationWindow {
     }
     Connections {
         target: VoiceController.core
-        function onConnectionChanged() { window.contentItem.Accessible.announce(VoiceController.core.connectionStatus, Accessible.Polite) }
+        function onConnectionChanged() {
+            window.contentItem.Accessible.announce(VoiceController.core.connectionStatus, Accessible.Polite)
+            if (VoiceController.core.connected) VoiceController.core.refreshJuniorState()
+        }
     }
     ColumnLayout {
         anchors.fill: parent
         anchors.margins: 0
         spacing: 0
-        enabled: window.previewKind === "" && !window.mediaExpanded
+        enabled: window.previewKind === "" && !window.mediaExpanded && !window.kidsActive
         visible: enabled && !window.clockMode
 
         ActivityStrip {
@@ -925,6 +960,43 @@ ApplicationWindow {
                 else applicationsHub.open()
             }
         }
+    }
+
+    KidsModeShell {
+        id: kidsModeShell
+        anchors.fill: parent
+        z: 40
+        visible: window.kidsActive && !window.automaticCamera && window.previewKind === "" && !window.mediaExpanded && !window.clockMode
+        core: VoiceController.core
+        voice: VoiceController
+        onParentSettingsUnlocked: {
+            window.parentSettingsOverride = true
+            window.route("settings")
+        }
+        onOpenIntercomRequested: targetName => {
+            window.leaveClock()
+            const peers = VoiceController.relay.state?.peers || []
+            const want = String(targetName || "").toLowerCase()
+            const found = peers.find(p => String(p.name || "").toLowerCase() === want || String(p.id || "").toLowerCase() === want)
+            if (found) relayPanel.selectedPeerId = String(found.id)
+            relayPanel.open()
+        }
+        onOpenPlexItemRequested: item => {
+            window.parentSettingsOverride = true
+            window.openCinemaRecommendation(item, true, "")
+        }
+    }
+
+    // Floating return pill when a parent unlocked Settings/Watch from Kids Mode
+    Rectangle {
+        visible: VoiceController.core.kidsMode === true && window.parentSettingsOverride && !window.automaticCamera
+        z: 45
+        anchors.top: parent.top; anchors.topMargin: 52
+        anchors.right: parent.right; anchors.rightMargin: 16
+        implicitWidth: 210; implicitHeight: 40; radius: 20
+        color: "#4F46E5"; border.width: 1.5; border.color: "#A5B4FC"
+        Text { anchors.centerIn: parent; text: "← Return to ASTRA-KIDS"; color: "#FFFFFF"; font.bold: true; font.pixelSize: 13 }
+        MouseArea { anchors.fill: parent; onClicked: window.parentSettingsOverride = false }
     }
 
     ApplicationsHub {

@@ -328,3 +328,130 @@ bool CoreClient::restartApplication()
     return false;
 #endif
 }
+
+bool CoreClient::kidsMode() const
+{
+    const QString live = m_juniorState.value(QStringLiteral("mode")).toString();
+    if (!live.isEmpty())
+        return live == QStringLiteral("kids");
+    return m_settings.value(QStringLiteral("junior/operatingMode"), QStringLiteral("standard")).toString() == QStringLiteral("kids");
+}
+
+void CoreClient::applyJuniorPayload(const QVariantMap &payload)
+{
+    if (payload.isEmpty())
+        return;
+    m_juniorState = payload;
+    const QString mode = payload.value(QStringLiteral("mode")).toString();
+    if (mode == QStringLiteral("kids") || mode == QStringLiteral("standard")) {
+        m_settings.setValue(QStringLiteral("junior/operatingMode"), mode);
+        m_settings.sync();
+    }
+    emit juniorChanged();
+}
+
+void CoreClient::refreshJuniorState()
+{
+    if (!m_connected)
+        return;
+    send(QStringLiteral("/v1/junior/state"), {}, {}, 8000, 256 * 1024,
+         [this](const QByteArray &body, const QString &error) {
+             if (!error.isEmpty())
+                 return;
+             const auto obj = QJsonDocument::fromJson(body).object();
+             if (!obj.isEmpty())
+                 applyJuniorPayload(obj.toVariantMap());
+         });
+}
+
+void CoreClient::toggleJuniorRoutine(const QString &rid)
+{
+    if (!m_connected || rid.trimmed().isEmpty())
+        return;
+    send(QStringLiteral("/v1/junior/routine/") + QString::fromUtf8(QUrl::toPercentEncoding(rid)) + QStringLiteral("/toggle"),
+         QByteArray("{}"), QByteArray("application/json"), 8000, 256 * 1024,
+         [this](const QByteArray &body, const QString &error) {
+             if (!error.isEmpty())
+                 return;
+             const auto obj = QJsonDocument::fromJson(body).object();
+             if (!obj.isEmpty())
+                 applyJuniorPayload(obj.toVariantMap());
+         });
+}
+
+void CoreClient::toggleJuniorFavorite(const QString &id, const QString &title, const QString &kind, const QString &coverUrl)
+{
+    if (!m_connected || id.trimmed().isEmpty())
+        return;
+    QJsonObject payload;
+    payload.insert(QStringLiteral("id"), id);
+    payload.insert(QStringLiteral("title"), title);
+    payload.insert(QStringLiteral("kind"), kind);
+    payload.insert(QStringLiteral("cover_url"), coverUrl);
+    send(QStringLiteral("/v1/junior/favorites/toggle"),
+         QJsonDocument(payload).toJson(QJsonDocument::Compact), QByteArray("application/json"), 8000, 256 * 1024,
+         [this](const QByteArray &body, const QString &error) {
+             if (!error.isEmpty())
+                 return;
+             const auto obj = QJsonDocument::fromJson(body).object();
+             if (!obj.isEmpty())
+                 applyJuniorPayload(obj.toVariantMap());
+         });
+}
+
+void CoreClient::verifyJuniorPin(const QString &pin)
+{
+    if (!m_connected) {
+        emit juniorPinResult(false);
+        return;
+    }
+    QJsonObject payload;
+    payload.insert(QStringLiteral("pin"), pin);
+    send(QStringLiteral("/v1/junior/verify-pin"),
+         QJsonDocument(payload).toJson(QJsonDocument::Compact), QByteArray("application/json"), 6000, 8192,
+         [this](const QByteArray &body, const QString &error) {
+             if (!error.isEmpty()) {
+                 emit juniorPinResult(false);
+                 return;
+             }
+             const auto obj = QJsonDocument::fromJson(body).object();
+             emit juniorPinResult(obj.value(QStringLiteral("ok")).toBool(false));
+         });
+}
+
+void CoreClient::checkJuniorVoiceCommand(const QString &text)
+{
+    if (!m_connected || text.trimmed().isEmpty())
+        return;
+    QJsonObject payload;
+    payload.insert(QStringLiteral("text"), text);
+    payload.insert(QStringLiteral("profile"), m_ai.value(QStringLiteral("profile"), QStringLiteral("family")).toString());
+    send(QStringLiteral("/v1/junior/voice-command"),
+         QJsonDocument(payload).toJson(QJsonDocument::Compact), QByteArray("application/json"), 6000, 65536,
+         [this](const QByteArray &body, const QString &error) {
+             if (!error.isEmpty())
+                 return;
+             const auto obj = QJsonDocument::fromJson(body).object();
+             if (!obj.value(QStringLiteral("handled")).toBool(false))
+                 return;
+             const auto action = obj.value(QStringLiteral("action")).toObject();
+             if (action.value(QStringLiteral("type")).toString() == QStringLiteral("play_bedtime_story")) {
+                 emit juniorStoryPlayRequested(action.value(QStringLiteral("story")).toObject().toVariantMap());
+             }
+             const QString msg = obj.value(QStringLiteral("response")).toString();
+             if (!msg.isEmpty())
+                 emit juniorVoiceHandled(msg);
+         });
+}
+
+QString CoreClient::juniorFullUrl(const QString &path) const
+{
+    if (path.isEmpty())
+        return QString();
+    if (path.startsWith(QStringLiteral("http://")) || path.startsWith(QStringLiteral("https://")))
+        return path;
+    QString base = m_base.toString();
+    while (base.endsWith('/'))
+        base.chop(1);
+    return base + (path.startsWith('/') ? path : (QStringLiteral("/") + path));
+}

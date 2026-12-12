@@ -615,6 +615,9 @@ def install_admin_routes(app, store, config, router, allowed, headers, read_json
     from .ota import install_ota
     install_ota(app, store, terminals, check_origin, require, ApiError)
 
+    from .junior import install_junior_routes
+    install_junior_routes(app, store.path, terminals, identity, require, ApiError, tz_name=config.household_timezone)
+
     from .nexus_knowledge import install_nexus_knowledge
     ks = install_nexus_knowledge(
         app, store, headers, read_json, ApiError, check_origin, require,

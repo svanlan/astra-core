@@ -1,0 +1,208 @@
+import io
+import sqlite3
+import sys
+import tempfile
+import types
+import unittest
+import wave
+from pathlib import Path
+
+# Allow running unit tests on hosts without fastapi installed
+if "fastapi" not in sys.modules:
+    fa = types.ModuleType("fastapi")
+    fa.Request = object
+    fa_resp = types.ModuleType("fastapi.responses")
+    fa_resp.FileResponse = object
+    fa_resp.JSONResponse = object
+    fa_resp.Response = object
+    sys.modules["fastapi"] = fa
+    sys.modules["fastapi.responses"] = fa_resp
+
+from astra_core.junior import JuniorStore, install_junior_routes
+
+
+def _make_wav_bytes(duration_sec: float = 1.5, sample_rate: int = 8000) -> bytes:
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(sample_rate)
+        wf.writeframes(b"\x00\x00" * int(duration_sec * sample_rate))
+    return buf.getvalue()
+
+
+class _FakeApp:
+    def __init__(self):
+        self.state = types.SimpleNamespace()
+        self.routes = {}
+
+    def get(self, path, **_kw):
+        def deco(fn):
+            self.routes[("GET", path)] = fn
+            return fn
+        return deco
+
+    def post(self, path, **_kw):
+        def deco(fn):
+            self.routes[("POST", path)] = fn
+            return fn
+        return deco
+
+    def patch(self, path, **_kw):
+        def deco(fn):
+            self.routes[("PATCH", path)] = fn
+            return fn
+        return deco
+
+    def delete(self, path, **_kw):
+        def deco(fn):
+            self.routes[("DELETE", path)] = fn
+            return fn
+        return deco
+
+    def api_route(self, path, methods=("GET",), **_kw):
+        def deco(fn):
+            for m in methods:
+                self.routes[(m, path)] = fn
+            return fn
+        return deco
+
+
+class JuniorStoreTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.db_path = Path(self.tmp.name) / "astra.sqlite3"
+        self.stories_dir = Path(self.tmp.name) / "bedtime-stories"
+        with sqlite3.connect(self.db_path) as con:
+            con.execute(
+                """CREATE TABLE IF NOT EXISTS terminal_commands (
+                    id TEXT PRIMARY KEY,
+                    terminal_id TEXT NOT NULL,
+                    command TEXT NOT NULL,
+                    args_json TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    expires_at TEXT NOT NULL
+                )"""
+            )
+        self.store = JuniorStore(self.db_path, self.stories_dir)
+
+    def tearDown(self) -> None:
+        self.tmp.cleanup()
+
+    def test_terminal_mode_persistence_and_default(self) -> None:
+        self.assertEqual(self.store.get_mode("SOVEREIGN"), "standard")
+        self.store.set_mode("SOVEREIGN", "kids", updated_by="nexus")
+        self.assertEqual(self.store.get_mode("SOVEREIGN"), "kids")
+        # Reload from SQLite to confirm persistence across restarts
+        reloaded = JuniorStore(self.db_path, self.stories_dir)
+        self.assertEqual(reloaded.get_mode("SOVEREIGN"), "kids")
+        self.assertEqual(reloaded.get_mode("ATLAS"), "standard")
+
+    def test_profile_and_pin_verification(self) -> None:
+        prof = self.store.get_profile()
+        self.assertEqual(prof["child_name"], "Jensen")
+        self.assertNotIn("parent_pin", prof)
+        self.assertTrue(self.store.verify_pin("1234"))
+        self.assertFalse(self.store.verify_pin("9999"))
+        updated = self.store.save_profile({
+            "child_name": "Jensen",
+            "talk_label": "Talk to Dad",
+            "talk_target": "ATLAS",
+            "parent_pin": "2468",
+            "permitted_devices": ["light.jensen_bedroom"],
+            "entertainment_locked": True,
+        })
+        self.assertTrue(updated["entertainment_locked"])
+        self.assertTrue(self.store.verify_pin("2468"))
+        self.assertFalse(self.store.verify_pin("1234"))
+
+    def test_bedtime_story_lifecycle_and_voice_match(self) -> None:
+        story = self.store.create_story(
+            title="Jensen's First Lamborghini",
+            description="A bedtime adventure recorded by Dad.",
+            audio_bytes=_make_wav_bytes(2.0),
+            audio_ext=".wav",
+            published=True,
+            assigned_terminals=["SOVEREIGN"],
+        )
+        self.assertEqual(story["title"], "Jensen's First Lamborghini")
+        self.assertAlmostEqual(story["duration_sec"], 2.0, delta=0.1)
+        self.assertTrue((self.stories_dir / story["audio_file"]).exists())
+
+        # Visible to SOVEREIGN, hidden from ATLAS
+        self.assertEqual(len(self.store.list_stories(terminal_id="SOVEREIGN", published_only=True)), 1)
+        self.assertEqual(len(self.store.list_stories(terminal_id="ATLAS", published_only=True)), 0)
+
+        # Voice story matching
+        matched = self.store.find_story_by_voice("Jensen's First Lamborghini", terminal_id="SOVEREIGN")
+        self.assertIsNotNone(matched)
+        self.assertEqual(matched["id"], story["id"])
+
+        # Signed URL verification
+        sig = self.store._sign_media(story["id"], "audio")
+        self.assertTrue(self.store.verify_media_sig(story["id"], "audio", sig))
+        self.assertFalse(self.store.verify_media_sig(story["id"], "audio", "bad-sig"))
+
+        # Reorder & delete
+        story2 = self.store.create_story(
+            title="Rocket to Mars",
+            description="Second story",
+            audio_bytes=_make_wav_bytes(1.0),
+            audio_ext=".wav",
+        )
+        reordered = self.store.reorder_stories([story2["id"], story["id"]])
+        self.assertEqual([s["id"] for s in reordered], [story2["id"], story["id"]])
+
+        self.assertTrue(self.store.delete_story(story["id"]))
+        self.assertFalse((self.stories_dir / story["audio_file"]).exists())
+        self.assertEqual(len(self.store.list_stories()), 1)
+
+    def test_voice_command_authorization_and_mode_switch(self) -> None:
+        app = _FakeApp()
+        terminals = {
+            "tid-atlas": (types.SimpleNamespace(name="ATLAS"), None),
+            "tid-sovereign": (types.SimpleNamespace(name="SOVEREIGN"), None),
+        }
+        install_junior_routes(app, self.db_path, terminals, lambda _r: None, lambda _r: None, RuntimeError)
+        handler = app.state.junior_voice_handler
+        junior = app.state.junior
+
+        # Non-adult caller is denied switching Kids Mode
+        denied = handler("ASTRA, put SOVEREIGN in Kids Mode", "tid-atlas", caller_profile="family")
+        self.assertTrue(denied["handled"])
+        self.assertIn("adult", denied["response"].lower())
+        self.assertEqual(junior.get_mode("tid-sovereign"), "standard")
+
+        # Authorized adult caller switches SOVEREIGN into Kids Mode
+        res = handler("ASTRA, put SOVEREIGN in Kids Mode", "tid-atlas", caller_profile="adult")
+        self.assertTrue(res["handled"])
+        self.assertIn("ASTRA-KIDS", res["response"])
+        self.assertEqual(junior.get_mode("tid-sovereign"), "kids")
+
+        # Terminal currently in Kids Mode cannot disable Kids Mode even if claiming adult
+        kid_denied = handler("ASTRA, take SOVEREIGN out of Kids Mode", "tid-sovereign", caller_profile="adult")
+        self.assertIn("adult", kid_denied["response"].lower())
+        self.assertEqual(junior.get_mode("tid-sovereign"), "kids")
+
+        # Adult on Standard ATLAS can take SOVEREIGN out of Kids Mode
+        res_off = handler("ASTRA, take SOVEREIGN out of Kids Mode", "tid-atlas", caller_profile="adult")
+        self.assertIn("Standard ASTRA", res_off["response"])
+        self.assertEqual(junior.get_mode("tid-sovereign"), "standard")
+
+        # Story voice command returns recorded story action
+        junior.create_story(
+            title="Jensen's First Lamborghini",
+            description="Dad recording",
+            audio_bytes=_make_wav_bytes(1.0),
+            audio_ext=".wav",
+            published=True,
+        )
+        play_res = handler("ASTRA, play Jensen's First Lamborghini", "tid-sovereign", caller_profile="family")
+        self.assertTrue(play_res["handled"])
+        self.assertEqual(play_res["action"]["type"], "play_bedtime_story")
+        self.assertEqual(play_res["action"]["story"]["title"], "Jensen's First Lamborghini")
+
+
+if __name__ == "__main__":
+    unittest.main()

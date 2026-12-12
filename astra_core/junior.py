@@ -1,0 +1,676 @@
+"""PROJECT JUNIOR — ASTRA-KIDS Operating Mode, Parental Controls & Bedtime Story Library."""
+from __future__ import annotations
+
+import asyncio
+from datetime import datetime, timezone
+import hashlib
+import hmac
+import json
+from pathlib import Path
+import re
+import secrets
+import sqlite3
+import time
+from uuid import uuid4
+import wave
+from zoneinfo import ZoneInfo
+
+from fastapi import Request
+from fastapi.responses import FileResponse, JSONResponse, Response
+
+AUDIO_EXTS = {".mp3": "audio/mpeg", ".wav": "audio/wav", ".m4a": "audio/mp4"}
+COVER_EXTS = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp"}
+MAX_AUDIO_BYTES = 120 * 1024 * 1024  # 120 MB
+MAX_COVER_BYTES = 8 * 1024 * 1024    # 8 MB
+
+ALL_KIDS_APPS = [
+    "games", "watch", "listen", "learn", "create",
+    "explore", "challenges", "bedtime", "build", "discover",
+]
+
+DEFAULT_JUNIOR_PROFILE = {
+    "child_name": "Jensen",
+    "greeting_subtitle": "What do you want to do tonight?",
+    "talk_label": "Talk to Dad",
+    "talk_target": "ATLAS",
+    "enabled_apps": list(ALL_KIDS_APPS),
+    "approved_plex_libraries": [],
+    "approved_plex_ids": [],
+    "approved_music": [],
+    "permitted_devices": [],
+    "intercom_targets": ["ATLAS", "SOVEREIGN"],
+    "screen_time_limit_min": 0,
+    "bedtime_start": "20:30",
+    "bedtime_end": "07:00",
+    "memory_private": True,
+    "night_brightness": 20,
+    "entertainment_locked": False,
+    "parent_pin": "1234",
+    "personality_instructions": (
+        "You are ASTRA-KIDS (JUNIOR), a warm, encouraging, playful, and safe companion for a young child. "
+        "Speak clearly in short, friendly, age-appropriate sentences. Encourage curiosity, kindness, and good bedtime habits. "
+        "Never discuss adult topics, never make purchases, and never disable parental restrictions."
+    ),
+    "routines": [
+        {"id": "rtn_teeth", "title": "Brush Teeth", "icon": "sparkle", "done": False},
+        {"id": "rtn_pajamas", "title": "Put On Pajamas", "icon": "moon", "done": False},
+        {"id": "rtn_tidy", "title": "Tidy Up Room", "icon": "star", "done": False},
+        {"id": "rtn_story", "title": "Bedtime Story", "icon": "book", "done": False},
+    ],
+    "my_stuff": [],
+}
+
+
+def _now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def _normalize_title(text: str) -> str:
+    return re.sub(r"[^a-z0-9]+", " ", str(text or "").casefold()).strip()
+
+
+def detect_audio_duration(path: Path) -> float:
+    """Detect duration in seconds for WAV, MP3, or M4A using stdlib wave or PyAV."""
+    suffix = path.suffix.lower()
+    if suffix == ".wav":
+        try:
+            with wave.open(str(path), "rb") as wf:
+                rate = wf.getframerate()
+                if rate > 0:
+                    return round(wf.getnframes() / float(rate), 1)
+        except Exception:
+            pass
+    try:
+        import av  # PyAV is installed in Core venv alongside faster-whisper
+        with av.open(str(path)) as container:
+            if container.duration:
+                return round(float(container.duration) / 1_000_000.0, 1)
+            for stream in container.streams.audio:
+                if stream.duration and stream.time_base:
+                    return round(float(stream.duration * stream.time_base), 1)
+    except Exception:
+        pass
+    return 0.0
+
+
+def _in_bedtime_window(start_hhmm: str, end_hhmm: str, tz_name: str = "America/Chicago") -> bool:
+    try:
+        sh, sm = (int(x) for x in start_hhmm.split(":", 1))
+        eh, em = (int(x) for x in end_hhmm.split(":", 1))
+        now = datetime.now(ZoneInfo(tz_name))
+        cur = now.hour * 60 + now.minute
+        start_m = sh * 60 + sm
+        end_m = eh * 60 + em
+        if start_m == end_m:
+            return False
+        if start_m < end_m:
+            return start_m <= cur < end_m
+        return cur >= start_m or cur < end_m
+    except Exception:
+        return False
+
+
+class JuniorStore:
+    def __init__(self, db_path: Path, storage_dir: Path | None = None, tz_name: str = "America/Chicago"):
+        self.db_path = Path(db_path)
+        self.storage_dir = Path(storage_dir) if storage_dir else (self.db_path.parent / "bedtime-stories")
+        self.storage_dir.mkdir(parents=True, exist_ok=True)
+        self.tz_name = tz_name
+        with self._db() as db:
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS junior_terminal_modes (
+                    terminal_id TEXT PRIMARY KEY,
+                    mode TEXT NOT NULL DEFAULT 'standard',
+                    updated_at TEXT NOT NULL,
+                    updated_by TEXT NOT NULL DEFAULT 'nexus'
+                )
+            """)
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS junior_profiles (
+                    id TEXT PRIMARY KEY,
+                    config_json TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                )
+            """)
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS bedtime_stories (
+                    id TEXT PRIMARY KEY,
+                    title TEXT NOT NULL,
+                    description TEXT NOT NULL DEFAULT '',
+                    audio_file TEXT NOT NULL,
+                    cover_file TEXT NOT NULL DEFAULT '',
+                    duration_sec REAL NOT NULL DEFAULT 0,
+                    sort_order INTEGER NOT NULL DEFAULT 0,
+                    published INTEGER NOT NULL DEFAULT 1,
+                    assigned_terminals_json TEXT NOT NULL DEFAULT '[]',
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                )
+            """)
+            if not db.execute("SELECT 1 FROM junior_profiles WHERE id='default'").fetchone():
+                db.execute(
+                    "INSERT INTO junior_profiles(id, config_json, updated_at) VALUES('default', ?, ?)",
+                    (json.dumps(DEFAULT_JUNIOR_PROFILE), _now_iso()),
+                )
+
+    def _db(self):
+        con = sqlite3.connect(self.db_path, timeout=10)
+        con.row_factory = sqlite3.Row
+        return con
+
+    def get_profile(self, include_pin: bool = False) -> dict:
+        with self._db() as db:
+            row = db.execute("SELECT config_json FROM junior_profiles WHERE id='default'").fetchone()
+        stored = json.loads(row["config_json"]) if row else {}
+        merged = {**DEFAULT_JUNIOR_PROFILE, **stored}
+        if not include_pin:
+            merged = {k: v for k, v in merged.items() if k != "parent_pin"}
+        return merged
+
+    def save_profile(self, updates: dict) -> dict:
+        current = self.get_profile(include_pin=True)
+        allowed_keys = set(DEFAULT_JUNIOR_PROFILE.keys())
+        for k, v in (updates or {}).items():
+            if k not in allowed_keys:
+                continue
+            if k == "parent_pin":
+                pin = str(v or "").strip()
+                if re.fullmatch(r"[0-9]{4,8}", pin):
+                    current[k] = pin
+            elif k == "enabled_apps" and isinstance(v, list):
+                current[k] = [str(a) for a in v if str(a) in ALL_KIDS_APPS]
+            elif k == "night_brightness":
+                current[k] = max(5, min(100, int(v)))
+            elif k == "screen_time_limit_min":
+                current[k] = max(0, min(720, int(v)))
+            else:
+                current[k] = v
+        with self._db() as db:
+            db.execute(
+                "INSERT OR REPLACE INTO junior_profiles(id, config_json, updated_at) VALUES('default', ?, ?)",
+                (json.dumps(current), _now_iso()),
+            )
+        return self.get_profile(include_pin=False)
+
+    def verify_pin(self, pin: str) -> bool:
+        expected = str(self.get_profile(include_pin=True).get("parent_pin") or "1234")
+        return hmac.compare_digest(str(pin or "").strip(), expected)
+
+    def get_mode(self, terminal_id: str) -> str:
+        with self._db() as db:
+            row = db.execute("SELECT mode FROM junior_terminal_modes WHERE terminal_id=?", (str(terminal_id),)).fetchone()
+        return row["mode"] if row and row["mode"] in ("standard", "kids") else "standard"
+
+    def all_modes(self) -> dict[str, dict]:
+        with self._db() as db:
+            rows = db.execute("SELECT terminal_id, mode, updated_at, updated_by FROM junior_terminal_modes").fetchall()
+        return {r["terminal_id"]: dict(r) for r in rows}
+
+    def set_mode(self, terminal_id: str, mode: str, updated_by: str = "nexus") -> dict:
+        if mode not in ("standard", "kids"):
+            raise ValueError("Mode must be 'standard' or 'kids'.")
+        stamp = _now_iso()
+        with self._db() as db:
+            db.execute(
+                "INSERT OR REPLACE INTO junior_terminal_modes(terminal_id, mode, updated_at, updated_by) VALUES(?,?,?,?)",
+                (str(terminal_id), mode, stamp, updated_by),
+            )
+        return {"terminal_id": str(terminal_id), "mode": mode, "updated_at": stamp, "updated_by": updated_by}
+
+    def _sign_media(self, story_id: str, kind: str) -> str:
+        secret_src = (str(self.db_path) + "::junior-media-v1").encode("utf-8")
+        return hmac.new(secret_src, f"{story_id}:{kind}".encode("utf-8"), hashlib.sha256).hexdigest()[:24]
+
+    def verify_media_sig(self, story_id: str, kind: str, sig: str) -> bool:
+        return bool(sig) and hmac.compare_digest(self._sign_media(story_id, kind), str(sig))
+
+    def list_stories(self, terminal_id: str | None = None, published_only: bool = False) -> list[dict]:
+        with self._db() as db:
+            rows = db.execute("SELECT * FROM bedtime_stories ORDER BY sort_order ASC, created_at ASC").fetchall()
+        items = []
+        for r in rows:
+            assigned = json.loads(r["assigned_terminals_json"] or "[]")
+            if published_only and not r["published"]:
+                continue
+            if terminal_id and assigned and str(terminal_id) not in assigned:
+                continue
+            asig = self._sign_media(r["id"], "audio")
+            csig = self._sign_media(r["id"], "cover")
+            items.append({
+                "id": r["id"],
+                "title": r["title"],
+                "description": r["description"],
+                "audio_file": r["audio_file"],
+                "cover_file": r["cover_file"],
+                "duration_sec": float(r["duration_sec"] or 0),
+                "sort_order": int(r["sort_order"] or 0),
+                "published": bool(r["published"]),
+                "assigned_terminals": assigned,
+                "created_at": r["created_at"],
+                "updated_at": r["updated_at"],
+                "audio_url": f"/v1/junior/stories/{r['id']}/audio?sig={asig}",
+                "cover_url": f"/v1/junior/stories/{r['id']}/cover?sig={csig}" if r["cover_file"] else "",
+                "nexus_audio_url": f"/nexus-api/junior/stories/{r['id']}/audio",
+                "nexus_cover_url": f"/nexus-api/junior/stories/{r['id']}/cover" if r["cover_file"] else "",
+            })
+        return items
+
+    def get_story(self, story_id: str) -> dict | None:
+        return next((s for s in self.list_stories() if s["id"] == story_id), None)
+
+    def create_story(self, title: str, description: str, audio_bytes: bytes, audio_ext: str,
+                     cover_bytes: bytes | None = None, cover_ext: str = "",
+                     published: bool = True, assigned_terminals: list[str] | None = None) -> dict:
+        sid = "story_" + uuid4().hex[:12]
+        audio_name = f"{sid}{audio_ext}"
+        audio_path = self.storage_dir / audio_name
+        audio_path.write_bytes(audio_bytes)
+        duration = detect_audio_duration(audio_path)
+
+        cover_name = ""
+        if cover_bytes and cover_ext in COVER_EXTS:
+            cover_name = f"{sid}_cover{cover_ext}"
+            (self.storage_dir / cover_name).write_bytes(cover_bytes)
+
+        stamp = _now_iso()
+        with self._db() as db:
+            max_order = db.execute("SELECT COALESCE(MAX(sort_order), -1) FROM bedtime_stories").fetchone()[0]
+            db.execute(
+                """INSERT INTO bedtime_stories
+                   (id, title, description, audio_file, cover_file, duration_sec, sort_order, published, assigned_terminals_json, created_at, updated_at)
+                   VALUES(?,?,?,?,?,?,?,?,?,?,?)""",
+                (sid, title.strip()[:120], description.strip()[:500], audio_name, cover_name,
+                 duration, int(max_order) + 1, 1 if published else 0,
+                 json.dumps(assigned_terminals or []), stamp, stamp),
+            )
+        return self.get_story(sid)
+
+    def update_story(self, story_id: str, title: str | None = None, description: str | None = None,
+                     published: bool | None = None, assigned_terminals: list[str] | None = None,
+                     audio_bytes: bytes | None = None, audio_ext: str = "",
+                     cover_bytes: bytes | None = None, cover_ext: str = "") -> dict | None:
+        existing = self.get_story(story_id)
+        if not existing:
+            return None
+        audio_name = existing["audio_file"]
+        duration = existing["duration_sec"]
+        if audio_bytes and audio_ext in AUDIO_EXTS:
+            old_p = self.storage_dir / audio_name
+            audio_name = f"{story_id}_{secrets.token_hex(4)}{audio_ext}"
+            new_p = self.storage_dir / audio_name
+            new_p.write_bytes(audio_bytes)
+            duration = detect_audio_duration(new_p)
+            if old_p.is_file() and old_p != new_p:
+                old_p.unlink(missing_ok=True)
+        cover_name = existing["cover_file"]
+        if cover_bytes and cover_ext in COVER_EXTS:
+            if cover_name:
+                (self.storage_dir / cover_name).unlink(missing_ok=True)
+            cover_name = f"{story_id}_cover_{secrets.token_hex(4)}{cover_ext}"
+            (self.storage_dir / cover_name).write_bytes(cover_bytes)
+        with self._db() as db:
+            db.execute(
+                """UPDATE bedtime_stories
+                   SET title=?, description=?, audio_file=?, cover_file=?, duration_sec=?, published=?, assigned_terminals_json=?, updated_at=?
+                   WHERE id=?""",
+                (
+                    (title.strip()[:120] if title is not None else existing["title"]),
+                    (description.strip()[:500] if description is not None else existing["description"]),
+                    audio_name, cover_name, duration,
+                    1 if (existing["published"] if published is None else published) else 0,
+                    json.dumps(existing["assigned_terminals"] if assigned_terminals is None else assigned_terminals),
+                    _now_iso(), story_id,
+                ),
+            )
+        return self.get_story(story_id)
+
+    def reorder_stories(self, ids: list[str]) -> list[dict]:
+        with self._db() as db:
+            for idx, sid in enumerate(ids):
+                db.execute("UPDATE bedtime_stories SET sort_order=?, updated_at=? WHERE id=?", (idx, _now_iso(), str(sid)))
+        return self.list_stories()
+
+    def delete_story(self, story_id: str) -> bool:
+        existing = self.get_story(story_id)
+        if not existing:
+            return False
+        for fname in (existing["audio_file"], existing["cover_file"]):
+            if fname:
+                (self.storage_dir / fname).unlink(missing_ok=True)
+        with self._db() as db:
+            db.execute("DELETE FROM bedtime_stories WHERE id=?", (story_id,))
+        return True
+
+    def find_story_by_voice(self, query: str, terminal_id: str | None = None) -> dict | None:
+        norm_q = _normalize_title(query)
+        if not norm_q:
+            return None
+        stories = self.list_stories(terminal_id=terminal_id, published_only=True)
+        best, best_score = None, 0.0
+        q_words = set(norm_q.split())
+        for s in stories:
+            norm_t = _normalize_title(s["title"])
+            if not norm_t:
+                continue
+            if norm_t in norm_q or norm_q in norm_t:
+                return s
+            t_words = set(norm_t.split())
+            overlap = len(q_words & t_words) / max(1, len(t_words))
+            if overlap >= 0.6 and overlap > best_score:
+                best, best_score = s, overlap
+        return best
+
+    def terminal_payload(self, terminal_id: str) -> dict:
+        profile = self.get_profile(include_pin=False)
+        mode = self.get_mode(terminal_id)
+        in_bedtime = _in_bedtime_window(profile.get("bedtime_start", "20:30"), profile.get("bedtime_end", "07:00"), self.tz_name)
+        stories = self.list_stories(terminal_id=terminal_id, published_only=True)
+        return {
+            "terminal_id": str(terminal_id),
+            "mode": mode,
+            "profile": profile,
+            "in_bedtime_window": in_bedtime,
+            "entertainment_locked": bool(profile.get("entertainment_locked")) or in_bedtime,
+            "stories": stories,
+        }
+
+
+def install_junior_routes(app, store_path: Path, terminals: dict, identity, require_admin, ApiError, tz_name: str = "America/Chicago"):
+    junior = JuniorStore(store_path, tz_name=tz_name)
+    app.state.junior = junior
+
+    def queue_mode_command(terminal_id: str, mode: str):
+        stamp = _now_iso()
+        expiry = datetime.fromtimestamp(time.time() + 180, timezone.utc).isoformat(timespec="seconds")
+        payload = junior.terminal_payload(terminal_id)
+        with junior._db() as db:
+            db.execute(
+                "INSERT INTO terminal_commands(id, terminal_id, command, args_json, status, created_at, expires_at) VALUES(?,?,?,?, 'queued', ?, ?)",
+                ("tcmd_" + uuid4().hex[:12], str(terminal_id), "set_operating_mode",
+                 json.dumps({"mode": mode, "junior": payload}), stamp, expiry),
+            )
+
+    def handle_voice_command(text: str, caller_tid: str, caller_profile: str = "family") -> dict | None:
+        """Handles adult voice commands for Kids Mode switching AND bedtime story playback."""
+        raw = str(text or "").strip()
+        if not raw:
+            return None
+        # 1. Authorized adult mode switch: "put SOVEREIGN in Kids Mode" / "take ATLAS out of Kids Mode"
+        m_on = re.search(r"\b(?:put|switch|set|turn)\s+([a-z0-9_-]{2,32})\s+(?:in|into|to)\s+(?:kids?|astra[\s-]?kids|junior)\s*mode\b", raw, re.I)
+        m_off = re.search(r"\b(?:take|remove|switch|put|set)\s+([a-z0-9_-]{2,32})\s+(?:out of\s+(?:kids?|astra[\s-]?kids|junior)\s*mode|(?:in|into|to)\s+standard(?:\s+astra)?\s*mode)\b", raw, re.I)
+        if m_on or m_off:
+            if junior.get_mode(caller_tid) == "kids" or str(caller_profile).lower() != "adult":
+                return {
+                    "handled": True,
+                    "response": "Changing Kids Mode requires an authorized adult profile or NEXUS.",
+                }
+            target_name = (m_on or m_off).group(1).strip().casefold()
+            new_mode = "kids" if m_on else "standard"
+            matched_tid, matched_label = None, ""
+            for key, (term, _) in terminals.items():
+                if term.name.strip().casefold() == target_name or str(key).casefold() == target_name:
+                    matched_tid, matched_label = str(key), term.name
+                    break
+            if not matched_tid:
+                return {"handled": True, "response": f"I could not find a registered terminal named {target_name.upper()}."}
+            junior.set_mode(matched_tid, new_mode, updated_by=f"voice:{caller_tid}")
+            queue_mode_command(matched_tid, new_mode)
+            label = "ASTRA-KIDS mode" if new_mode == "kids" else "Standard ASTRA mode"
+            return {"handled": True, "response": f"Switched {matched_label} to {label}."}
+
+        # 2. Bedtime story playback: "play <story title>"
+        m_play = re.search(r"\b(?:play|read|start)\s+(?:the\s+)?(?:bedtime\s+story\s+)?(.+?)(?:\s+bedtime\s+story)?$", raw, re.I)
+        if m_play:
+            story = junior.find_story_by_voice(m_play.group(1), terminal_id=caller_tid)
+            if story:
+                return {
+                    "handled": True,
+                    "response": f"Playing {story['title']}.",
+                    "action": {
+                        "type": "play_bedtime_story",
+                        "story": story,
+                    },
+                }
+        return None
+
+    app.state.junior_voice_handler = handle_voice_command
+
+    # ---- Terminal-Authenticated Endpoints ----
+    @app.post("/v1/junior/voice-command", include_in_schema=False)
+    async def junior_voice_command(request: Request):
+        tid = await identity(request)
+        body = await request.json()
+        text = str(body.get("text") or "").strip()
+        caller_profile = str(body.get("profile") or "family").strip().lower()
+        res = handle_voice_command(text, tid, caller_profile=caller_profile)
+        if not res:
+            return JSONResponse({"handled": False}, headers={"Cache-Control": "no-store"})
+        return JSONResponse(res, headers={"Cache-Control": "no-store"})
+
+    @app.get("/v1/junior/state", include_in_schema=False)
+    async def junior_terminal_state(request: Request):
+        tid = await identity(request)
+        return JSONResponse(junior.terminal_payload(tid), headers={"Cache-Control": "no-store"})
+
+    @app.post("/v1/junior/verify-pin", include_in_schema=False)
+    async def junior_verify_pin(request: Request):
+        await identity(request)
+        body = await request.json()
+        ok = junior.verify_pin(str(body.get("pin") or ""))
+        return JSONResponse({"ok": ok}, status_code=200 if ok else 403, headers={"Cache-Control": "no-store"})
+
+    @app.post("/v1/junior/routine/{rid}/toggle", include_in_schema=False)
+    async def junior_toggle_routine(request: Request, rid: str):
+        tid = await identity(request)
+        prof = junior.get_profile(include_pin=True)
+        routines = list(prof.get("routines") or [])
+        for r in routines:
+            if r.get("id") == rid:
+                r["done"] = not bool(r.get("done"))
+        junior.save_profile({"routines": routines})
+        return JSONResponse(junior.terminal_payload(tid), headers={"Cache-Control": "no-store"})
+
+    @app.post("/v1/junior/favorites/toggle", include_in_schema=False)
+    async def junior_toggle_favorite(request: Request):
+        tid = await identity(request)
+        body = await request.json()
+        item_id = str(body.get("id") or "").strip()[:80]
+        title = str(body.get("title") or "").strip()[:120]
+        kind = str(body.get("kind") or "story").strip()[:32]
+        if not item_id or not title:
+            raise ApiError(422, "invalid_favorite", "Favorite id and title are required.")
+        prof = junior.get_profile(include_pin=True)
+        favs = list(prof.get("my_stuff") or [])
+        if any(f.get("id") == item_id for f in favs):
+            favs = [f for f in favs if f.get("id") != item_id]
+        else:
+            favs.append({"id": item_id, "title": title, "kind": kind, "cover_url": str(body.get("cover_url") or "")[:200]})
+        junior.save_profile({"my_stuff": favs[:40]})
+        return JSONResponse(junior.terminal_payload(tid), headers={"Cache-Control": "no-store"})
+
+    @app.api_route("/v1/junior/stories/{story_id}/audio", methods=["GET", "HEAD"], include_in_schema=False)
+    async def terminal_story_audio(request: Request, story_id: str, sig: str = ""):
+        if not junior.verify_media_sig(story_id, "audio", sig):
+            tid = await identity(request)
+        else:
+            tid = None
+        story = junior.get_story(story_id)
+        if not story or not story["published"] or (tid and story["assigned_terminals"] and tid not in story["assigned_terminals"]):
+            return Response(status_code=404)
+        fpath = (junior.storage_dir / story["audio_file"]).resolve()
+        if not str(fpath).startswith(str(junior.storage_dir.resolve())) or not fpath.is_file():
+            return Response(status_code=404)
+        return FileResponse(fpath, media_type=AUDIO_EXTS.get(fpath.suffix.lower(), "audio/mpeg"), headers={"Cache-Control": "private, no-store"})
+
+    @app.get("/v1/junior/stories/{story_id}/cover", include_in_schema=False)
+    async def terminal_story_cover(request: Request, story_id: str, sig: str = ""):
+        if not junior.verify_media_sig(story_id, "cover", sig):
+            await identity(request)
+        story = junior.get_story(story_id)
+        if not story or not story["cover_file"]:
+            return Response(status_code=404)
+        fpath = (junior.storage_dir / story["cover_file"]).resolve()
+        if not str(fpath).startswith(str(junior.storage_dir.resolve())) or not fpath.is_file():
+            return Response(status_code=404)
+        return FileResponse(fpath, media_type=COVER_EXTS.get(fpath.suffix.lower(), "image/jpeg"), headers={"Cache-Control": "private, max-age=300"})
+
+    # ---- NEXUS Admin Endpoints ----
+    @app.get("/nexus-api/junior/overview", include_in_schema=False)
+    async def nexus_junior_overview(request: Request):
+        await require_admin(request)
+        modes = junior.all_modes()
+        fleet = []
+        for key, (term, seen) in terminals.items():
+            tid = str(key)
+            fleet.append({
+                "id": tid,
+                "name": term.name,
+                "profile": term.profile,
+                "mode": junior.get_mode(tid),
+                "mode_updated_at": (modes.get(tid) or {}).get("updated_at", ""),
+                "seen": seen.isoformat(),
+                "online": (datetime.now(timezone.utc) - seen).total_seconds() < 60,
+            })
+        return JSONResponse({
+            "terminals": fleet,
+            "profile": junior.get_profile(include_pin=False),
+            "stories": junior.list_stories(),
+            "all_apps": ALL_KIDS_APPS,
+        }, headers={"Cache-Control": "no-store"})
+
+    @app.post("/nexus-api/junior/mode", include_in_schema=False)
+    async def nexus_set_mode(request: Request):
+        await require_admin(request)
+        body = await request.json()
+        tid = str(body.get("terminal_id") or "").strip()
+        mode = str(body.get("mode") or "").strip().lower()
+        if not tid or mode not in ("standard", "kids"):
+            raise ApiError(422, "invalid_mode", "Valid terminal_id and mode ('standard' or 'kids') are required.")
+        rec = junior.set_mode(tid, mode, updated_by="nexus")
+        queue_mode_command(tid, mode)
+        return JSONResponse({"ok": True, **rec}, headers={"Cache-Control": "no-store"})
+
+    @app.post("/nexus-api/junior/profile", include_in_schema=False)
+    async def nexus_save_profile(request: Request):
+        await require_admin(request)
+        body = await request.json()
+        updated = junior.save_profile(body if isinstance(body, dict) else {})
+        # Push updated JUNIOR config immediately to any terminals currently in Kids Mode
+        for key in list(terminals):
+            tid = str(key)
+            if junior.get_mode(tid) == "kids":
+                queue_mode_command(tid, "kids")
+        return JSONResponse({"ok": True, "profile": updated}, headers={"Cache-Control": "no-store"})
+
+    @app.post("/nexus-api/junior/stories", include_in_schema=False)
+    async def nexus_create_story(request: Request):
+        await require_admin(request)
+        import base64
+        body = await request.json()
+        title = str(body.get("title") or "").strip()
+        if not title:
+            raise ApiError(422, "invalid_title", "Story title is required.")
+        description = str(body.get("description") or "").strip()
+        published = bool(body.get("published", True))
+        assigned = [str(x) for x in (body.get("assigned_terminals") or [])]
+        audio_b64 = str(body.get("audio_base64") or "")
+        audio_name = str(body.get("audio_filename") or "story.mp3")
+        ext = Path(audio_name).suffix.lower()
+        if ext not in AUDIO_EXTS:
+            raise ApiError(422, "invalid_audio", "Audio must be MP3, WAV, or M4A.")
+        try:
+            audio_bytes = base64.b64decode(audio_b64) if audio_b64 else b""
+        except Exception:
+            raise ApiError(422, "invalid_audio", "Invalid audio data.") from None
+        if not audio_bytes or len(audio_bytes) > MAX_AUDIO_BYTES:
+            raise ApiError(413, "audio_too_large", "Audio file must be between 1 byte and 120 MB.")
+        cover_bytes, cover_ext = None, ""
+        cover_b64 = str(body.get("cover_base64") or "")
+        if cover_b64:
+            cover_ext = Path(str(body.get("cover_filename") or "cover.jpg")).suffix.lower()
+            if cover_ext not in COVER_EXTS:
+                raise ApiError(422, "invalid_cover", "Cover artwork must be JPG, PNG, or WEBP.")
+            try:
+                cover_bytes = base64.b64decode(cover_b64)
+            except Exception:
+                raise ApiError(422, "invalid_cover", "Invalid cover data.") from None
+            if len(cover_bytes) > MAX_COVER_BYTES:
+                raise ApiError(413, "cover_too_large", "Cover artwork exceeds 8 MB.")
+        story = await asyncio.to_thread(
+            junior.create_story,
+            title, description, audio_bytes, ext, cover_bytes, cover_ext, published, assigned,
+        )
+        return JSONResponse({"ok": True, "story": story}, headers={"Cache-Control": "no-store"})
+
+    @app.post("/nexus-api/junior/stories/reorder", include_in_schema=False)
+    async def nexus_reorder_stories(request: Request):
+        await require_admin(request)
+        body = await request.json()
+        ids = body.get("ids") if isinstance(body, dict) else []
+        stories = junior.reorder_stories([str(x) for x in (ids or [])])
+        return JSONResponse({"ok": True, "stories": stories}, headers={"Cache-Control": "no-store"})
+
+    @app.post("/nexus-api/junior/stories/{story_id}", include_in_schema=False)
+    async def nexus_update_story(request: Request, story_id: str):
+        await require_admin(request)
+        import base64
+        body = await request.json()
+        audio_bytes, audio_ext = None, ""
+        if body.get("audio_base64"):
+            audio_ext = Path(str(body.get("audio_filename") or "story.mp3")).suffix.lower()
+            if audio_ext not in AUDIO_EXTS:
+                raise ApiError(422, "invalid_audio", "Audio must be MP3, WAV, or M4A.")
+            audio_bytes = base64.b64decode(str(body["audio_base64"]))
+            if len(audio_bytes) > MAX_AUDIO_BYTES:
+                raise ApiError(413, "audio_too_large", "Audio file exceeds 120 MB.")
+        cover_bytes, cover_ext = None, ""
+        if body.get("cover_base64"):
+            cover_ext = Path(str(body.get("cover_filename") or "cover.jpg")).suffix.lower()
+            if cover_ext not in COVER_EXTS:
+                raise ApiError(422, "invalid_cover", "Cover artwork must be JPG, PNG, or WEBP.")
+            cover_bytes = base64.b64decode(str(body["cover_base64"]))
+            if len(cover_bytes) > MAX_COVER_BYTES:
+                raise ApiError(413, "cover_too_large", "Cover artwork exceeds 8 MB.")
+        story = await asyncio.to_thread(
+            junior.update_story, story_id,
+            title=body.get("title"),
+            description=body.get("description"),
+            published=body.get("published"),
+            assigned_terminals=body.get("assigned_terminals"),
+            audio_bytes=audio_bytes, audio_ext=audio_ext,
+            cover_bytes=cover_bytes, cover_ext=cover_ext,
+        )
+        if not story:
+            raise ApiError(404, "story_not_found", "Story not found.")
+        return JSONResponse({"ok": True, "story": story}, headers={"Cache-Control": "no-store"})
+
+    @app.delete("/nexus-api/junior/stories/{story_id}", include_in_schema=False)
+    async def nexus_delete_story(request: Request, story_id: str):
+        await require_admin(request)
+        if not junior.delete_story(story_id):
+            raise ApiError(404, "story_not_found", "Story not found.")
+        return JSONResponse({"ok": True}, headers={"Cache-Control": "no-store"})
+
+    @app.api_route("/nexus-api/junior/stories/{story_id}/audio", methods=["GET", "HEAD"], include_in_schema=False)
+    async def nexus_story_audio(request: Request, story_id: str):
+        await require_admin(request)
+        story = junior.get_story(story_id)
+        if not story:
+            return Response(status_code=404)
+        fpath = (junior.storage_dir / story["audio_file"]).resolve()
+        if not str(fpath).startswith(str(junior.storage_dir.resolve())) or not fpath.is_file():
+            return Response(status_code=404)
+        return FileResponse(fpath, media_type=AUDIO_EXTS.get(fpath.suffix.lower(), "audio/mpeg"), headers={"Cache-Control": "private, no-store"})
+
+    @app.get("/nexus-api/junior/stories/{story_id}/cover", include_in_schema=False)
+    async def nexus_story_cover(request: Request, story_id: str):
+        await require_admin(request)
+        story = junior.get_story(story_id)
+        if not story or not story["cover_file"]:
+            return Response(status_code=404)
+        fpath = (junior.storage_dir / story["cover_file"]).resolve()
+        if not str(fpath).startswith(str(junior.storage_dir.resolve())) or not fpath.is_file():
+            return Response(status_code=404)
+        return FileResponse(fpath, media_type=COVER_EXTS.get(fpath.suffix.lower(), "image/jpeg"), headers={"Cache-Control": "private, max-age=300"})
+
+    return junior
