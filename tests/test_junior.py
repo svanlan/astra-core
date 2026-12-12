@@ -260,6 +260,21 @@ class JuniorStoreTests(unittest.TestCase):
         self.assertEqual(vid["media_type"], "video")
         self.assertTrue(vid["is_video"])
 
+    def test_magic_art_status_and_vault_resolve(self) -> None:
+        from astra_core.junior_magic_art import magic_art_status, resolve_gemini_key
+        class _FakeVault:
+            def __init__(self):
+                self.saved = {}
+            def resolve(self, service):
+                return self.saved.get(service)
+        v = _FakeVault()
+        self.assertFalse(magic_art_status(v)["configured"])
+        v.saved["junior-gemini-api-key"] = {"token": "AIzaFakeTestKey1234567890"}
+        key, src = resolve_gemini_key(v)
+        self.assertEqual(key, "AIzaFakeTestKey1234567890")
+        self.assertEqual(src, "vault")
+        self.assertTrue(magic_art_status(v)["configured"])
+
 
 if __name__ == "__main__":
     unittest.main()

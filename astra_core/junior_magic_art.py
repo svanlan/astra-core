@@ -7,10 +7,6 @@ import os
 import time
 from typing import Any
 
-import httpx
-
-from .infrastructure import Credential
-
 GEMINI_VAULT_ID = "junior-gemini-api-key"
 DEFAULT_MAGIC_MODELS = (
     "gemini-2.5-flash-image",
@@ -67,11 +63,14 @@ def save_gemini_key(vault: Any, api_key: str) -> None:
         raise ValueError("Enter a valid Gemini API key.")
     if vault is None:
         raise RuntimeError("NEXUS Credential Vault is unavailable.")
+    from pydantic import SecretStr
+    from .nexus_vault import Credential
     vault.save(
         GEMINI_VAULT_ID,
         Credential(
             description="Gemini / Nano Banana API Key for ASTRA-KIDS Magic Art",
-            token=clean,
+            kind="token",
+            token=SecretStr(clean),
         ),
     )
 
@@ -127,6 +126,7 @@ async def bring_drawing_to_life(
         if m not in models:
             models.append(m)
 
+    import httpx
     last_err = "Gemini did not return an image."
     async with httpx.AsyncClient(timeout=httpx.Timeout(45.0, connect=10.0)) as client:
         for model in models:
