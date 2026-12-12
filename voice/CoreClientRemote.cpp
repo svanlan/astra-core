@@ -350,17 +350,25 @@ void CoreClient::applyJuniorPayload(const QVariantMap &payload)
     emit juniorChanged();
 }
 
-void CoreClient::refreshJuniorState()
+void CoreClient::refreshJuniorState(bool force)
 {
     if (!m_connected)
         return;
-    send(QStringLiteral("/v1/junior/state"), {}, {}, 8000, 256 * 1024,
+    m_juniorBusy = true;
+    emit juniorChanged();
+    const QString path = force ? QStringLiteral("/v1/junior/state?force=1") : QStringLiteral("/v1/junior/state");
+    send(path, {}, {}, 15000, 1024 * 1024,
          [this](const QByteArray &body, const QString &error) {
-             if (!error.isEmpty())
+             m_juniorBusy = false;
+             if (!error.isEmpty()) {
+                 emit juniorChanged();
                  return;
+             }
              const auto obj = QJsonDocument::fromJson(body).object();
              if (!obj.isEmpty())
                  applyJuniorPayload(obj.toVariantMap());
+             else
+                 emit juniorChanged();
          });
 }
 

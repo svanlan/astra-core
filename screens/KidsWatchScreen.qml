@@ -10,8 +10,25 @@ Rectangle {
     property var approvedPlex: []
     property bool overlayBlocking: false
     property string activeTab: "youtube" // youtube | plex
+    property bool justSynced: false
+    property bool wasBusy: false
+    readonly property bool isRefreshing: Boolean(core && core.juniorBusy)
     signal backRequested()
     signal openPlexItemRequested(var item)
+
+    onIsRefreshingChanged: {
+        if (wasBusy && !isRefreshing) {
+            justSynced = true
+            syncedReset.restart()
+        }
+        wasBusy = isRefreshing
+    }
+
+    Timer {
+        id: syncedReset
+        interval: 1800
+        onTriggered: watch.justSynced = false
+    }
 
     radius: 24
     color: Qt.rgba(0.05, 0.08, 0.20, 0.88)
@@ -61,7 +78,7 @@ Rectangle {
                     Text { text: "▶"; color: "#FFFFFF"; font.pixelSize: 16; font.bold: true }
                     Text { text: "YouTube"; color: "#FFFFFF"; font.family: Theme.display; font.pixelSize: 18; font.bold: true }
                 }
-                MouseArea { anchors.fill: parent; onClicked: watch.activeTab = "youtube" }
+                KidsTapFeedback { onTapped: watch.activeTab = "youtube" }
                 Accessible.role: Accessible.Button; Accessible.name: "YouTube"
             }
 
@@ -82,11 +99,10 @@ Rectangle {
                         color: "#FFFFFF"; font.family: Theme.display; font.pixelSize: 18; font.bold: true
                     }
                 }
-                MouseArea {
-                    anchors.fill: parent
-                    onClicked: {
+                KidsTapFeedback {
+                    onTapped: {
                         watch.activeTab = "plex"
-                        if (watch.core && watch.core.refreshJuniorState) watch.core.refreshJuniorState()
+                        if (watch.core && watch.core.refreshJuniorState) watch.core.refreshJuniorState(false)
                     }
                 }
                 Accessible.role: Accessible.Button; Accessible.name: "Approved Plex"
@@ -114,9 +130,8 @@ Rectangle {
                         color: Qt.rgba(1, 1, 1, 0.11)
                         border.width: 1; border.color: Qt.rgba(0.80, 0.90, 1.0, 0.28)
                         Text { id: navLbl; anchors.centerIn: parent; text: modelData.label; color: "#FFFFFF"; font.pixelSize: 15; font.bold: true }
-                        MouseArea {
-                            anchors.fill: parent
-                            onClicked: {
+                        KidsTapFeedback {
+                            onTapped: {
                                 if (modelData.act === "back") ytView.goBack()
                                 else if (modelData.act === "forward") ytView.goForward()
                                 else if (modelData.act === "home") ytView.goHome()
@@ -135,23 +150,39 @@ Rectangle {
                     }
                     border.width: 1.5; border.color: "#FDE68A"
                     Text { anchors.centerIn: parent; text: "⛶ Fullscreen"; color: "#FFFFFF"; font.pixelSize: 13; font.bold: true }
-                    MouseArea {
-                        anchors.fill: parent
-                        onClicked: ytView.enterFullscreen()
-                    }
+                    KidsTapFeedback { onTapped: ytView.enterFullscreen() }
                 }
             }
 
-            // Plex Refresh Button
+            // Plex Refresh Button (with clear active syncing & synced states!)
             Rectangle {
                 visible: watch.activeTab === "plex"
-                implicitHeight: 38; implicitWidth: 102; radius: 19
-                color: Qt.rgba(1, 1, 1, 0.11); border.width: 1; border.color: Qt.rgba(0.70, 0.86, 1.0, 0.30)
-                Text { anchors.centerIn: parent; text: "↻ Refresh"; color: "#E2F1FF"; font.pixelSize: 13; font.bold: true }
-                MouseArea {
-                    anchors.fill: parent
-                    onClicked: if (watch.core && watch.core.refreshJuniorState) watch.core.refreshJuniorState()
+                implicitHeight: 40; implicitWidth: 128; radius: 20
+                gradient: Gradient {
+                    GradientStop {
+                        position: 0.0
+                        color: watch.isRefreshing ? "#0284C7" : watch.justSynced ? "#16A34A" : "#2563EB"
+                    }
+                    GradientStop {
+                        position: 1.0
+                        color: watch.isRefreshing ? "#0369A1" : watch.justSynced ? "#15803D" : "#1E40AF"
+                    }
                 }
+                border.width: 1.8
+                border.color: watch.isRefreshing ? "#7DD3FC" : watch.justSynced ? "#86EFAC" : "#93C5FD"
+                Text {
+                    anchors.centerIn: parent
+                    text: watch.isRefreshing ? "↻ Syncing…" : watch.justSynced ? "✓ Updated" : "↻ Refresh"
+                    color: "#FFFFFF"; font.pixelSize: 14; font.bold: true
+                }
+                KidsTapFeedback {
+                    onTapped: {
+                        watch.justSynced = false
+                        watch.wasBusy = true
+                        if (watch.core && watch.core.refreshJuniorState) watch.core.refreshJuniorState(true)
+                    }
+                }
+                Accessible.role: Accessible.Button; Accessible.name: "Refresh Approved Plex"
             }
         }
 
@@ -307,9 +338,9 @@ Rectangle {
                                 }
                             }
 
-                            MouseArea {
-                                anchors.fill: parent
-                                onClicked: watch.openPlexItemRequested(modelData)
+                            KidsTapFeedback {
+                                pressedScale: 0.94
+                                onTapped: watch.openPlexItemRequested(modelData)
                             }
                         }
                     }

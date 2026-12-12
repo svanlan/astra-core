@@ -28,6 +28,7 @@ class CoreClient : public QObject
     Q_PROPERTY(QString clockStatus READ clockStatus NOTIFY clockChanged)
     Q_PROPERTY(bool kidsMode READ kidsMode NOTIFY juniorChanged)
     Q_PROPERTY(QVariantMap juniorState READ juniorState NOTIFY juniorChanged)
+    Q_PROPERTY(bool juniorBusy READ juniorBusy NOTIFY juniorChanged)
 
     Q_PROPERTY(bool adultBrowserEnabled READ adultBrowserEnabled NOTIFY adultBrowserChanged)
     Q_PROPERTY(QVariantList adultSites READ adultSites NOTIFY adultBrowserChanged)
@@ -194,7 +195,8 @@ public:
     Q_INVOKABLE bool restartApplication();
     bool kidsMode() const;
     QVariantMap juniorState() const { return m_juniorState; }
-    Q_INVOKABLE void refreshJuniorState();
+    bool juniorBusy() const { return m_juniorBusy; }
+    Q_INVOKABLE void refreshJuniorState(bool force = false);
     Q_INVOKABLE void applyJuniorPayload(const QVariantMap &payload);
     Q_INVOKABLE void toggleJuniorRoutine(const QString &rid);
     Q_INVOKABLE void toggleJuniorFavorite(const QString &id, const QString &title, const QString &kind, const QString &coverUrl = QString());
@@ -381,4 +383,5 @@ private:
     QStringList m_executedCommandOrder;
     int m_lastAppliedSettingsRev = 0;
     QVariantMap m_juniorState;
+    bool m_juniorBusy = false;
 };

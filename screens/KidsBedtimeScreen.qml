@@ -19,8 +19,25 @@ Item {
     property real savedVolume: 0.78
     // Optimistic toggle tracking while HA confirms
     property var optimisticStates: ({})
+    property bool justSynced: false
+    property bool wasBusy: false
+    readonly property bool isRefreshing: Boolean(core && core.juniorBusy)
     signal backRequested()
     signal talkToDadRequested()
+
+    onIsRefreshingChanged: {
+        if (wasBusy && !isRefreshing) {
+            justSynced = true
+            bedtimeSyncedReset.restart()
+        }
+        wasBusy = isRefreshing
+    }
+
+    Timer {
+        id: bedtimeSyncedReset
+        interval: 1800
+        onTriggered: bedtime.justSynced = false
+    }
 
     readonly property var effectiveCalmingList: {
         if (calmingSounds && calmingSounds.length > 0) return calmingSounds
@@ -288,7 +305,7 @@ Item {
                 color: Qt.rgba(0.10, 0.16, 0.34, 0.85)
                 border.width: 1.5; border.color: Qt.rgba(0.65, 0.85, 1.0, 0.50)
                 Text { anchors.centerIn: parent; text: "← Home"; color: "#EBF5FF"; font.family: Theme.display; font.pixelSize: 18; font.bold: true }
-                MouseArea { anchors.fill: parent; onClicked: bedtime.backRequested() }
+                KidsTapFeedback { onTapped: bedtime.backRequested() }
             }
 
             Item { Layout.fillWidth: true }
@@ -320,7 +337,7 @@ Item {
                 }
                 border.width: 1.5; border.color: "#FDA4AF"
                 Text { anchors.centerIn: parent; text: "🎙  " + bedtime.talkLabel; color: "#FFFFFF"; font.family: Theme.display; font.pixelSize: 16; font.bold: true }
-                MouseArea { anchors.fill: parent; onClicked: bedtime.talkToDadRequested() }
+                KidsTapFeedback { onTapped: bedtime.talkToDadRequested() }
             }
         }
 
@@ -350,12 +367,20 @@ Item {
                         }
                         Item { Layout.fillWidth: true }
                         Rectangle {
-                            implicitHeight: 32; implicitWidth: 96; radius: 16
-                            color: Qt.rgba(1, 1, 1, 0.10); border.width: 1; border.color: Qt.rgba(0.65, 0.85, 1.0, 0.35)
-                            Text { anchors.centerIn: parent; text: "↻ Refresh"; color: "#DCEBFF"; font.pixelSize: 12; font.bold: true }
-                            MouseArea {
-                                anchors.fill: parent
-                                onClicked: if (bedtime.core && bedtime.core.refreshJuniorState) bedtime.core.refreshJuniorState()
+                            implicitHeight: 36; implicitWidth: 118; radius: 18
+                            color: bedtime.isRefreshing ? "#0284C7" : bedtime.justSynced ? "#16A34A" : "#2563EB"
+                            border.width: 1.5; border.color: bedtime.isRefreshing ? "#7DD3FC" : bedtime.justSynced ? "#86EFAC" : "#93C5FD"
+                            Text {
+                                anchors.centerIn: parent
+                                text: bedtime.isRefreshing ? "↻ Syncing…" : bedtime.justSynced ? "✓ Updated" : "↻ Refresh"
+                                color: "#FFFFFF"; font.pixelSize: 13; font.bold: true
+                            }
+                            KidsTapFeedback {
+                                onTapped: {
+                                    bedtime.justSynced = false
+                                    bedtime.wasBusy = true
+                                    if (bedtime.core && bedtime.core.refreshJuniorState) bedtime.core.refreshJuniorState(true)
+                                }
                             }
                         }
                     }
@@ -477,9 +502,9 @@ Item {
                                     }
                                 }
 
-                                MouseArea {
-                                    anchors.fill: parent
-                                    onClicked: bedtime.playStory(modelData)
+                                KidsTapFeedback {
+                                    pressedScale: 0.94
+                                    onTapped: bedtime.playStory(modelData)
                                 }
                             }
                         }
@@ -573,14 +598,17 @@ Item {
                                     text: storyPlayer.playbackState === MediaPlayer.PlayingState ? "⏸ Pause" : "▶ Play"
                                     color: "#06101F"; font.bold: true; font.pixelSize: 14
                                 }
-                                MouseArea { anchors.fill: parent; onClicked: bedtime.togglePlayPause() }
+                                KidsTapFeedback {
+                                    tapEnabled: Boolean(bedtime.activeStory || bedtime.activeCalming)
+                                    onTapped: bedtime.togglePlayPause()
+                                }
                             }
                             Rectangle {
                                 implicitWidth: 40; implicitHeight: 38; radius: 19
                                 visible: Boolean(bedtime.activeStory || bedtime.activeCalming)
                                 color: Qt.rgba(1, 1, 1, 0.12); border.width: 1; border.color: Qt.rgba(1, 1, 1, 0.25)
                                 Text { anchors.centerIn: parent; text: "⏹"; color: "#FFFFFF"; font.pixelSize: 15 }
-                                MouseArea { anchors.fill: parent; onClicked: bedtime.stopAudio() }
+                                KidsTapFeedback { onTapped: bedtime.stopAudio() }
                             }
                         }
 
@@ -640,7 +668,7 @@ Item {
                                         color: active ? "#0B1120" : "#DCEBFF"
                                         font.pixelSize: 12; font.bold: true
                                     }
-                                    MouseArea { anchors.fill: parent; onClicked: bedtime.sleepMinutesLeft = modelData }
+                                    KidsTapFeedback { onTapped: bedtime.sleepMinutesLeft = modelData }
                                 }
                             }
                         }
@@ -697,7 +725,10 @@ Item {
                                             Text { Layout.fillWidth: true; text: selected ? (bedtime.playbackStatusText || "Playing") : (modelData.subtitle || ""); color: selected ? "#FDE68A" : "#A5C0E5"; font.pixelSize: 10; elide: Text.ElideRight }
                                         }
                                     }
-                                    MouseArea { anchors.fill: parent; onClicked: bedtime.playCalmingItem(modelData) }
+                                    KidsTapFeedback {
+                                        pressedScale: 0.94
+                                        onTapped: bedtime.playCalmingItem(modelData)
+                                    }
                                 }
                             }
                         }
@@ -764,10 +795,10 @@ Item {
                                         }
                                     }
 
-                                    MouseArea {
-                                        anchors.fill: parent
-                                        enabled: modelData.available
-                                        onClicked: bedtime.toggleLightGroup(modelData)
+                                    KidsTapFeedback {
+                                        tapEnabled: modelData.available
+                                        pressedScale: 0.93
+                                        onTapped: bedtime.toggleLightGroup(modelData)
                                     }
                                     Accessible.role: Accessible.Button
                                     Accessible.name: modelData.label + " light " + (modelData.on ? "on" : "off")

@@ -566,7 +566,7 @@ def install_junior_routes(app, store_path: Path, terminals: dict, identity, requ
     async def resolve_all_approved_plex(force: bool = False) -> list[dict]:
         manual = junior.enriched_approved_plex()
         prof = junior.get_profile(include_pin=False)
-        tags = [str(t).strip() for t in (prof.get("approved_plex_libraries") or []) if str(t).strip()]
+        tags = [str(t).strip().lstrip("#") for t in (prof.get("approved_plex_libraries") or []) if str(t).strip().lstrip("#")]
         if not tags:
             return manual
         cache_key = "|".join(t.casefold() for t in tags)
@@ -576,17 +576,19 @@ def install_junior_routes(app, store_path: Path, terminals: dict, identity, requ
         if not force and cached and cached[0] > now_t:
             resolved = cached[1]
         else:
+            fetched_ok = False
             try:
                 from .plex import media_item, plex_client, plex_playback_config
                 origin, token = plex_playback_config()
                 if origin and token:
-                    async with asyncio.timeout(10), plex_client(origin, token) as client:
+                    async with asyncio.timeout(12), plex_client(origin, token) as client:
                         sec_resp = await client.get("/library/sections")
                         sec_resp.raise_for_status()
                         sections = [
                             s for s in (sec_resp.json().get("MediaContainer", {}).get("Directory") or [])
                             if s.get("type") in {"movie", "show"}
                         ]
+                        fetched_ok = True
                         seen_ids: set[str] = set()
                         tag_cf_list = [t.casefold() for t in tags]
 
@@ -615,67 +617,84 @@ def install_junior_routes(app, store_path: Path, terminals: dict, identity, requ
                                 resolved.append(entry)
 
                         matched_tags: set[str] = set()
+
+                        async def _fetch_json(path: str, params=None, size: int | None = None):
+                            try:
+                                hdrs = {"X-Plex-Container-Start": "0", "X-Plex-Container-Size": str(size)} if size else None
+                                r = await client.get(path, params=params, headers=hdrs)
+                                if r.status_code == 200:
+                                    return r.json().get("MediaContainer") or {}
+                            except Exception:
+                                pass
+                            return {}
+
+                        # Query matching sections & all facet lists in parallel (fast < 1s!)
+                        facet_tasks = []
+                        facet_meta = []
+                        lib_tasks = []
+                        lib_names = []
                         for sec in sections:
                             skey = str(sec.get("key") or "")
                             sname = str(sec.get("title") or "")
                             if not skey:
                                 continue
-                            # 1. Library name match
                             if any(t == sname.casefold() or t in sname.casefold() for t in tag_cf_list):
                                 for t in tag_cf_list:
                                     if t == sname.casefold() or t in sname.casefold():
                                         matched_tags.add(t)
-                                r = await client.get(f"/library/sections/{skey}/all", headers={"X-Plex-Container-Start": "0", "X-Plex-Container-Size": "48"})
-                                if r.status_code == 200:
-                                    _add_rows(r.json().get("MediaContainer", {}).get("Metadata") or [], sname)
-                                continue
+                                lib_tasks.append(_fetch_json(f"/library/sections/{skey}/all", size=48))
+                                lib_names.append(sname)
+                            else:
+                                for facet in ("label", "collection", "genre", "contentRating"):
+                                    facet_tasks.append(_fetch_json(f"/library/sections/{skey}/{facet}"))
+                                    facet_meta.append((skey, sname, facet))
 
-                            # 2. Check Plex Labels (tags), Collections, Genres, and Content Ratings in this section
-                            for facet, param in (("label", "label"), ("collection", "collection"), ("genre", "genre"), ("contentRating", "contentRating")):
-                                try:
-                                    fr = await client.get(f"/library/sections/{skey}/{facet}")
-                                    if fr.status_code != 200:
-                                        continue
-                                    dirs = fr.json().get("MediaContainer", {}).get("Directory") or []
-                                    for d in dirs:
-                                        dtitle = str(d.get("title") or "").strip().casefold()
-                                        dkey = str(d.get("key") or "").strip()
-                                        if not dtitle or not dkey:
-                                            continue
-                                        if any(t == dtitle or t in dtitle for t in tag_cf_list):
-                                            for t in tag_cf_list:
-                                                if t == dtitle or t in dtitle:
-                                                    matched_tags.add(t)
-                                            mr = await client.get(
-                                                f"/library/sections/{skey}/all",
-                                                params={param: dkey},
-                                                headers={"X-Plex-Container-Start": "0", "X-Plex-Container-Size": "48"},
-                                            )
-                                            if mr.status_code == 200:
-                                                _add_rows(mr.json().get("MediaContainer", {}).get("Metadata") or [], sname)
-                                except Exception:
+                        all_res = await asyncio.gather(*(lib_tasks + facet_tasks))
+                        for idx, mc in enumerate(all_res[:len(lib_tasks)]):
+                            _add_rows(mc.get("Metadata") or [], lib_names[idx])
+
+                        item_tasks = []
+                        item_libs = []
+                        for idx, mc in enumerate(all_res[len(lib_tasks):]):
+                            skey, sname, facet = facet_meta[idx]
+                            for d in (mc.get("Directory") or []):
+                                dtitle = str(d.get("title") or "").strip().casefold()
+                                dkey = str(d.get("key") or "").strip()
+                                if not dtitle or not dkey:
                                     continue
+                                if any(t == dtitle or t in dtitle for t in tag_cf_list):
+                                    for t in tag_cf_list:
+                                        if t == dtitle or t in dtitle:
+                                            matched_tags.add(t)
+                                    item_tasks.append(_fetch_json(f"/library/sections/{skey}/all", params={facet: dkey}, size=48))
+                                    item_libs.append(sname)
 
-                        # 3. Title search fallback for any remaining tag
+                        if item_tasks:
+                            for idx, mc in enumerate(await asyncio.gather(*item_tasks)):
+                                _add_rows(mc.get("Metadata") or [], item_libs[idx])
+
+                        # Title search fallback in parallel for any unmatched tag
+                        fallback_tasks = []
+                        fallback_libs = []
                         for orig_tag in tags:
                             if orig_tag.casefold() in matched_tags:
                                 continue
                             for sec in sections:
                                 skey = str(sec.get("key") or "")
                                 sname = str(sec.get("title") or "")
-                                try:
-                                    tr = await client.get(
-                                        f"/library/sections/{skey}/all",
-                                        params={"title": orig_tag},
-                                        headers={"X-Plex-Container-Start": "0", "X-Plex-Container-Size": "24"},
-                                    )
-                                    if tr.status_code == 200:
-                                        _add_rows(tr.json().get("MediaContainer", {}).get("Metadata") or [], sname)
-                                except Exception:
-                                    continue
+                                if skey:
+                                    fallback_tasks.append(_fetch_json(f"/library/sections/{skey}/all", params={"title": orig_tag}, size=24))
+                                    fallback_libs.append(sname)
+                        if fallback_tasks:
+                            for idx, mc in enumerate(await asyncio.gather(*fallback_tasks)):
+                                _add_rows(mc.get("Metadata") or [], fallback_libs[idx])
             except Exception:
+                fetched_ok = False
                 resolved = []
-            plex_tag_cache[cache_key] = (now_t + 60.0, resolved[:120])
+            # Only cache successful non-empty lookups (or cache empty briefly for 10s)
+            if fetched_ok:
+                ttl = 60.0 if resolved else 10.0
+                plex_tag_cache[cache_key] = (now_t + ttl, resolved[:120])
 
         merged = list(manual)
         have = {str(x.get("id")) for x in merged}
@@ -686,10 +705,10 @@ def install_junior_routes(app, store_path: Path, terminals: dict, identity, requ
         return merged[:120]
 
     @app.get("/v1/junior/state", include_in_schema=False)
-    async def junior_terminal_state(request: Request):
+    async def junior_terminal_state(request: Request, force: int = 0):
         tid = await identity(request)
         payload = junior.terminal_payload(tid, terminal_name=_terminal_name(tid))
-        payload["approved_plex"] = await resolve_all_approved_plex()
+        payload["approved_plex"] = await resolve_all_approved_plex(force=bool(force))
         return JSONResponse(payload, headers={"Cache-Control": "no-store"})
 
     @app.post("/v1/junior/verify-pin", include_in_schema=False)

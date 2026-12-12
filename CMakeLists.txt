@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.19)
 
-project(Astra VERSION 0.9.19 LANGUAGES CXX)
+project(Astra VERSION 0.9.20 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
@@ -130,6 +130,7 @@ qt_add_qml_module(appAstra
         screens/AiSettings.qml
         screens/KidsOrb.qml
         screens/KidsTileIcon.qml
+        screens/KidsTapFeedback.qml
         screens/KidsBedtimeScreen.qml
         screens/KidsWatchScreen.qml
         screens/KidsModeShell.qml
@@ -162,7 +163,7 @@ target_link_libraries(appAstra
 )
 
 target_include_directories(appAstra PRIVATE voice media ui)
-set(ASTRA_BUILD_CODE 122)
+set(ASTRA_BUILD_CODE 123)
 target_compile_definitions(appAstra PRIVATE ASTRA_VERSION="${PROJECT_VERSION}" ASTRA_BUILD_CODE=${ASTRA_BUILD_CODE})
 
 if(ANDROID)

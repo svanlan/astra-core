@@ -146,10 +146,10 @@ Item {
                 ctx.beginPath(); ctx.arc(cx + 6, cy - 14, 4, 0, Math.PI * 2); ctx.fill()
             }
         }
-        MouseArea {
-            anchors.fill: parent
-            cursorShape: Qt.PointingHandCursor
-            onClicked: kids.activeView = "bedtime"
+        KidsTapFeedback {
+            activeRadius: 48
+            pressedScale: 0.90
+            onTapped: kids.activeView = "bedtime"
         }
         Accessible.role: Accessible.Button
         Accessible.name: "Open Bedtime mode"
@@ -208,7 +208,7 @@ Item {
                     text: "🎙  " + kids.talkLabel
                     color: "#FFFFFF"; font.family: Theme.display; font.pixelSize: 16; font.bold: true
                 }
-                MouseArea { anchors.fill: parent; onClicked: kids.openIntercomRequested(kids.talkTarget) }
+                KidsTapFeedback { onTapped: kids.openIntercomRequested(kids.talkTarget) }
                 Accessible.role: Accessible.Button; Accessible.name: kids.talkLabel
             }
 
@@ -244,9 +244,8 @@ Item {
                 width: 42; height: 42; radius: 21
                 color: Qt.rgba(0.14, 0.20, 0.36, 0.72); border.width: 1.5; border.color: Qt.rgba(0.75, 0.85, 1.0, 0.35)
                 Text { anchors.centerIn: parent; text: "⚙"; color: "#FFFFFF"; font.pixelSize: 20 }
-                MouseArea {
-                    anchors.fill: parent
-                    onClicked: { kids.pinError = ""; pinField.text = ""; kids.pinModalOpen = true }
+                KidsTapFeedback {
+                    onTapped: { kids.pinError = ""; pinField.text = ""; kids.pinModalOpen = true }
                 }
                 Accessible.role: Accessible.Button; Accessible.name: "Parent Settings"
             }
@@ -287,7 +286,7 @@ Item {
                                 Text { Layout.alignment: Qt.AlignHCenter; text: modelData.icon; color: "#FFFFFF"; font.pixelSize: 22 }
                                 Text { Layout.alignment: Qt.AlignHCenter; text: modelData.label; color: active ? "#FFFFFF" : "#C4D6EE"; font.pixelSize: 12; font.bold: active }
                             }
-                            MouseArea { anchors.fill: parent; onClicked: kids.activeView = modelData.key }
+                            KidsTapFeedback { onTapped: kids.activeView = modelData.key }
                             Accessible.role: Accessible.Button; Accessible.name: modelData.label
                         }
                     }
@@ -317,9 +316,10 @@ Item {
                             Layout.preferredWidth: Math.round(kids.height * 0.165)
                             Layout.preferredHeight: Layout.preferredWidth
                             stateName: kids.orbMode()
-                            MouseArea {
-                                anchors.fill: parent
-                                onClicked: {
+                            KidsTapFeedback {
+                                activeRadius: homeOrb.width / 2
+                                pressedScale: 0.92
+                                onTapped: {
                                     if (kids.voice) {
                                         if (kids.orbMode() === "speaking" || kids.voice.busy) kids.voice.cancel()
                                         else if (kids.voice.pushToTalk) kids.voice.pushToTalk()
@@ -418,10 +418,10 @@ Item {
                                         color: "#FFFFFF"; font.family: Theme.display; font.pixelSize: Math.max(18, Math.round(kids.height * 0.025)); font.bold: true
                                     }
                                 }
-                                MouseArea {
-                                    anchors.fill: parent
-                                    enabled: allowed
-                                    onClicked: kids.openAppTile(modelData)
+                                KidsTapFeedback {
+                                    tapEnabled: allowed
+                                    pressedScale: 0.93
+                                    onTapped: kids.openAppTile(modelData)
                                 }
                                 Accessible.role: Accessible.Button; Accessible.name: modelData.title
                             }
@@ -487,7 +487,7 @@ Item {
                                         Text { text: modelData.done ? "✅" : "⭐"; font.pixelSize: 30 }
                                         Text { text: modelData.title || "Mission"; color: "#FFFFFF"; font.family: Theme.display; font.pixelSize: 22; font.bold: true; Layout.fillWidth: true }
                                     }
-                                    MouseArea { anchors.fill: parent; onClicked: if (kids.core) kids.core.toggleJuniorRoutine(modelData.id) }
+                                    KidsTapFeedback { onTapped: if (kids.core) kids.core.toggleJuniorRoutine(modelData.id) }
                                 }
                             }
                         }
@@ -552,7 +552,7 @@ Item {
                                             color: "#CBD5F5"; font.pixelSize: 12; wrapMode: Text.WordWrap; maximumLineCount: 1; elide: Text.ElideRight
                                         }
                                     }
-                                    MouseArea { anchors.fill: parent; onClicked: kids.openStoryInBedtime(modelData) }
+                                    KidsTapFeedback { pressedScale: 0.94; onTapped: kids.openStoryInBedtime(modelData) }
                                 }
                             }
                         }
@@ -583,7 +583,7 @@ Item {
                         Rectangle {
                             Layout.alignment: Qt.AlignHCenter; implicitWidth: 168; implicitHeight: 48; radius: 24; color: "#38BDF8"
                             Text { anchors.centerIn: parent; text: "Back to Home"; color: "#06101F"; font.bold: true; font.pixelSize: 17 }
-                            MouseArea { anchors.fill: parent; onClicked: kids.activeView = "home" }
+                            KidsTapFeedback { onTapped: kids.activeView = "home" }
                         }
                     }
                 }
@@ -637,7 +637,7 @@ Item {
                 implicitWidth: 56; implicitHeight: 46; radius: 14
                 color: Qt.rgba(0.08, 0.14, 0.28, 0.84); border.width: 1.5; border.color: Qt.rgba(0.56, 0.82, 1.0, 0.55)
                 Text { anchors.centerIn: parent; text: "⌨"; color: "#E2F1FF"; font.pixelSize: 22 }
-                MouseArea { anchors.fill: parent; onClicked: askInput.forceActiveFocus() }
+                KidsTapFeedback { onTapped: askInput.forceActiveFocus() }
                 Accessible.role: Accessible.Button; Accessible.name: "Type to ASTRA"
             }
         }
