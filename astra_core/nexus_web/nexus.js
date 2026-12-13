@@ -122,6 +122,15 @@
     terminalMounted: false,
     drawerOpen: false,
     pendingRender: false,
+    sync: {
+      inFlight: false,
+      failures: 0,
+      degraded: false,
+      lastError: "",
+      lastOkAt: 0,
+      retryAtMs: 0,
+      timerId: null,
+    },
   };
 
   function appendChildren(node, children) {
@@ -235,6 +244,9 @@
       headers.set("Content-Type", "application/json");
     }
     const isRelReport = typeof path === "string" && path.startsWith("/nexus-api/reliability/frontend-report");
+    const timeoutMs = Number(o.timeoutMs || 10000);
+    const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+    const timeoutId = (controller && timeoutMs > 0) ? setTimeout(() => controller.abort(), timeoutMs) : null;
     let res;
     try {
       res = await fetch(path, {
@@ -242,21 +254,26 @@
         headers,
         body: o.body !== undefined ? JSON.stringify(o.body) : undefined,
         credentials: "same-origin",
+        signal: controller ? controller.signal : undefined,
       });
     } catch (netErr) {
+      if (timeoutId) clearTimeout(timeoutId);
+      const isAbort = netErr && netErr.name === "AbortError";
+      const errObj = isAbort ? new Error("Request timed out") : netErr;
       if (!isRelReport) {
         _sendFrontendReport({
           surface_id: state.view || "unknown",
           widget_id: "api",
           kind: "api_error",
           ok: false,
-          status: "network_error",
-          message: netErr && netErr.message ? netErr.message : "Network error",
+          status: isAbort ? "timeout" : "network_error",
+          message: errObj && errObj.message ? errObj.message : "Network error",
           endpoint: String(path || "").slice(0, 200),
         });
       }
-      throw netErr;
+      throw errObj;
     }
+    if (timeoutId) clearTimeout(timeoutId);
     if (o.raw) {
       if (!res.ok) {
         let errText = "Request failed (" + res.status + ")";
@@ -431,7 +448,13 @@
 
     const pill = document.getElementById("core-status-pill");
     const txt = document.getElementById("core-status-text");
-    if (state.status) {
+    if (state.sync.degraded) {
+      const waitSec = state.sync.retryAtMs > Date.now() ? Math.max(1, Math.ceil((state.sync.retryAtMs - Date.now()) / 1000)) : 0;
+      pill.className = "status-pill degraded";
+      txt.textContent = state.sync.inFlight ? "Resyncing…" : (waitSec > 0 ? `Reconnecting (${waitSec}s)…` : "Reconnecting…");
+      const lr = document.getElementById("last-refresh");
+      if (lr) lr.textContent = state.sync.inFlight ? "Resyncing…" : (waitSec > 0 ? `Retry in ${waitSec}s (click to sync)` : "Retrying…");
+    } else if (state.status) {
       const h = state.status.health || "operational";
       pill.className = "status-pill " + h;
       txt.textContent = h === "operational" ? "Operational" : "Degraded";
@@ -439,7 +462,7 @@
       if (ver) ver.querySelector(".version-label").textContent = "Core v" + (state.status.version || "0.8.5");
     } else {
       pill.className = "status-pill offline";
-      txt.textContent = "Offline";
+      txt.textContent = "Connecting…";
     }
     updateSessionUI();
   }
@@ -1659,21 +1682,73 @@
     renderSidebar();
   }
 
+  function scheduleNextPoll(delayMs) {
+    if (state.sync.timerId) {
+      clearTimeout(state.sync.timerId);
+      state.sync.timerId = null;
+    }
+    const ms = Math.max(1500, Number(delayMs || state.prefs.pollMs || 5000));
+    state.sync.retryAtMs = state.sync.degraded ? (Date.now() + ms) : 0;
+    state.sync.timerId = setTimeout(() => {
+      state.sync.timerId = null;
+      pollStatus(false);
+    }, ms);
+  }
+
   async function pollStatus(manual) {
+    if (state.sync.inFlight) {
+      if (manual) toast("Telemetry resync already in progress…");
+      return;
+    }
+    if (state.sync.timerId) {
+      clearTimeout(state.sync.timerId);
+      state.sync.timerId = null;
+    }
+    state.sync.inFlight = true;
+    const wasDegraded = state.sync.degraded || state.sync.failures > 0;
+    if (wasDegraded || manual) updateTopbar();
     try {
       const [status, aegis] = await Promise.all([
-        api("/nexus-api/status"),
-        api("/nexus-api/aegis").catch(() => state.aegis),
+        api("/nexus-api/status", { timeoutMs: 8000 }),
+        api("/nexus-api/aegis", { timeoutMs: 8000 }).catch(() => state.aegis),
       ]);
       state.status = status;
       state.aegis = aegis;
-      document.getElementById("last-refresh").textContent = "Synced " + new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+      state.sync.failures = 0;
+      state.sync.degraded = false;
+      state.sync.lastError = "";
+      state.sync.lastOkAt = Date.now();
+      state.sync.retryAtMs = 0;
+      state.sync.inFlight = false;
+      const lr = document.getElementById("last-refresh");
+      if (lr) lr.textContent = "Synced " + new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
       renderSidebar();
       updateTopbar();
-      renderCurrentView(false);
-      if (manual) toast("Telemetry refreshed.");
+      const mainEl = document.getElementById("main-content");
+      const hasErrorCard = Boolean(mainEl && mainEl.querySelector(".form-error"));
+      if (wasDegraded) {
+        await checkSession();
+        renderCurrentView(true);
+        toast("Telemetry reconnected.");
+      } else {
+        renderCurrentView(hasErrorCard);
+        const toastBox = document.getElementById("toast");
+        if (manual) toast("Telemetry refreshed.");
+        else if (toastBox && toastBox.classList.contains("error") && /^Telemetry sync failed/i.test(toastBox.textContent || "")) {
+          toast("Ready");
+        }
+      }
+      scheduleNextPoll(Math.max(3000, state.prefs.pollMs));
     } catch (e) {
-      toast("Telemetry sync failed: " + e.message, true);
+      state.sync.inFlight = false;
+      state.sync.failures += 1;
+      state.sync.degraded = true;
+      state.sync.lastError = (e && e.message) ? e.message : "Connection unavailable";
+      const backoffSteps = [2000, 3000, 5000, 8000, 10000];
+      const retryMs = backoffSteps[Math.min(state.sync.failures - 1, backoffSteps.length - 1)];
+      scheduleNextPoll(retryMs);
+      updateTopbar();
+      toast(`Telemetry sync failed (${state.sync.lastError}) — retrying in ${Math.round(retryMs / 1000)}s…`, true);
     }
   }
 
@@ -1823,10 +1898,35 @@
       });
     });
 
+    const corePill = document.getElementById("core-status-pill");
+    if (corePill) {
+      corePill.style.cursor = "pointer";
+      corePill.title = "ASTRA Core status (click to resync telemetry now)";
+      corePill.addEventListener("click", () => pollStatus(true));
+    }
+    const lastRefresh = document.getElementById("last-refresh");
+    if (lastRefresh) {
+      lastRefresh.style.cursor = "pointer";
+      lastRefresh.title = "Click to resync telemetry now";
+      lastRefresh.addEventListener("click", () => pollStatus(true));
+    }
+
+    window.addEventListener("online", () => pollStatus(false));
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden && (state.sync.degraded || (Date.now() - state.sync.lastOkAt) > Math.max(8000, state.prefs.pollMs))) {
+        pollStatus(false);
+      }
+    });
+    window.addEventListener("focus", () => {
+      if (state.sync.degraded) pollStatus(false);
+    });
+
     checkSession().then(() => pollStatus(true));
-    setInterval(() => pollStatus(false), Math.max(3000, state.prefs.pollMs));
-    setInterval(() => { if (state.session.unlocked) updateSessionUI(); }, 1000);
-    setInterval(() => { if (state.session.unlocked) checkSession(); }, 60000);
+    setInterval(() => {
+      if (state.session.unlocked) updateSessionUI();
+      if (state.sync.degraded) updateTopbar();
+    }, 1000);
+    setInterval(() => { if (state.session.unlocked && !state.sync.degraded) checkSession(); }, 60000);
   }
 
   const _knownSurfaceIds = new Set(NAV_GROUPS.flatMap((g) => g.items.map((i) => i.id)));
