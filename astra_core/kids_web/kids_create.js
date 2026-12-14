@@ -625,8 +625,8 @@
       animId = requestAnimationFrame(renderPoster);
     }
 
-    // Left compact scrollable tool rail
-    const rail = el("div", { class: "workshop-controls", style: "width:258px;gap:6px" });
+    // Left generous scrollable tool rail
+    const rail = el("div", { class: "workshop-controls" });
     function buildControls() {
       rail.textContent = "";
       rail.appendChild(el("div", { class: "ctrl-label" }, "MAGIC BRUSHES & FX"));
@@ -634,41 +634,41 @@
         { k: "paint", l: "🖌 Paint" }, { k: "glow", l: "✨ Glow" }, { k: "rainbow", l: "🌈 Rainbow" },
         { k: "lightning", l: "⚡ Bolt" }, { k: "flame", l: "🔥 Fire" }, { k: "glitter", l: "💎 Glitter" },
         { k: "firework", l: "🎆 Boom" }, { k: "fill", l: "🪣 Fill" }, { k: "sticker", l: "⭐ Stickers" }, { k: "eraser", l: "🧽 Erase" },
-      ].map((t) => el("button", { type: "button", class: `mini-pill pink${tool === t.k ? " active" : ""}`, style: "min-width:108px", onClick: () => { tool = t.k; buildControls(); } }, t.l))));
+      ].map((t) => el("button", { type: "button", class: `mini-pill pink${tool === t.k ? " active" : ""}`, onClick: () => { tool = t.k; buildControls(); } }, t.l))));
 
       if (tool === "sticker") {
         rail.appendChild(el("div", { class: "ctrl-label" }, "STICKER PACK"));
         rail.appendChild(el("div", { class: "ctrl-row" }, ...[
           { k: "eyes", l: "👀 Eyes" }, { k: "rocket", l: "🚀 Rocket" }, { k: "car", l: "🏎️ Car" },
-          { k: "dino", l: "🦖 Dino" }, { k: "robot", l: "🤖 Bot" }, { k: "crown", l: "👑 Crown" },
+          { k: "dino", l: "🦖 Dino" }, { k: "robot", l: "🤖 Robot" }, { k: "crown", l: "👑 Crown" },
           { k: "star", l: "★ Star" }, { k: "bolt", l: "⚡ Bolt" }, { k: "flame", l: "🔥 Fire" }, { k: "planet", l: "🪐 Planet" },
-        ].map((s) => el("button", { type: "button", class: `mini-pill${sticker === s.k ? " active" : ""}`, style: "min-width:108px", onClick: () => { sticker = s.k; buildControls(); } }, s.l))));
+        ].map((s) => el("button", { type: "button", class: `mini-pill${sticker === s.k ? " active" : ""}`, onClick: () => { sticker = s.k; buildControls(); } }, s.l))));
       }
 
       rail.appendChild(el("div", { class: "ctrl-label" }, "🪞 MIRROR SYMMETRY & SIZE"));
       rail.appendChild(el("div", { class: "ctrl-row" }, ...[1, 2, 4, 8].map((m) =>
-        el("button", { type: "button", class: `mini-pill purple${symmetry === m ? " active" : ""}`, style: "min-width:48px", onClick: () => { symmetry = m; buildControls(); fullRepaint(); } }, m === 1 ? "Off" : `${m}×`)
+        el("button", { type: "button", class: `mini-pill purple${symmetry === m ? " active" : ""}`, onClick: () => { symmetry = m; buildControls(); fullRepaint(); } }, m === 1 ? "Off" : `${m}×`)
       )));
       rail.appendChild(el("div", { class: "ctrl-row" }, ...[6, 14, 24, 38].map((sz, i) =>
-        el("button", { type: "button", class: `mini-pill${size === sz ? " active" : ""}`, style: "min-width:48px", onClick: () => { size = sz; buildControls(); } }, ["S","M","L","XL"][i])
+        el("button", { type: "button", class: `mini-pill${size === sz ? " active" : ""}`, onClick: () => { size = sz; buildControls(); } }, ["S","M","L","XL"][i])
       )));
 
       rail.appendChild(el("div", { class: "ctrl-label" }, "SCENES & BACKDROPS"));
       rail.appendChild(el("div", { class: "ctrl-row" }, ...[
         { k: "night", l: "🌙 Night" }, { k: "white", l: "📄 White" }, { k: "space", l: "🌌 Space" },
-        { k: "garage", l: "🏎️ Garag" }, { k: "launchpad", l: "🚀 Pad" }, { k: "blueprint", l: "📐 Grid" },
-      ].map((p) => el("button", { type: "button", class: `mini-pill purple${paper === p.k ? " active" : ""}`, style: "min-width:68px", onClick: () => { paper = p.k; buildControls(); fullRepaint(); } }, p.l))));
+        { k: "garage", l: "🏎️ Garage" }, { k: "launchpad", l: "🚀 Launchpad" }, { k: "blueprint", l: "📐 Grid" },
+      ].map((p) => el("button", { type: "button", class: `mini-pill purple${paper === p.k ? " active" : ""}`, onClick: () => { paper = p.k; buildControls(); fullRepaint(); } }, p.l))));
 
       rail.appendChild(el("div", { class: "ctrl-label" }, "COLORING BOOK (10 PAGES)"));
       rail.appendChild(el("div", { class: "ctrl-row" }, ...[
-        { k: "none", l: "Blank" }, { k: "lambo", l: "🏎️ Lambo" }, { k: "monster", l: "🛻 Truck" }, { k: "rocket", l: "🚀 Rkt" },
-        { k: "dino", l: "🦖 Dino" }, { k: "robot", l: "🤖 Bot" }, { k: "shark", l: "🦈 Shark" }, { k: "dragon", l: "🐉 Drag" },
-        { k: "castle", l: "🏰 Castl" }, { k: "space", l: "🪐 Space" }, { k: "track", l: "🏁 Track" },
-      ].map((c) => el("button", { type: "button", class: `mini-pill amber${coloring === c.k ? " active" : ""}`, style: "min-width:68px", onClick: () => { coloring = c.k; buildControls(); fullRepaint(); } }, c.l))));
+        { k: "none", l: "Blank" }, { k: "lambo", l: "🏎️ Lambo" }, { k: "monster", l: "🛻 Truck" }, { k: "rocket", l: "🚀 Rocket" },
+        { k: "dino", l: "🦖 Dino" }, { k: "robot", l: "🤖 Robot" }, { k: "shark", l: "🦈 Shark" }, { k: "dragon", l: "🐉 Dragon" },
+        { k: "castle", l: "🏰 Castle" }, { k: "space", l: "🪐 Space" }, { k: "track", l: "🏁 Track" },
+      ].map((c) => el("button", { type: "button", class: `mini-pill amber${coloring === c.k ? " active" : ""}`, onClick: () => { coloring = c.k; buildControls(); fullRepaint(); } }, c.l))));
     }
     buildControls();
 
-    const paletteBar = el("div", { style: "display:flex;align-items:center;justify-content:center;gap:9px;padding-top:4px;flex-shrink:0" });
+    const paletteBar = el("div", { style: "display:flex;align-items:center;justify-content:center;gap:10px;padding-top:4px;flex-shrink:0;flex-wrap:wrap" });
     function buildPaletteBar() {
       paletteBar.textContent = "";
       COLORS.forEach((c) => {
@@ -676,7 +676,7 @@
         paletteBar.appendChild(el("button", {
           type: "button",
           class: `swatch-dot${sel ? " active" : ""}`,
-          style: `background:${c};width:${sel ? 38 : 32}px;height:${sel ? 38 : 32}px;border-radius:50%`,
+          style: `background:${c};width:${sel ? 44 : 38}px;height:${sel ? 44 : 38}px;border-radius:50%`,
           onClick: () => { color = c; if (tool === "eraser") tool = "paint"; buildControls(); buildPaletteBar(); },
         }));
       });
@@ -684,7 +684,7 @@
     buildPaletteBar();
 
     const discoBtn = el("button", {
-      type: "button", class: "pill-btn", style: "height:34px;font-size:12px",
+      type: "button", class: "pill-btn", style: "min-height:42px;padding:6px 14px;font-size:14px",
       onClick: () => {
         discoPulse = !discoPulse;
         discoBtn.classList.toggle("active", discoPulse);
@@ -692,18 +692,18 @@
         wrap.style.borderColor = discoPulse ? "#EC4899" : "#FDE68A";
       },
     }, "🪩 Pulse");
-    const muteBtn = el("button", { type: "button", class: "pill-btn", style: "height:34px;font-size:12px", onClick: () => { muted = !muted; muteBtn.textContent = muted ? "🔇" : "🔊"; } }, "🔊");
+    const muteBtn = el("button", { type: "button", class: "pill-btn", style: "min-height:42px;padding:6px 14px;font-size:15px", onClick: () => { muted = !muted; muteBtn.textContent = muted ? "🔇" : "🔊"; } }, "🔊");
 
-    panel.appendChild(el("div", { class: "panel-head", style: "gap:6px" },
-      el("h2", { class: "panel-title", style: "color:#FDE68A;font-size:19px" }, "🎨 CREATE"),
-      el("button", { type: "button", class: "pill-btn", style: "height:34px;font-size:12px", onClick: () => { if (ops.length) { redoStack.push(ops.pop()); playFx("whoosh", muted); fullRepaint(); } } }, "↩"),
-      el("button", { type: "button", class: "pill-btn", style: "height:34px;font-size:12px", onClick: () => { if (redoStack.length) { ops.push(redoStack.pop()); fullRepaint(); } } }, "↪"),
-      el("button", { type: "button", class: "pill-btn", style: "height:34px;font-size:12px", onClick: startReplay }, "🎬 Replay"),
+    panel.appendChild(el("div", { class: "panel-head", style: "gap:8px;flex-wrap:wrap" },
+      el("h2", { class: "panel-title", style: "color:#FDE68A;font-size:20px" }, "🎨 CREATE"),
+      el("button", { type: "button", class: "pill-btn", style: "min-height:42px;padding:6px 14px;font-size:16px", onClick: () => { if (ops.length) { redoStack.push(ops.pop()); playFx("whoosh", muted); fullRepaint(); } } }, "↩"),
+      el("button", { type: "button", class: "pill-btn", style: "min-height:42px;padding:6px 14px;font-size:16px", onClick: () => { if (redoStack.length) { ops.push(redoStack.pop()); fullRepaint(); } } }, "↪"),
+      el("button", { type: "button", class: "pill-btn", style: "min-height:42px;padding:6px 14px;font-size:14px", onClick: startReplay }, "🎬 Replay"),
       discoBtn, muteBtn,
       el("div", { style: "flex:1" }),
-      el("button", { type: "button", class: "pill-btn pink active", style: "height:36px;font-size:13px;border-color:#FDE047", onClick: openMagicWandModal }, "🪄 Bring to Life!"),
-      el("button", { type: "button", class: "pill-btn", style: "height:34px;font-size:12px;background:rgba(239,68,68,0.32)", onClick: () => { ops = []; redoStack = []; fullRepaint(); } }, "🗑"),
-      el("button", { type: "button", class: "pill-btn green", style: "height:36px;font-size:13px", onClick: () => K().saveCanvasArtwork(canvas, "Jensen's Masterpiece") }, "💾 Save")
+      el("button", { type: "button", class: "pill-btn pink active", style: "min-height:44px;padding:6px 16px;font-size:15px;border-color:#FDE047", onClick: openMagicWandModal }, "🪄 Bring to Life!"),
+      el("button", { type: "button", class: "pill-btn", style: "min-height:42px;padding:6px 14px;font-size:15px;background:rgba(239,68,68,0.32)", onClick: () => { ops = []; redoStack = []; fullRepaint(); } }, "🗑"),
+      el("button", { type: "button", class: "pill-btn green", style: "min-height:44px;padding:6px 16px;font-size:15px", onClick: () => K().saveCanvasArtwork(canvas, "Jensen's Masterpiece") }, "💾 Save")
     ));
     const rightCol = el("div", { style: "flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;gap:8px" }, wrap, paletteBar);
     panel.appendChild(el("div", { class: "workshop-split" }, rail, rightCol));

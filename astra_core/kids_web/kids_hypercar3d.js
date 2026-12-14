@@ -140,7 +140,7 @@
     const camBar = el("div", { style: "position:absolute;top:10px;left:10px;right:10px;display:flex;gap:6px;flex-wrap:wrap;align-items:center;pointer-events:none" });
     const mkCam = (label, fn, activeFn) => el("button", {
       type: "button", class: `mini-pill${activeFn && activeFn() ? " active" : ""}`,
-      style: "pointer-events:auto;background:rgba(9,14,32,0.82);border-color:rgba(147,197,253,0.5)",
+      style: "pointer-events:auto;flex:0 0 auto;min-height:38px;padding:6px 14px;font-size:13px;background:rgba(9,14,32,0.86);border-color:rgba(147,197,253,0.55)",
       onClick: () => { fn(); renderCamBar(); },
     }, label);
     const renderCamBar = () => {
@@ -174,7 +174,7 @@
     window.addEventListener("mousemove", onMouseMove);
     window.addEventListener("mouseup", endDrag);
 
-    const ctrl = el("div", { class: "workshop-controls", style: "width:276px;gap:6px" });
+    const ctrl = el("div", { class: "workshop-controls" });
     const buildCtrl = () => {
       ctrl.textContent = "";
       const row = (lbl, items, cur, cls, set) => {
@@ -239,7 +239,7 @@
 
       ctrl.appendChild(el("button", {
         type: "button", class: "pill-btn red active",
-        style: "height:44px;justify-content:center;font-size:15px;border-radius:15px;margin-top:4px;border:2px solid #FEF08A",
+        style: "width:100%;min-height:54px;justify-content:center;font-size:16px;border-radius:16px;margin-top:6px;border:2px solid #FEF08A;white-space:normal;text-align:center",
         onClick: () => { revFlame = 75; playEngineRev(); K().speak(model === "bugatti" ? "Vroom! Listen to that Bugatti W16!" : "Turbo blast off!"); },
       }, "🔥 REV ENGINE & FLAME BLAST!"));
     };

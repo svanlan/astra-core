@@ -454,15 +454,18 @@ button:active {
 }
 
 .pill-btn {
-  height: 38px;
-  padding: 0 15px;
-  border-radius: 19px;
+  min-height: 44px;
+  padding: 6px 18px;
+  border-radius: 22px;
   background: rgba(255,255,255,0.10);
   border: 1.5px solid rgba(255,255,255,0.22);
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 800;
+  white-space: nowrap;
+  flex-shrink: 0;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
 }
 
@@ -769,40 +772,47 @@ button:active {
 }
 
 .workshop-controls {
-  width: 284px;
+  width: 316px;
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 10px;
   overflow-y: auto;
-  padding-right: 2px;
+  -webkit-overflow-scrolling: touch;
+  padding: 2px 8px 18px 2px;
 }
 
 .ctrl-label {
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: 1.2px;
+  font-size: 12px;
+  font-weight: 900;
+  letter-spacing: 1.1px;
   color: #FDE68A;
   text-transform: uppercase;
+  margin-top: 2px;
 }
 
 .ctrl-row {
   display: flex;
-  gap: 5px;
+  gap: 8px;
   flex-wrap: wrap;
 }
 
 .mini-pill {
-  flex: 1;
-  min-width: 58px;
-  height: 31px;
-  padding: 0 5px;
-  border-radius: 10px;
-  background: rgba(255,255,255,0.10);
-  border: 1.5px solid rgba(255,255,255,0.20);
-  font-size: 11px;
+  flex: 1 0 auto;
+  min-width: fit-content;
+  min-height: 44px;
+  padding: 8px 14px;
+  border-radius: 14px;
+  background: rgba(255,255,255,0.11);
+  border: 1.8px solid rgba(255,255,255,0.24);
+  font-size: 14px;
   font-weight: 800;
   white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  line-height: 1.15;
 }
 
 .mini-pill.active {
@@ -813,12 +823,20 @@ button:active {
 .mini-pill.amber.active { background: #F59E0B; color: #0F172A; border-color: #FEF08A; }
 .mini-pill.pink.active { background: #EC4899; border-color: #FFFFFF; }
 .mini-pill.purple.active { background: #8B5CF6; border-color: #FFFFFF; }
+.mini-pill.red.active { background: #DC2626; border-color: #FEF08A; }
+.mini-pill.green.active { background: #22C55E; color: #052E16; border-color: #86EFAC; }
 
 .swatch-dot {
-  width: 30px;
-  height: 30px;
-  border-radius: 15px;
-  border: 2px solid rgba(255,255,255,0.55);
+  width: 40px;
+  height: 40px;
+  border-radius: 20px;
+  flex-shrink: 0;
+  border: 2.2px solid rgba(255,255,255,0.55);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 15px;
+  font-weight: 900;
 }
 .swatch-dot.active {
   border: 3px solid #FFFFFF;

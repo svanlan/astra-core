@@ -140,7 +140,7 @@
     const onUp = () => { painting = false; };
     window.addEventListener("mouseup", onUp);
 
-    const ctrl = el("div", { class: "workshop-controls", style: "width:250px;gap:6px" });
+    const ctrl = el("div", { class: "workshop-controls" });
     const buildCtrl = () => {
       ctrl.textContent = "";
       const row = (lbl, items, cur, cls, set) => {
@@ -175,9 +175,9 @@
 
       ctrl.appendChild(el("div", { class: "ctrl-label" }, "EXTREME ACTIONS"));
       ctrl.appendChild(el("div", { class: "ctrl-row" },
-        el("button", { type: "button", class: "mini-pill red active", style: "flex:1;justify-content:center;height:38px;font-size:13px", onClick: detonate }, "💣 DETONATE BOOM!"),
-        backup ? el("button", { type: "button", class: "mini-pill green active", style: "height:38px;font-size:13px", onClick: rebuild }, "↩️ Rebuild") : null,
-        el("button", { type: "button", class: "mini-pill", style: "height:38px", onClick: () => { placed = []; debris = []; backup = null; buildCtrl(); } }, "Clear")
+        el("button", { type: "button", class: "mini-pill red active", style: "width:100%;min-height:52px;font-size:16px;border-radius:16px", onClick: detonate }, "💣 DETONATE BOOM!"),
+        backup ? el("button", { type: "button", class: "mini-pill green active", style: "min-height:46px;font-size:15px", onClick: rebuild }, "↩️ Rebuild") : null,
+        el("button", { type: "button", class: "mini-pill", style: "min-height:46px;font-size:15px", onClick: () => { placed = []; debris = []; backup = null; buildCtrl(); } }, "🗑️ Clear")
       ));
     };
     loadBlueprint("castle");
@@ -342,7 +342,7 @@
     const canvas = el("canvas", { style: "touch-action:none;width:100%;height:100%;display:block" });
     wrap.appendChild(canvas);
 
-    const ctrl = el("div", { class: "workshop-controls", style: "width:262px;gap:6px" });
+    const ctrl = el("div", { class: "workshop-controls" });
     const buildCtrl = () => {
       ctrl.textContent = "";
       const row = (lbl, items, cur, cls, set) => {
@@ -379,7 +379,7 @@
         el("button", { type: "button", class: `mini-pill pink${dancing ? " active" : ""}`, onClick: () => { dancing = !dancing; if (dancing) K().speak("Engage mega robot dance mode!"); buildCtrl(); } }, dancing ? "⏹ Stop Dance" : "💃 Robot Dance")
       ));
       ctrl.appendChild(el("button", {
-        type: "button", class: "pill-btn red active", style: "height:44px;justify-content:center;font-size:15px;border-radius:15px;border:2px solid #FEF08A;margin-top:4px",
+        type: "button", class: "pill-btn red active", style: "width:100%;min-height:54px;justify-content:center;font-size:16px;border-radius:16px;border:2px solid #FEF08A;margin-top:6px",
         onClick: () => { laserT = 42; playBuildSfx("laser"); K().speak("Firing mega plasma cannons!"); },
       }, "⚡ FIRE MEGA LASERS!"));
     };
@@ -562,7 +562,7 @@
     const canvas = el("canvas", { style: "touch-action:none;width:100%;height:100%;display:block" });
     wrap.appendChild(canvas);
 
-    const ctrl = el("div", { class: "workshop-controls", style: "width:262px;gap:6px" });
+    const ctrl = el("div", { class: "workshop-controls" });
     const buildCtrl = () => {
       ctrl.textContent = "";
       const row = (lbl, items, cur, cls, set) => {
@@ -601,7 +601,7 @@
         el("button", { type: "button", class: "mini-pill active", onClick: () => { jumpVy = 15; playBuildSfx("boost"); } }, "🚀 Super Leap!")
       ));
       ctrl.appendChild(el("button", {
-        type: "button", class: "pill-btn red active", style: "height:44px;justify-content:center;font-size:15px;border-radius:15px;border:2px solid #FEF08A;margin-top:4px",
+        type: "button", class: "pill-btn red active", style: "width:100%;min-height:54px;justify-content:center;font-size:16px;border-radius:16px;border:2px solid #FEF08A;margin-top:6px",
         onClick: () => { fireT = 48; playBuildSfx("roar"); K().speak("Roooaaar! Super cyber dino fire blast!"); },
       }, "🔥 BREATHE FIRE & ROAR!"));
     };
@@ -812,7 +812,7 @@
     const onUp = () => { drawing = false; };
     window.addEventListener("mouseup", onUp);
 
-    const ctrl = el("div", { class: "workshop-controls", style: "width:252px;gap:6px" });
+    const ctrl = el("div", { class: "workshop-controls" });
     const buildCtrl = () => {
       ctrl.textContent = "";
       const row = (lbl, items, cur, cls, set) => {
@@ -838,10 +838,10 @@
         { k: "tokyo", l: "🌃 Neon" }, { k: "volcano", l: "🌋 Volcano" }, { k: "space", l: "🌌 Space" }, { k: "rainbow", l: "🌈 Rainbow" },
       ], world, "purple", (v) => world = v);
 
-      ctrl.appendChild(el("div", { style: "font-size:11px;color:#BAE6FD;line-height:1.35;padding:4px 2px" }, "👆 Draw ANY wild loop or jump with your finger, then hit RIDE IT!"));
+      ctrl.appendChild(el("div", { style: "font-size:13px;color:#BAE6FD;line-height:1.4;padding:4px 2px" }, "👆 Draw ANY wild loop or jump with your finger, then hit RIDE TRACK!"));
       ctrl.appendChild(el("button", {
         type: "button", class: `pill-btn ${riding ? "red active" : "green active"}`,
-        style: "height:48px;justify-content:center;font-size:17px;border-radius:16px;border:2px solid #FEF08A;margin-top:4px",
+        style: "width:100%;min-height:56px;justify-content:center;font-size:18px;border-radius:16px;border:2px solid #FEF08A;margin-top:6px",
         onClick: () => {
           if (points.length < 4) makePresetTrack("crazy");
           riding = !riding;

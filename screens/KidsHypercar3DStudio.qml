@@ -131,16 +131,16 @@ Item {
             Layout.fillWidth: true; Layout.fillHeight: true; spacing: 12
 
             Flickable {
-                Layout.fillWidth: false; Layout.preferredWidth: 278; Layout.minimumWidth: 278; Layout.maximumWidth: 278
+                Layout.fillWidth: false; Layout.preferredWidth: 320; Layout.minimumWidth: 320; Layout.maximumWidth: 320
                 Layout.fillHeight: true
-                contentWidth: 278; contentHeight: ctrlCol.implicitHeight + 16; clip: true
+                contentWidth: 320; contentHeight: ctrlCol.implicitHeight + 24; clip: true
 
                 Column {
-                    id: ctrlCol; width: 274; spacing: 7
+                    id: ctrlCol; width: 312; spacing: 10
 
-                    Text { text: "HYPERCAR MODEL"; color: "#FDE68A"; font.pixelSize: 10; font.bold: true; font.letterSpacing: 1.2 }
+                    Text { text: "HYPERCAR MODEL"; color: "#FDE68A"; font.pixelSize: 12; font.bold: true; font.letterSpacing: 1.1 }
                     Flow {
-                        width: 274; spacing: 5
+                        width: 312; spacing: 8
                         Repeater {
                             model: [
                                 { k: "bugatti", l: "💎 Bugatti" }, { k: "lambo", l: "⚡ Lambo" },
@@ -149,10 +149,10 @@ Item {
                             delegate: Rectangle {
                                 required property var modelData
                                 readonly property bool sel: studio.carModel === modelData.k
-                                height: 30; width: mLbl.implicitWidth + 18; radius: 11
+                                height: 42; width: mLbl.implicitWidth + 28; radius: 14
                                 color: sel ? "#F59E0B" : Qt.rgba(1, 1, 1, 0.10)
                                 border.width: sel ? 1.8 : 1; border.color: sel ? "#FEF08A" : Qt.rgba(1, 1, 1, 0.22)
-                                Text { id: mLbl; anchors.centerIn: parent; text: modelData.l; color: sel ? "#0F172A" : "#FFFFFF"; font.pixelSize: 11; font.bold: true }
+                                Text { id: mLbl; anchors.centerIn: parent; text: modelData.l; color: sel ? "#0F172A" : "#FFFFFF"; font.pixelSize: 14; font.bold: true }
                                 KidsTapFeedback {
                                     onTapped: {
                                         studio.carModel = modelData.k
@@ -164,9 +164,9 @@ Item {
                         }
                     }
 
-                    Text { text: "EXOTIC PAINT FINISH"; color: "#F9A8D4"; font.pixelSize: 10; font.bold: true; font.letterSpacing: 1.2 }
+                    Text { text: "EXOTIC PAINT FINISH"; color: "#F9A8D4"; font.pixelSize: 12; font.bold: true; font.letterSpacing: 1.1 }
                     Flow {
-                        width: 274; spacing: 5
+                        width: 312; spacing: 8
                         Repeater {
                             model: [
                                 { k: "gloss", l: "✨ Gloss" }, { k: "chameleon", l: "🌈 Chameleon" }, { k: "gold", l: "🏆 24K Gold" },
@@ -175,116 +175,116 @@ Item {
                             delegate: Rectangle {
                                 required property var modelData
                                 readonly property bool sel: studio.paintFinish === modelData.k
-                                height: 29; width: fLbl.implicitWidth + 16; radius: 10
+                                height: 42; width: fLbl.implicitWidth + 28; radius: 14
                                 color: sel ? "#EC4899" : Qt.rgba(1, 1, 1, 0.10)
                                 border.width: sel ? 1.8 : 1; border.color: sel ? "#FFFFFF" : Qt.rgba(1, 1, 1, 0.22)
-                                Text { id: fLbl; anchors.centerIn: parent; text: modelData.l; color: "#FFFFFF"; font.pixelSize: 11; font.bold: true }
+                                Text { id: fLbl; anchors.centerIn: parent; text: modelData.l; color: "#FFFFFF"; font.pixelSize: 14; font.bold: true }
                                 KidsTapFeedback { onTapped: { studio.paintFinish = modelData.k; hyperCanvas.requestPaint() } }
                             }
                         }
                     }
 
-                    Text { text: "PRIMARY BODY COLOR"; color: "#93C5FD"; font.pixelSize: 10; font.bold: true; font.letterSpacing: 1.2 }
+                    Text { text: "PRIMARY BODY COLOR"; color: "#93C5FD"; font.pixelSize: 12; font.bold: true; font.letterSpacing: 1.1 }
                     Flow {
-                        width: 274; spacing: 6
+                        width: 312; spacing: 8
                         Repeater {
                             model: ["#2563EB","#EF4444","#FACC15","#22C55E","#06B6D4","#A855F7","#EC4899","#F97316","#F8FAFC","#1E293B"]
                             delegate: Rectangle {
                                 required property string modelData
                                 readonly property bool sel: studio.paintColor === modelData
-                                width: 28; height: 28; radius: 14; color: modelData
+                                width: 38; height: 38; radius: 19; color: modelData
                                 border.width: sel ? 3 : 1.5; border.color: "#FFFFFF"
                                 KidsTapFeedback { onTapped: { studio.paintColor = modelData; studio.paintFinish = "gloss"; hyperCanvas.requestPaint() } }
                             }
                         }
                     }
 
-                    Text { text: "TWO-TONE C-LINE & ACCENT"; color: "#93C5FD"; font.pixelSize: 10; font.bold: true; font.letterSpacing: 1.2 }
+                    Text { text: "TWO-TONE C-LINE & ACCENT"; color: "#93C5FD"; font.pixelSize: 12; font.bold: true; font.letterSpacing: 1.1 }
                     Flow {
-                        width: 274; spacing: 6
+                        width: 312; spacing: 8
                         Repeater {
                             model: ["#0F172A","#38BDF8","#FACC15","#EF4444","#FFFFFF","#EC4899","#22C55E","#F97316"]
                             delegate: Rectangle {
                                 required property string modelData
                                 readonly property bool sel: studio.accentColor === modelData
-                                width: 26; height: 26; radius: 13; color: modelData
+                                width: 38; height: 38; radius: 19; color: modelData
                                 border.width: sel ? 3 : 1.5; border.color: "#FFFFFF"
                                 KidsTapFeedback { onTapped: { studio.accentColor = modelData; hyperCanvas.requestPaint() } }
                             }
                         }
                     }
 
-                    Text { text: "LIVERY & AERO WING"; color: "#C4B5FD"; font.pixelSize: 10; font.bold: true; font.letterSpacing: 1.2 }
+                    Text { text: "LIVERY & AERO WING"; color: "#C4B5FD"; font.pixelSize: 12; font.bold: true; font.letterSpacing: 1.1 }
                     Flow {
-                        width: 274; spacing: 5
+                        width: 312; spacing: 8
                         Repeater {
                             model: [{ k: "none", l: "Clean" }, { k: "stripe", l: "Stripes" }, { k: "flames", l: "🔥 Fire" }, { k: "bolt", l: "⚡ Bolt" }, { k: "grid", l: "Cyber" }]
                             delegate: Rectangle {
                                 required property var modelData
                                 readonly property bool sel: studio.liveryStyle === modelData.k
-                                height: 28; width: lLbl.implicitWidth + 14; radius: 10
+                                height: 42; width: lLbl.implicitWidth + 28; radius: 14
                                 color: sel ? "#7C3AED" : Qt.rgba(1, 1, 1, 0.10); border.width: 1; border.color: sel ? "#FFFFFF" : Qt.rgba(1, 1, 1, 0.22)
-                                Text { id: lLbl; anchors.centerIn: parent; text: modelData.l; color: "#FFFFFF"; font.pixelSize: 11; font.bold: true }
+                                Text { id: lLbl; anchors.centerIn: parent; text: modelData.l; color: "#FFFFFF"; font.pixelSize: 14; font.bold: true }
                                 KidsTapFeedback { onTapped: { studio.liveryStyle = modelData.k; hyperCanvas.requestPaint() } }
                             }
                         }
                     }
                     Flow {
-                        width: 274; spacing: 5
+                        width: 312; spacing: 8
                         Repeater {
                             model: [{ k: "none", l: "Stock" }, { k: "active", l: "Active" }, { k: "gt", l: "GT Wing" }, { k: "rocket", l: "🚀 Twin Jets" }]
                             delegate: Rectangle {
                                 required property var modelData
                                 readonly property bool sel: studio.spoilerStyle === modelData.k
-                                height: 28; width: sLbl.implicitWidth + 14; radius: 10
+                                height: 42; width: sLbl.implicitWidth + 28; radius: 14
                                 color: sel ? "#2563EB" : Qt.rgba(1, 1, 1, 0.10); border.width: 1; border.color: sel ? "#FFFFFF" : Qt.rgba(1, 1, 1, 0.22)
-                                Text { id: sLbl; anchors.centerIn: parent; text: modelData.l; color: "#FFFFFF"; font.pixelSize: 11; font.bold: true }
+                                Text { id: sLbl; anchors.centerIn: parent; text: modelData.l; color: "#FFFFFF"; font.pixelSize: 14; font.bold: true }
                                 KidsTapFeedback { onTapped: { studio.spoilerStyle = modelData.k; hyperCanvas.requestPaint() } }
                             }
                         }
                     }
 
-                    Text { text: "WHEELS & MONSTER LIFT KIT"; color: "#FDE68A"; font.pixelSize: 10; font.bold: true; font.letterSpacing: 1.2 }
+                    Text { text: "WHEELS & MONSTER LIFT KIT"; color: "#FDE68A"; font.pixelSize: 12; font.bold: true; font.letterSpacing: 1.1 }
                     Flow {
-                        width: 274; spacing: 5
+                        width: 312; spacing: 8
                         Repeater {
                             model: [{ k: "alloy", l: "Alloy" }, { k: "gold", l: "Gold" }, { k: "neon", l: "Neon LED" }, { k: "monster", l: "🛻 LIFT KIT!" }]
                             delegate: Rectangle {
                                 required property var modelData
                                 readonly property bool sel: studio.wheelStyle === modelData.k
-                                height: 28; width: wLbl.implicitWidth + 14; radius: 10
+                                height: 42; width: wLbl.implicitWidth + 28; radius: 14
                                 color: sel ? "#F59E0B" : Qt.rgba(1, 1, 1, 0.10); border.width: 1; border.color: sel ? "#FEF08A" : Qt.rgba(1, 1, 1, 0.22)
-                                Text { id: wLbl; anchors.centerIn: parent; text: modelData.l; color: sel ? "#0F172A" : "#FFFFFF"; font.pixelSize: 11; font.bold: true }
+                                Text { id: wLbl; anchors.centerIn: parent; text: modelData.l; color: sel ? "#0F172A" : "#FFFFFF"; font.pixelSize: 14; font.bold: true }
                                 KidsTapFeedback { onTapped: { studio.wheelStyle = modelData.k; hyperCanvas.requestPaint() } }
                             }
                         }
                     }
 
-                    Text { text: "CRAZY ROOF & ENGINE MODS"; color: "#F9A8D4"; font.pixelSize: 10; font.bold: true; font.letterSpacing: 1.2 }
+                    Text { text: "CRAZY ROOF & ENGINE MODS"; color: "#F9A8D4"; font.pixelSize: 12; font.bold: true; font.letterSpacing: 1.1 }
                     Flow {
-                        width: 274; spacing: 5
+                        width: 312; spacing: 8
                         Repeater {
                             model: [{ k: "none", l: "Clean" }, { k: "turbo", l: "🔧 Twin Turbo" }, { k: "police", l: "🚨 Police" }, { k: "rockets", l: "🚀 Rockets" }, { k: "crown", l: "👑 Crown" }]
                             delegate: Rectangle {
                                 required property var modelData
                                 readonly property bool sel: studio.roofMod === modelData.k
-                                height: 28; width: rLbl.implicitWidth + 14; radius: 10
+                                height: 42; width: rLbl.implicitWidth + 28; radius: 14
                                 color: sel ? "#EC4899" : Qt.rgba(1, 1, 1, 0.10); border.width: 1; border.color: sel ? "#FFFFFF" : Qt.rgba(1, 1, 1, 0.22)
-                                Text { id: rLbl; anchors.centerIn: parent; text: modelData.l; color: "#FFFFFF"; font.pixelSize: 11; font.bold: true }
+                                Text { id: rLbl; anchors.centerIn: parent; text: modelData.l; color: "#FFFFFF"; font.pixelSize: 14; font.bold: true }
                                 KidsTapFeedback { onTapped: { studio.roofMod = modelData.k; hyperCanvas.requestPaint() } }
                             }
                         }
                     }
 
-                    Text { text: "NEON UNDERGLOW & SHOWROOM"; color: "#67E8F9"; font.pixelSize: 10; font.bold: true; font.letterSpacing: 1.2 }
+                    Text { text: "NEON UNDERGLOW & SHOWROOM"; color: "#67E8F9"; font.pixelSize: 12; font.bold: true; font.letterSpacing: 1.1 }
                     Flow {
-                        width: 274; spacing: 6
+                        width: 312; spacing: 8
                         Repeater {
                             model: ["#38BDF8","#EC4899","#4ADE80","#FACC15","rainbow","none"]
                             delegate: Rectangle {
                                 required property string modelData
                                 readonly property bool sel: studio.glowColor === modelData
-                                width: 28; height: 28; radius: 14
+                                width: 38; height: 38; radius: 19
                                 color: modelData === "none" ? "#1E293B" : (modelData === "rainbow" ? "#A855F7" : modelData)
                                 border.width: sel ? 3 : 1.5; border.color: "#FFFFFF"
                                 Text { anchors.centerIn: parent; text: modelData === "none" ? "✕" : (modelData === "rainbow" ? "🌈" : ""); color: "#FFFFFF"; font.pixelSize: 12 }
@@ -293,43 +293,43 @@ Item {
                         }
                     }
                     Flow {
-                        width: 274; spacing: 5
+                        width: 312; spacing: 8
                         Repeater {
                             model: [{ k: "garage", l: "🏎️ Garage" }, { k: "tokyo", l: "🌃 Tokyo" }, { k: "space", l: "🌌 Space" }, { k: "volcano", l: "🌋 Volcano" }]
                             delegate: Rectangle {
                                 required property var modelData
                                 readonly property bool sel: studio.showroom === modelData.k
-                                height: 28; width: shLbl.implicitWidth + 14; radius: 10
+                                height: 42; width: shLbl.implicitWidth + 28; radius: 14
                                 color: sel ? "#7C3AED" : Qt.rgba(1, 1, 1, 0.10); border.width: 1; border.color: sel ? "#FFFFFF" : Qt.rgba(1, 1, 1, 0.22)
-                                Text { id: shLbl; anchors.centerIn: parent; text: modelData.l; color: "#FFFFFF"; font.pixelSize: 11; font.bold: true }
+                                Text { id: shLbl; anchors.centerIn: parent; text: modelData.l; color: "#FFFFFF"; font.pixelSize: 14; font.bold: true }
                                 KidsTapFeedback { onTapped: { studio.showroom = modelData.k; hyperCanvas.requestPaint() } }
                             }
                         }
                     }
 
-                    Text { text: "LIVE CAR CONTROLS"; color: "#86EFAC"; font.pixelSize: 10; font.bold: true; font.letterSpacing: 1.2 }
+                    Text { text: "LIVE CAR CONTROLS"; color: "#86EFAC"; font.pixelSize: 12; font.bold: true; font.letterSpacing: 1.1 }
                     Flow {
-                        width: 274; spacing: 5
+                        width: 312; spacing: 8
                         Rectangle {
-                            height: 30; width: 132; radius: 11; color: studio.doorsOpen ? "#22C55E" : Qt.rgba(1, 1, 1, 0.12); border.width: 1; border.color: "#86EFAC"
-                            Text { anchors.centerIn: parent; text: studio.doorsOpen ? "🚪 Close Doors" : "🚪 Open Doors"; color: studio.doorsOpen ? "#052E16" : "#FFFFFF"; font.pixelSize: 11; font.bold: true }
+                            height: 44; width: 150; radius: 14; color: studio.doorsOpen ? "#22C55E" : Qt.rgba(1, 1, 1, 0.12); border.width: 1; border.color: "#86EFAC"
+                            Text { anchors.centerIn: parent; text: studio.doorsOpen ? "🚪 Close Doors" : "🚪 Open Doors"; color: studio.doorsOpen ? "#052E16" : "#FFFFFF"; font.pixelSize: 14; font.bold: true }
                             KidsTapFeedback { onTapped: studio.doorsOpen = !studio.doorsOpen }
                         }
                         Rectangle {
-                            height: 30; width: 132; radius: 11; color: studio.burnout ? "#F59E0B" : Qt.rgba(1, 1, 1, 0.12); border.width: 1; border.color: "#FEF08A"
-                            Text { anchors.centerIn: parent; text: studio.burnout ? "⏹ Stop Burnout" : "💨 Burnout!"; color: studio.burnout ? "#0F172A" : "#FFFFFF"; font.pixelSize: 11; font.bold: true }
+                            height: 44; width: 150; radius: 14; color: studio.burnout ? "#F59E0B" : Qt.rgba(1, 1, 1, 0.12); border.width: 1; border.color: "#FEF08A"
+                            Text { anchors.centerIn: parent; text: studio.burnout ? "⏹ Stop Burnout" : "💨 Burnout!"; color: studio.burnout ? "#0F172A" : "#FFFFFF"; font.pixelSize: 14; font.bold: true }
                             KidsTapFeedback { onTapped: studio.burnout = !studio.burnout }
                         }
                     }
 
                     Rectangle {
-                        width: 270; height: 44; radius: 16
+                        width: 308; height: 54; radius: 16
                         gradient: Gradient {
                             GradientStop { position: 0.0; color: "#EF4444" }
                             GradientStop { position: 1.0; color: "#B91C1C" }
                         }
                         border.width: 2; border.color: "#FEF08A"
-                        Text { anchors.centerIn: parent; text: "🔥 REV ENGINE & FLAME BLAST!"; color: "#FFFFFF"; font.bold: true; font.pixelSize: 13 }
+                        Text { anchors.centerIn: parent; text: "🔥 REV ENGINE & FLAME BLAST!"; color: "#FFFFFF"; font.bold: true; font.pixelSize: 15 }
                         KidsTapFeedback {
                             onTapped: {
                                 studio.revFlame = 55
@@ -620,9 +620,9 @@ Item {
                         ]
                         delegate: Rectangle {
                             required property var modelData
-                            height: 30; width: camLbl.implicitWidth + 18; radius: 15
+                            height: 38; width: camLbl.implicitWidth + 26; radius: 19
                             color: Qt.rgba(0.04, 0.07, 0.16, 0.80); border.width: 1.2; border.color: "#7DD3FC"
-                            Text { id: camLbl; anchors.centerIn: parent; text: modelData.l; color: "#FFFFFF"; font.pixelSize: 11; font.bold: true }
+                            Text { id: camLbl; anchors.centerIn: parent; text: modelData.l; color: "#FFFFFF"; font.pixelSize: 14; font.bold: true }
                             KidsTapFeedback {
                                 onTapped: {
                                     if (modelData.k === "spin") { studio.autoSpin = !studio.autoSpin; return }
