@@ -755,10 +755,16 @@
     function mountMemory(panel) {
       const pool = ["🚀","🦖","🏎️","🪐","🤖","⭐","🌈","🛸"];
       let pairs = 6, deck = [], flipped = [], matched = new Set(), moves = 0, locked = false;
-      const status = el("span", { class: "pill-btn purple", style: "height:34px;font-size:13px" }, "Moves: 0");
-      const grid = el("div", { style: "flex:1;min-height:0;display:grid;grid-template-columns:repeat(4,1fr);gap:12px;align-content:stretch" });
+      const status = el("span", { class: "pill-btn purple", style: "min-height:40px;font-size:14px" }, "Moves: 0");
+      const grid = el("div", { style: "flex:1;min-height:0;height:100%;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:repeat(3,minmax(0,1fr));gap:10px;overflow:hidden;padding:2px" });
+      const diffBtns = [3, 6, 8].map((n) => el("button", {
+        type: "button", class: `pill-btn${n === 6 ? " active" : ""}`,
+        style: "min-height:40px;padding:4px 14px;font-size:13px",
+        onClick: () => initDeck(n),
+      }, n === 3 ? "Easy (6)" : n === 6 ? "Med (12)" : "Big Kid (16)"));
       const initDeck = (n = pairs) => {
         pairs = n;
+        diffBtns.forEach((b, i) => b.classList.toggle("active", [3, 6, 8][i] === pairs));
         const chosen = pool.slice(0, pairs);
         deck = [...chosen, ...chosen].sort(() => Math.random() - 0.5);
         flipped = []; matched = new Set(); moves = 0; locked = false;
@@ -767,12 +773,15 @@
       };
       const renderGrid = () => {
         grid.textContent = "";
-        grid.style.gridTemplateColumns = `repeat(${pairs === 3 ? 3 : 4}, 1fr)`;
+        const cols = pairs === 3 ? 3 : 4;
+        const rows = pairs === 3 ? 2 : pairs === 6 ? 3 : 4;
+        grid.style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))`;
+        grid.style.gridTemplateRows = `repeat(${rows}, minmax(0, 1fr))`;
         deck.forEach((ic, idx) => {
           const open = flipped.includes(idx) || matched.has(idx);
           const btn = el("button", {
-            type: "button", class: "media-card",
-            style: `min-height:${pairs === 8 ? 96 : 124}px;align-items:center;justify-content:center;font-size:${pairs === 8 ? 44 : 54}px;border:2.5px solid ${matched.has(idx) ? "#4ADE80" : open ? "#38BDF8" : "#A78BFA"};background:${matched.has(idx) ? "linear-gradient(135deg,#16A34A,#14532D)" : open ? "linear-gradient(135deg,#3B82F6,#1E3A8A)" : "linear-gradient(135deg,#4C1D95,#1E1B4B)"};touch-action:manipulation`,
+            type: "button",
+            style: `width:100%;height:100%;min-height:0;padding:0;margin:0;border-radius:18px;display:flex;align-items:center;justify-content:center;line-height:1;font-size:${pairs === 8 ? 40 : pairs === 6 ? 48 : 58}px;border:2.5px solid ${matched.has(idx) ? "#4ADE80" : open ? "#38BDF8" : "#A78BFA"};background:${matched.has(idx) ? "linear-gradient(135deg,#16A34A,#14532D)" : open ? "linear-gradient(135deg,#3B82F6,#1E3A8A)" : "linear-gradient(135deg,#4C1D95,#1E1B4B)"};touch-action:manipulation`,
             onClick: () => {
               if (locked || open) return;
               flipped.push(idx); playSfx("tone", 520, 0.08); renderGrid();
@@ -796,9 +805,7 @@
         el("button", { type: "button", class: "pill-btn", onClick: () => { activeGame = "hub"; draw(); } }, "← All Games"),
         el("h2", { class: "panel-title", style: "color:#C4B5FD" }, "🃏 COSMIC MEMORY MATCH"),
         el("div", { style: "flex:1" }),
-        el("button", { type: "button", class: "pill-btn", style: "height:34px;font-size:12px", onClick: () => initDeck(3) }, "Easy (6)"),
-        el("button", { type: "button", class: "pill-btn active", style: "height:34px;font-size:12px", onClick: () => initDeck(6) }, "Med (12)"),
-        el("button", { type: "button", class: "pill-btn", style: "height:34px;font-size:12px", onClick: () => initDeck(8) }, "Big Kid (16)"),
+        ...diffBtns,
         status
       ));
       panel.appendChild(grid);
@@ -816,7 +823,7 @@
       ];
       let seq = [], step = 0, lit = -1, playing = false;
       const badge = el("span", { class: "pill-btn pink", style: "height:34px;font-size:13px" }, "Tap Start!");
-      const grid = el("div", { style: "flex:1;min-height:0;display:grid;grid-template-columns:1fr 1fr;gap:16px" });
+      const grid = el("div", { style: "flex:1;min-height:0;height:100%;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:repeat(2,minmax(0,1fr));gap:14px;overflow:hidden" });
       const nextRound = () => {
         seq.push(Math.floor(Math.random() * 4)); step = 0; playing = true;
         badge.textContent = `Round ${seq.length} · Watch!`;
@@ -834,7 +841,7 @@
           const on = lit === i;
           grid.appendChild(el("button", {
             type: "button",
-            style: `min-height:150px;border-radius:26px;border:3px solid ${on ? "#FFFFFF" : "rgba(255,255,255,0.42)"};background:${on ? p.lit : p.c};opacity:${on ? 1 : 0.78};font-size:28px;font-weight:900;color:${on ? "#0F172A" : "#FFFFFF"};box-shadow:${on ? "0 0 38px " + p.lit : "none"};transform:${on ? "scale(0.97)" : "scale(1)"};touch-action:manipulation`,
+            style: `width:100%;height:100%;min-height:0;border-radius:26px;border:3px solid ${on ? "#FFFFFF" : "rgba(255,255,255,0.42)"};background:${on ? p.lit : p.c};opacity:${on ? 1 : 0.78};font-size:28px;font-weight:900;color:${on ? "#0F172A" : "#FFFFFF"};box-shadow:${on ? "0 0 38px " + p.lit : "none"};transform:${on ? "scale(0.97)" : "scale(1)"};touch-action:manipulation`,
             onClick: () => {
               if (playing) return;
               if (!seq.length) { nextRound(); return; }
