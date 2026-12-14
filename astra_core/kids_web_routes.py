@@ -359,33 +359,20 @@ def install_kids_web_routes(app, store, router, terminals: dict, lighting, ApiEr
         require_lan(request)
         body = await request.json()
         msg = str(body.get("message") or "").strip()[:240]
-        prof = junior.get_profile(include_pin=False)
-        child = str(prof.get("child_name") or "Jensen")
-        target_name = str(prof.get("talk_target") or "ATLAS").strip()
-        if not msg:
-            msg = f"{child} wants to talk to you from his iPad!"
-        else:
-            msg = f"{child} on iPad says: {msg}"
-
-        matched_tid, matched_label = None, target_name
-        for key, (term, _) in list(terminals.items()):
-            if term.name.strip().casefold() == target_name.casefold() or str(key).casefold() == target_name.casefold():
-                matched_tid, matched_label = str(key), term.name
-                break
-        if matched_tid:
-            stamp = _now_iso()
-            expiry = datetime.fromtimestamp(time.time() + 180, timezone.utc).isoformat(timespec="seconds")
-            with junior._db() as db:
-                db.execute(
-                    "INSERT INTO terminal_commands(id, terminal_id, command, args_json, status, created_at, expires_at) VALUES(?,?,?,?, 'queued', ?, ?)",
-                    ("tcmd_" + uuid4().hex[:12], matched_tid, "speak_announcement",
-                     json.dumps({"text": msg, "from": f"{child} (iPad)"}), stamp, expiry),
-                )
-        return JSONResponse({
-            "ok": True,
-            "delivered_to": matched_label,
-            "message": f"Sent to {matched_label}: \"{msg}\"",
-        }, headers={"Cache-Control": "no-store"})
+        from .junior_messages import _decode_audio_b64, dispatch_kid_message
+        msg_store = getattr(app.state, "junior_messages", None)
+        audio_bytes = _decode_audio_b64(body.get("audio_b64"))
+        if msg_store is not None:
+            res = dispatch_kid_message(
+                msg_store, junior, terminals,
+                text=msg,
+                audio_bytes=audio_bytes,
+                audio_mime=str(body.get("audio_mime") or "audio/wav"),
+                duration_ms=int(body.get("duration_ms") or 0),
+                source_label="iPad",
+            )
+            return JSONResponse(res, headers={"Cache-Control": "no-store"})
+        raise ApiError(503, "messaging_unavailable", "Kids messaging store is unavailable.")
 
     @app.post("/kids-api/verify-pin", include_in_schema=False)
     async def kids_web_verify_pin(request: Request):

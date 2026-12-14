@@ -41,7 +41,26 @@ fi
     --mount "type=bind,src=${key_src},dst=/config,readonly" \
     astra-mobile-terminal-api:horizon
 
-# 3. Verify both containers respond
+# 3. Rebuild & swap push dispatcher container (18766) preserving /config, /state, /telemetry
+if "$docker" inspect --type=container astra-mobile-dispatcher >/dev/null 2>&1; then
+    mkdir -p "$context/push_ctx"
+    cp "$stage/server.py" "$stage/push.py" "$context/push_ctx/"
+    cp "$stage/Dockerfile.push" "$context/push_ctx/Dockerfile"
+    "$docker" build -t astra-mobile-dispatcher:m3 "$context/push_ctx"
+    m2_cfg=$("$docker" inspect --format '{{range .Mounts}}{{if eq .Destination "/config"}}{{.Source}}{{end}}{{end}}' astra-mobile-dispatcher 2>/dev/null || echo "/volume1/docker/astra-mobile-m2/config")
+    m3_state=$("$docker" inspect --format '{{range .Mounts}}{{if eq .Destination "/state"}}{{.Source}}{{end}}{{end}}' astra-mobile-dispatcher 2>/dev/null || echo "/volume1/docker/astra-mobile-m3/state")
+    m3_tel=$("$docker" inspect --format '{{range .Mounts}}{{if eq .Destination "/telemetry"}}{{.Source}}{{end}}{{end}}' astra-mobile-dispatcher 2>/dev/null || echo "/volume1/docker/astra-mobile-m3/telemetry")
+    "$docker" rm -f astra-mobile-dispatcher >/dev/null
+    "$docker" run -d --name astra-mobile-dispatcher --restart unless-stopped --network host --read-only \
+        --user 65532:65532 --cap-drop ALL --security-opt no-new-privileges \
+        --memory 128m --cpu-shares 128 --pids-limit 32 --log-opt max-size=1m --log-opt max-file=2 \
+        --mount "type=bind,src=${m2_cfg},dst=/config,readonly" \
+        --mount "type=bind,src=${m3_state},dst=/state" \
+        --mount "type=bind,src=${m3_tel},dst=/telemetry" \
+        astra-mobile-dispatcher:m3
+fi
+
+# 4. Verify containers respond
 for attempt in 1 2 3 4 5; do
     wcode=$(/usr/bin/curl -sS --max-time 2 -o /dev/null -w '%{http_code}' "http://127.0.0.1:${web_port}/" || true)
     acode=$(/usr/bin/curl -sS --max-time 2 -o /dev/null -w '%{http_code}' "http://127.0.0.1:${api_port}/home" || true)

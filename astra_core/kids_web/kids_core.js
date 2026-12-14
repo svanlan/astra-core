@@ -1104,34 +1104,197 @@
     document.getElementById("kids-modal-backdrop").classList.add("hidden");
   }
 
+  // ==================== WAV VOICE RECORDER (16kHz PCM, WORKS ON iPAD SAFARI!) ====================
+  function encodeWav16k(floatChunks, inputRate) {
+    const ratio = inputRate / 16000;
+    let total = 0;
+    for (const c of floatChunks) total += c.length;
+    const outLen = Math.max(1, Math.floor(total / ratio));
+    const pcm = new Int16Array(outLen);
+    let srcIdx = 0, chunkIdx = 0, offInChunk = 0;
+    const sampleAt = (pos) => {
+      const idx = Math.floor(pos);
+      while (chunkIdx < floatChunks.length && srcIdx + floatChunks[chunkIdx].length <= idx) {
+        srcIdx += floatChunks[chunkIdx].length;
+        chunkIdx++;
+      }
+      if (chunkIdx >= floatChunks.length) return 0;
+      return floatChunks[chunkIdx][idx - srcIdx] || 0;
+    };
+    for (let i = 0; i < outLen; i++) {
+      const s = Math.max(-1, Math.min(1, sampleAt(i * ratio)));
+      pcm[i] = s < 0 ? s * 32768 : s * 32767;
+    }
+    const buf = new ArrayBuffer(44 + pcm.byteLength);
+    const v = new DataView(buf);
+    const wStr = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+    wStr(0, "RIFF"); v.setUint32(4, 36 + pcm.byteLength, true); wStr(8, "WAVE");
+    wStr(12, "fmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+    v.setUint32(24, 16000, true); v.setUint32(28, 32000, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+    wStr(36, "data"); v.setUint32(40, pcm.byteLength, true);
+    new Int16Array(buf, 44).set(pcm);
+    const bytes = new Uint8Array(buf);
+    let bin = "";
+    for (let i = 0; i < bytes.length; i += 8192) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192));
+    return { b64: btoa(bin), durationMs: Math.round((outLen / 16000) * 1000) };
+  }
+
+  let dadMsgAudio = null;
+  let shownDadMsgIds = new Set();
+  let latestMessages = [];
+
+  function playDadVoiceMessage(url) {
+    if (!url) return;
+    try {
+      if (!dadMsgAudio) dadMsgAudio = new Audio();
+      dadMsgAudio.pause();
+      dadMsgAudio.src = url + (url.includes("?") ? "&" : "?") + "t=" + Date.now();
+      dadMsgAudio.play().catch(() => {});
+    } catch (_) {}
+  }
+
+  function showIncomingDadMessageModal(msg) {
+    if (!msg || !msg.id) return;
+    shownDadMsgIds.add(msg.id);
+    if (msg.kids_audio_url) playDadVoiceMessage(msg.kids_audio_url);
+    else if (msg.text) speak(`Message from Dad: ${msg.text}`);
+
+    const ackAndClose = () => {
+      api("/kids-api/messages/ack", { method: "POST", body: { id: msg.id } }).catch(() => {});
+      closeModal();
+    };
+    openModal(el("div", { style: "display:flex;flex-direction:column;gap:14px;text-align:center" },
+      el("div", { style: "font-size:48px" }, "💙🎙"),
+      el("h2", { style: "margin:0;color:#67E8F9;font-size:24px" }, `${msg.sender_name || "Dad"} Sent a Message!`),
+      msg.text ? el("div", { style: "padding:14px 16px;border-radius:16px;background:rgba(56,189,248,0.16);border:2px solid #38BDF8;font-size:19px;font-weight:800;color:#FFFFFF" }, `"${msg.text}"`) : null,
+      msg.kids_audio_url ? el("button", {
+        type: "button", class: "pill-btn active",
+        style: "min-height:56px;justify-content:center;font-size:19px;border-radius:18px;border:2px solid #FEF08A",
+        onClick: () => playDadVoiceMessage(msg.kids_audio_url),
+      }, "▶ PLAY DAD'S VOICE!") : null,
+      el("div", { style: "display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:4px" },
+        el("button", { type: "button", class: "pill-btn pink active", style: "min-height:48px;font-size:16px", onClick: () => { api("/kids-api/messages/ack", { method: "POST", body: { id: msg.id } }).catch(() => {}); openTalkToDadModal(); } }, "🎙 Reply to Dad"),
+        el("button", { type: "button", class: "pill-btn green", style: "min-height:48px;font-size:16px", onClick: ackAndClose }, "✓ Got it!")
+      )
+    ));
+  }
+
+  async function pollDadMessages() {
+    try {
+      const r = await api("/kids-api/messages");
+      latestMessages = r.messages || [];
+      const badge = document.getElementById("talk-dad-label");
+      const p = state.data.profile || {};
+      const baseLbl = p.talk_label || "Talk to Dad";
+      if (badge) badge.textContent = r.unseen_from_dad > 0 ? `${baseLbl} (${r.unseen_from_dad} New!)` : baseLbl;
+      if (r.latest_from_dad && !shownDadMsgIds.has(r.latest_from_dad.id)) {
+        const bd = document.getElementById("kids-modal-backdrop");
+        if (bd && bd.classList.contains("hidden")) {
+          showIncomingDadMessageModal(r.latest_from_dad);
+        }
+      }
+    } catch (_) {}
+  }
+
   function openTalkToDadModal() {
     const p = state.data.profile || {};
-    const customIn = el("input", { class: "ask-input", style: "background:rgba(255,255,255,0.10);padding:12px 14px;border-radius:14px", placeholder: "Or type a message for Dad..." });
-    const sendMsg = async (msg) => {
-      try {
-        const res = await api("/kids-api/talk-to-dad", { method: "POST", body: { message: msg } });
-        toast(`🎙 ${res.message || "Sent to Dad!"}`, 3500);
-        speak("Message sent to Dad!");
-        closeModal();
-      } catch (_) { toast("Could not reach Dad's tablet right now."); }
+    const customIn = el("input", { class: "ask-input", style: "background:rgba(255,255,255,0.10);padding:12px 14px;border-radius:14px;font-size:16px", placeholder: "Or type a message for Dad..." });
+    let recStream = null, recCtx = null, recNode = null, recChunks = [], recording = false;
+
+    const stopRec = () => {
+      recording = false;
+      try { if (recNode) recNode.disconnect(); } catch (_) {}
+      try { if (recStream) recStream.getTracks().forEach((t) => t.stop()); } catch (_) {}
+      try { if (recCtx && recCtx.state !== "closed") recCtx.close(); } catch (_) {}
+      recNode = null; recStream = null; recCtx = null;
     };
+
+    const sendMsg = async (msg, audioObj = null) => {
+      try {
+        const body = { message: msg };
+        if (audioObj && audioObj.b64) {
+          body.audio_b64 = audioObj.b64;
+          body.audio_mime = "audio/wav";
+          body.duration_ms = audioObj.durationMs || 0;
+        }
+        const res = await api("/kids-api/talk-to-dad", { method: "POST", body });
+        toast(`🎙 ${res.message || "Sent to ATLAS & VANGUARD!"}`, 4000);
+        speak("Message sent to Dad on Atlas and Vanguard!");
+        stopRec();
+        closeModal();
+        pollDadMessages();
+      } catch (_) { toast("Could not send message right now."); }
+    };
+
+    const recBtn = el("button", {
+      type: "button", class: "pill-btn active",
+      style: "min-height:54px;justify-content:center;font-size:17px;border-radius:16px;border:2px solid #93C5FD",
+      onClick: async () => {
+        if (!recording) {
+          if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            toast("Mic recording needs HTTPS or tap a quick message below!");
+            return;
+          }
+          try {
+            recStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            const AC = window.AudioContext || window.webkitAudioContext;
+            recCtx = new AC();
+            const src = recCtx.createMediaStreamSource(recStream);
+            recNode = recCtx.createScriptProcessor(4096, 1, 1);
+            recChunks = [];
+            recNode.onaudioprocess = (ev) => { if (recording) recChunks.push(new Float32Array(ev.inputBuffer.getChannelData(0))); };
+            src.connect(recNode);
+            recNode.connect(recCtx.destination);
+            recording = true;
+            recBtn.textContent = "🔴 RECORDING… Tap to Send Voice to Dad!";
+            recBtn.className = "pill-btn red active";
+          } catch (_) {
+            toast("Microphone not available on this connection — tap a message below!");
+          }
+        } else {
+          const rate = recCtx ? recCtx.sampleRate : 44100;
+          const chunks = recChunks.slice();
+          stopRec();
+          recBtn.textContent = "📤 Sending Voice…";
+          const wav = encodeWav16k(chunks, rate);
+          await sendMsg(customIn.value.trim() || "Voice message for Dad!", wav);
+        }
+      },
+    }, "🎙 Record Voice Message for Dad");
+
     const presets = [
       "Come see what I'm doing!",
       "Can you come help me please?",
       "Goodnight Dad! 🌙",
       "Can I have a snack please?",
     ];
-    openModal(el("div", { style: "display:flex;flex-direction:column;gap:12px" },
+
+    const historyBox = el("div", { style: "display:flex;flex-direction:column;gap:8px;max-height:165px;overflow-y:auto;padding-top:4px" });
+    const dadReplies = latestMessages.filter((m) => m.sender === "dad").slice(0, 5);
+    if (dadReplies.length) {
+      historyBox.appendChild(el("div", { style: "font-size:12px;font-weight:900;color:#67E8F9;letter-spacing:1px" }, "RECENT MESSAGES FROM DAD"));
+      for (const m of dadReplies) {
+        historyBox.appendChild(el("div", { style: "display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:14px;background:rgba(56,189,248,0.14);border:1.5px solid rgba(56,189,248,0.45)" },
+          el("div", { style: "flex:1;font-size:14px;font-weight:700" }, `${m.sender_name}: ${m.text}`),
+          m.kids_audio_url ? el("button", { type: "button", class: "pill-btn active", style: "min-height:38px;padding:4px 12px;font-size:13px", onClick: () => playDadVoiceMessage(m.kids_audio_url) }, "▶ Play Voice") : null
+        ));
+      }
+      api("/kids-api/messages/ack", { method: "POST", body: {} }).catch(() => {});
+    }
+
+    openModal(el("div", { style: "display:flex;flex-direction:column;gap:10px;max-height:84vh;overflow-y:auto" },
       el("div", { style: "display:flex;justify-content:space-between;align-items:center" },
         el("h2", { style: "margin:0;color:#FB7185" }, `🎙 ${p.talk_label || "Talk to Dad"}`),
-        el("button", { type: "button", class: "pill-btn", onClick: closeModal }, "✕")
+        el("button", { type: "button", class: "pill-btn", onClick: () => { stopRec(); closeModal(); } }, "✕")
       ),
-      el("p", { style: "margin:0;color:#CBD5F5;font-size:14px" }, `Tap a button below to ping Dad on ${p.talk_target || "ATLAS"} right away:`),
-      ...presets.map((txt) => el("button", { type: "button", class: "pill-btn pink active", style: "height:46px;justify-content:center;font-size:16px", onClick: () => sendMsg(txt) }, txt)),
+      el("p", { style: "margin:0;color:#CBD5F5;font-size:14px" }, "Pings Dad immediately on both ATLAS & VANGUARD:"),
+      recBtn,
+      ...presets.map((txt) => el("button", { type: "button", class: "pill-btn pink active", style: "min-height:48px;justify-content:center;font-size:16px", onClick: () => sendMsg(txt) }, txt)),
       el("div", { style: "display:flex;gap:8px;margin-top:4px" },
         customIn,
         el("button", { type: "button", class: "pill-btn green", onClick: () => sendMsg(customIn.value.trim()) }, "Send")
-      )
+      ),
+      dadReplies.length ? historyBox : null
     ));
   }
 
@@ -1223,6 +1386,8 @@
     renderView();
     refreshState(false);
     setInterval(() => refreshState(false), 30000);
+    pollDadMessages();
+    setInterval(pollDadMessages, 4000);
   }
 
   window.KidsWeb = {

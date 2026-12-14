@@ -1,5 +1,6 @@
 #pragma once
 
+#include "MicrophoneCapture.h"
 #include "SentinelHealth.h"
 #include <QElapsedTimer>
 #include <QJsonObject>
@@ -30,6 +31,7 @@ class CoreClient : public QObject
     Q_PROPERTY(QVariantMap juniorState READ juniorState NOTIFY juniorChanged)
     Q_PROPERTY(QVariantMap juniorChallenges READ juniorChallenges NOTIFY juniorChallengesChanged)
     Q_PROPERTY(bool juniorBusy READ juniorBusy NOTIFY juniorChanged)
+    Q_PROPERTY(bool parentVoiceRecording READ parentVoiceRecording NOTIFY parentVoiceRecordingChanged)
 
     Q_PROPERTY(bool adultBrowserEnabled READ adultBrowserEnabled NOTIFY adultBrowserChanged)
     Q_PROPERTY(QVariantList adultSites READ adultSites NOTIFY adultBrowserChanged)
@@ -217,6 +219,14 @@ public:
     Q_INVOKABLE void stopKidsSpeech();
     Q_INVOKABLE void loadKidsPlexEpisodes(const QString &showId);
     Q_INVOKABLE void startKidsPlexPlay(const QString &mediaId, const QString &title);
+    bool parentVoiceRecording() const { return m_parentVoiceRecording; }
+    Q_INVOKABLE QString startParentVoiceRecord();
+    Q_INVOKABLE void stopAndSendParentVoiceReply(const QString &text = QString());
+    Q_INVOKABLE void cancelParentVoiceRecord();
+    Q_INVOKABLE void sendParentTextReply(const QString &text);
+    Q_INVOKABLE void ackKidsMessages();
+    Q_INVOKABLE void playJuniorAudioUrl(const QString &path);
+    Q_INVOKABLE void sendKidsMessageToDad(const QString &text);
 
 signals:
     void clockChanged();
@@ -283,6 +293,8 @@ signals:
     void juniorMagicArtReady(bool ok, const QString &magicUrl, const QString &originalUrl, const QString &message);
     void kidsPlexEpisodesLoaded(const QString &showId, const QVariantList &episodes, const QString &error);
     void kidsPlexPlayReady(const QString &streamUrl, const QString &title, const QString &error);
+    void parentVoiceRecordingChanged();
+    void kidsReplySent(bool ok, const QString &message);
 
 private:
     QVariantMap m_clockState;
@@ -408,4 +420,6 @@ private:
     bool m_juniorBusy = false;
     quint64 m_kidsSpeechSeq = 0;
     QPointer<QNetworkReply> m_kidsTtsReply;
+    bool m_parentVoiceRecording = false;
+    MicrophoneCapture m_parentMic;
 };

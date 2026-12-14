@@ -1,4 +1,4 @@
-const CACHE_NAME = "astra-mobile-2100-base64pcm-v12";
+const CACHE_NAME = "astra-mobile-2100-kids-msg-v13";
 const SHELL_ASSETS = [
   "/",
   "/index.html",

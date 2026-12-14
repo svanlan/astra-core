@@ -87,6 +87,12 @@ def install(app):
         if not hmac.compare_digest(proof, match[3]):
             return Response(status_code=401)
         data = await asyncio.to_thread(snapshot, app.state.incidents)
+        msg_store = getattr(app.state, "junior_messages", None)
+        if msg_store is not None:
+            try:
+                data["kids_messages"] = await asyncio.to_thread(msg_store.snapshot_for_mobile_push)
+            except Exception:
+                data["kids_messages"] = []
         payload = json.dumps(data, ensure_ascii=True, separators=(",", ":")).encode()
         if len(payload) > 1024 * 1024:
             return Response(status_code=503)

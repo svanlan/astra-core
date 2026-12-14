@@ -303,10 +303,31 @@ class Queue:
                     if allow_notify(skey, eff_prio, status, event["event_type"]):
                         routine = priority < 3 and not escalation and event["event_type"] in ("incident.reopened", "incident.state_changed")
                         changes.append((f"{generation}:{event['event_id']}", incident, "incident", eff_prio, routine))
+        # Check for new ASTRA-KIDS messages from Jensen -> high-priority iOS Web Push!
+        seen_kids = list(state.get("seen_kids_msgs", []))
+        seen_set = set(seen_kids)
+        kids_meta = dict(state.get("kids_meta", {}))
+        for km in (snapshot.get("kids_messages") or []):
+            mid = str(km.get("id") or "")
+            if not re.fullmatch(r"jmsg_[a-f0-9]{14}", mid) or mid in seen_set:
+                continue
+            seen_set.add(mid)
+            seen_kids.append(mid)
+            kids_meta[mid] = {
+                "sender": str(km.get("sender_name") or "Jensen")[:32],
+                "text": str(km.get("text") or "Sent you a message!")[:180],
+            }
+            changes.append((f"kids:{mid}", f"kids:{mid}", "kids_message", 4, False))
+        if len(seen_kids) > 64:
+            drop = seen_kids[:-64]
+            seen_kids = seen_kids[-64:]
+            for d in drop:
+                kids_meta.pop(d, None)
         # Prune stale resolved entries older than 7 days to keep state bounded.
         notified = {k: v for k, v in notified.items() if now - int(v.get("ts", 0)) < 7 * 86400 or v.get("state") != "resolved"}
         state.update(epoch=epoch, generation=generation, cursor=high, known=known,
-                     notified=notified, deduplicated_count=dedup_count)
+                     notified=notified, deduplicated_count=dedup_count,
+                     seen_kids_msgs=seen_kids, kids_meta=kids_meta)
         return changes
 
     def due(self, now):
@@ -370,9 +391,28 @@ def send(queue, item, now):
     from pywebpush import WebPushException, webpush
 
     test = item["kind"] == "test"
-    payload = {"title": "ASTRA TEST — NOTIFICATION" if test else "ASTRA",
-               "body": "Push delivery check — tap to confirm in ASTRA MOBILE." if test else "Open ASTRA MOBILE for a system update.",
-               "delivery_id": item["id"], "subscription_id": item["subscription"]}
+    if item["kind"] == "kids_message":
+        mid = str(item["incident"] or "").removeprefix("kids:")
+        meta = {}
+        try:
+            with queue.db() as db:
+                row = db.execute("SELECT value FROM state WHERE id=1").fetchone()
+                if row:
+                    meta = (json.loads(row[0]).get("kids_meta") or {}).get(mid) or {}
+        except Exception:
+            meta = {}
+        sender = str(meta.get("sender") or "Jensen")
+        msg_text = str(meta.get("text") or "Sent you a message!")
+        payload = {
+            "title": f"🎙 {sender} sent a message!",
+            "body": f"{msg_text} — Tap to send a voice reply.",
+            "delivery_id": item["id"],
+            "subscription_id": item["subscription"],
+        }
+    else:
+        payload = {"title": "ASTRA TEST — NOTIFICATION" if test else "ASTRA",
+                   "body": "Push delivery check — tap to confirm in ASTRA MOBILE." if test else "Open ASTRA MOBILE for a system update.",
+                   "delivery_id": item["id"], "subscription_id": item["subscription"]}
     topic = hashlib.sha256((item["incident"] or item["id"]).encode()).hexdigest()[:32]
     try:
         response = webpush({"endpoint": endpoint(item["endpoint"]), "keys": json.loads(item["keys"])},

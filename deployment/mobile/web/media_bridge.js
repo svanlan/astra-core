@@ -210,3 +210,69 @@ export async function stopLiveRelayMic(onChunk) {
   }
   sampleAccum = [];
 }
+
+/* ---------- 16kHz Mono PCM WAV Voice Note Recorder (VANGUARD -> Jensen Reply) ---------- */
+let vnStream = null;
+let vnCtx = null;
+let vnNode = null;
+let vnGain = null;
+let vnChunks = [];
+let vnSampleRate = 48000;
+
+export async function startVoiceNoteMic() {
+  await stopVoiceNoteWav(true);
+  vnStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  vnCtx = new Ctx();
+  if (vnCtx.state === "suspended") await vnCtx.resume();
+  vnSampleRate = vnCtx.sampleRate || 48000;
+  vnChunks = [];
+  const src = vnCtx.createMediaStreamSource(vnStream);
+  vnNode = vnCtx.createScriptProcessor(4096, 1, 1);
+  vnGain = vnCtx.createGain();
+  vnGain.gain.value = 0;
+  vnNode.onaudioprocess = (ev) => {
+    vnChunks.push(new Float32Array(ev.inputBuffer.getChannelData(0)));
+  };
+  src.connect(vnNode);
+  vnNode.connect(vnGain);
+  vnGain.connect(vnCtx.destination);
+}
+
+export async function stopVoiceNoteWav(discard = false) {
+  try { if (vnNode) vnNode.disconnect(); } catch (_) {}
+  try { if (vnGain) vnGain.disconnect(); } catch (_) {}
+  try { if (vnCtx) await vnCtx.close(); } catch (_) {}
+  try { if (vnStream) vnStream.getTracks().forEach(t => t.stop()); } catch (_) {}
+  vnNode = null; vnGain = null; vnCtx = null; vnStream = null;
+  const chunks = vnChunks.slice();
+  vnChunks = [];
+  if (discard || !chunks.length) return null;
+  const ratio = vnSampleRate / 16000;
+  let total = 0;
+  for (const c of chunks) total += c.length;
+  const outLen = Math.max(1, Math.floor(total / ratio));
+  const pcm = new Int16Array(outLen);
+  let srcOff = 0, ci = 0;
+  const at = (pos) => {
+    const idx = Math.floor(pos);
+    while (ci < chunks.length && srcOff + chunks[ci].length <= idx) { srcOff += chunks[ci].length; ci++; }
+    return ci < chunks.length ? (chunks[ci][idx - srcOff] || 0) : 0;
+  };
+  for (let i = 0; i < outLen; i++) {
+    const s = Math.max(-1, Math.min(1, at(i * ratio)));
+    pcm[i] = s < 0 ? s * 32768 : s * 32767;
+  }
+  const buf = new ArrayBuffer(44 + pcm.byteLength);
+  const view = new DataView(buf);
+  const ws = (o, s) => { for (let i = 0; i < s.length; i++) view.setUint8(o + i, s.charCodeAt(i)); };
+  ws(0, "RIFF"); view.setUint32(4, 36 + pcm.byteLength, true); ws(8, "WAVE");
+  ws(12, "fmt "); view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
+  view.setUint32(24, 16000, true); view.setUint32(28, 32000, true); view.setUint16(32, 2, true); view.setUint16(34, 16, true);
+  ws(36, "data"); view.setUint32(40, pcm.byteLength, true);
+  new Int16Array(buf, 44).set(pcm);
+  const bytes = new Uint8Array(buf);
+  let bin = "";
+  for (let i = 0; i < bytes.length; i += 8192) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192));
+  return { b64: btoa(bin), durationMs: Math.round((outLen / 16000) * 1000) };
+}

@@ -30,6 +30,8 @@ import {
   playIncomingPcm16k,
   startLiveRelayMic,
   stopLiveRelayMic,
+  startVoiceNoteMic,
+  stopVoiceNoteWav,
 } from "./media_bridge.js";
 
 const STORAGE_PREFS = "astra_mobile_2100_prefs_v2";
@@ -172,6 +174,7 @@ const state = {
   plex: { loaded: false, loading: false, sections: [], items: [], continueList: [], query: "", activeSection: "", playingUrl: "", playingTitle: "", error: "" },
   audio: { source: "", title: "SOLARIS ECHO", sub: "Loveline · NASA Space Radio", playing: false, error: "" },
   relay: { peers: [], permissions: {}, targetId: "", targetName: "ATLAS", live: false, starting: false, status: "Hold TALK to connect & speak live", sid: "", lastSeq: 0, rxTimer: null },
+  kidsMsg: { unseen: 0, latest: null, messages: [], recording: false, sending: false, feedback: "", open: false, draft: "" },
   downloads: null,
   dlLoading: false,
   dlStatusMsg: "",
@@ -1481,19 +1484,130 @@ function render() {
   renderDock();
   const main = document.getElementById("main-view");
   if (!state.authenticated) { main.replaceChildren(renderLogin()); return; }
-  if (state.mode === "nexus") { main.replaceChildren(renderNexusHome()); return; }
-  const map = {
-    command: renderHome,
-    lighting: renderEnvironment,
-    voice: renderAstra,
-    entertainment: renderEntertainment,
-    downloads: () => { state.entTab = "downloads"; return renderEntertainment(); },
-    clock: renderClock,
-    relay: renderRelay,
-    apps: renderApps,
-    settings: renderSettings,
+  const banner = renderKidsMessageBanner();
+  let viewNode;
+  if (state.mode === "nexus") {
+    viewNode = renderNexusHome();
+  } else {
+    const map = {
+      command: renderHome,
+      lighting: renderEnvironment,
+      voice: renderAstra,
+      entertainment: renderEntertainment,
+      downloads: () => { state.entTab = "downloads"; return renderEntertainment(); },
+      clock: renderClock,
+      relay: renderRelay,
+      apps: renderApps,
+      settings: renderSettings,
+    };
+    viewNode = (map[state.terminalScreen] || renderHome)();
+  }
+  if (banner) main.replaceChildren(banner, viewNode);
+  else main.replaceChildren(viewNode);
+}
+
+/* ---------- ASTRA-KIDS Jensen <-> Dad Voice Messaging on VANGUARD ---------- */
+async function refreshKidsMessages() {
+  if (!state.authenticated || isPreview()) return;
+  try {
+    const res = await bridgeGet("v1/relay/kids-messages", state.prefs.deviceName);
+    if (!res.ok) return;
+    const prevId = state.kidsMsg.latest?.id || "";
+    state.kidsMsg.unseen = Number(res.data?.unseen_from_kid || 0);
+    state.kidsMsg.latest = res.data?.latest_unseen || null;
+    state.kidsMsg.messages = res.data?.messages || [];
+    const nextId = state.kidsMsg.latest?.id || "";
+    if (nextId !== prevId && !state.kidsMsg.recording) render();
+  } catch (_) {}
+}
+
+async function sendKidsReplyFromVanguard(text, audioObj = null) {
+  state.kidsMsg.sending = true;
+  state.kidsMsg.feedback = "Sending reply to Jensen…";
+  render();
+  try {
+    const payload = {
+      message: String(text || "").trim(),
+      sender_name: `Dad (${state.prefs.deviceName || "VANGUARD"})`,
+    };
+    if (audioObj && audioObj.b64) {
+      payload.audio_b64 = audioObj.b64;
+      payload.audio_mime = "audio/wav";
+      payload.duration_ms = audioObj.durationMs || 0;
+    }
+    const res = await bridgePost("v1/relay/kids-reply", payload, state.csrfToken, state.prefs.deviceName);
+    if (res.ok) {
+      state.kidsMsg.latest = null;
+      state.kidsMsg.unseen = 0;
+      state.kidsMsg.draft = "";
+      state.kidsMsg.feedback = "✓ Sent to Jensen's iPad!";
+      setTimeout(() => { state.kidsMsg.feedback = ""; state.kidsMsg.open = false; render(); }, 2500);
+    } else {
+      state.kidsMsg.feedback = `Send failed (HTTP ${res.status})`;
+    }
+  } catch (_) {
+    state.kidsMsg.feedback = "Could not send reply right now.";
+  } finally {
+    state.kidsMsg.sending = false;
+    render();
+  }
+}
+
+function renderKidsMessageBanner() {
+  const km = state.kidsMsg;
+  if (!km.latest && !km.open && !km.feedback) return null;
+  const msg = km.latest;
+  const playKidAudio = () => {
+    if (!msg?.relay_audio_url) return;
+    const clean = msg.relay_audio_url.replace(/^\/+/, "");
+    playAudioStream(bridgeUrl(clean), 1.0);
   };
-  main.replaceChildren((map[state.terminalScreen] || renderHome)());
+  const toggleVoiceRec = async () => {
+    if (!km.recording) {
+      try {
+        await startVoiceNoteMic();
+        km.recording = true;
+        km.feedback = "🔴 Recording your voice… Tap button again to send!";
+        render();
+      } catch (_) {
+        km.feedback = "Microphone access denied — use quick replies below.";
+        render();
+      }
+    } else {
+      km.recording = false;
+      const wav = await stopVoiceNoteWav(false);
+      await sendKidsReplyFromVanguard(km.draft || "Voice message from Dad!", wav);
+    }
+  };
+  const dismiss = async () => {
+    if (km.recording) { km.recording = false; await stopVoiceNoteWav(true); }
+    km.latest = null; km.unseen = 0; km.open = false; km.feedback = "";
+    bridgePost("v1/relay/kids-messages/ack", {}, state.csrfToken, state.prefs.deviceName).catch(() => {});
+    render();
+  };
+
+  return el("div", {
+    style: "margin:0 0 12px;padding:14px;border-radius:18px;background:linear-gradient(135deg,rgba(236,72,153,0.28),rgba(14,165,233,0.24));border:2px solid #F472B6;box-shadow:0 0 24px rgba(236,72,153,0.35);display:flex;flex-direction:column;gap:10px",
+  },
+    el("div", { style: "display:flex;align-items:center;justify-content:space-between;gap:8px" },
+      el("div", { style: "font-weight:900;font-size:15px;letter-spacing:0.6px;color:#FDE047" }, msg ? `🎙 ${msg.sender_name || "JENSEN"} SENT A MESSAGE!` : "🎙 VOICE MESSAGE TO JENSEN"),
+      el("button", { type: "button", style: "background:rgba(255,255,255,0.14);border:1px solid rgba(255,255,255,0.35);color:#FFF;border-radius:10px;padding:6px 12px;font-weight:800", onClick: dismiss }, "✕")
+    ),
+    msg ? el("div", { style: "font-size:16px;font-weight:800;color:#FFFFFF;background:rgba(9,14,32,0.55);padding:10px 12px;border-radius:12px" }, `"${msg.text}"`) : null,
+    msg?.has_audio ? el("button", { type: "button", style: "padding:10px 14px;border-radius:12px;background:#0284C7;border:1.5px solid #7DD3FC;color:#FFF;font-weight:900;font-size:14px", onClick: playKidAudio }, "▶ PLAY JENSEN'S VOICE") : null,
+    el("button", {
+      type: "button",
+      style: `padding:14px 16px;border-radius:14px;font-weight:900;font-size:16px;border:2px solid #FEF08A;color:#FFF;background:${km.recording ? "#DC2626" : "linear-gradient(135deg,#2563EB,#7C3AED)"}`,
+      disabled: km.sending,
+      onClick: toggleVoiceRec,
+    }, km.recording ? "📤 STOP & SEND VOICE REPLY TO JENSEN" : "🎙 RECORD VOICE REPLY FOR JENSEN"),
+    el("div", { style: "display:flex;gap:6px;flex-wrap:wrap" },
+      ...["Coming right now!", "5 mins buddy!", "Awesome job!", "Goodnight buddy!"].map((q) =>
+        el("button", { type: "button", style: "flex:1 0 auto;padding:8px 12px;border-radius:10px;background:rgba(255,255,255,0.12);border:1px solid rgba(255,255,255,0.28);color:#FFF;font-weight:800;font-size:13px", onClick: () => sendKidsReplyFromVanguard(q) }, q)
+      )
+    ),
+    km.feedback ? el("div", { style: "font-size:13px;font-weight:800;color:#86EFAC" }, km.feedback) : null
+  );
 }
 
 /* ---------- 60FPS Canvas + 500ms Clock Engine ---------- */
@@ -1529,8 +1643,10 @@ function startLoops() {
   const ok = await checkSession();
   if (ok) {
     await refreshAll();
+    refreshKidsMessages();
     syncWakeLock();
     setInterval(refreshAll, 15000);
+    setInterval(refreshKidsMessages, 5000);
     setInterval(() => {
       if (state.authenticated && (state.terminalScreen === "relay" || state.relay.sid) && !isPreview()) {
         if (state.relay.live) {

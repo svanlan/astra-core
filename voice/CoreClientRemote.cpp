@@ -1,4 +1,5 @@
 #include "CoreClient.h"
+#include "PcmWav.h"
 #include <QColor>
 #include <QCryptographicHash>
 #include <QDateTime>
@@ -10,6 +11,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QMediaDevices>
 #include <QStandardPaths>
 #include <QSysInfo>
 #include <QElapsedTimer>
@@ -862,5 +864,126 @@ void CoreClient::startKidsPlexPlay(const QString &mediaId, const QString &title)
                  return;
              }
              emit kidsPlexPlayReady(juniorFullUrl(path), title, QString());
+         });
+}
+
+QString CoreClient::startParentVoiceRecord()
+{
+    if (m_parentVoiceRecording)
+        return QString();
+    const auto dev = QMediaDevices::defaultAudioInput();
+    if (dev.isNull())
+        return QStringLiteral("No microphone available on this tablet.");
+    const QString err = m_parentMic.start(dev);
+    if (!err.isEmpty())
+        return err;
+    m_parentVoiceRecording = true;
+    emit parentVoiceRecordingChanged();
+    return QString();
+}
+
+void CoreClient::cancelParentVoiceRecord()
+{
+    if (!m_parentVoiceRecording)
+        return;
+    m_parentMic.discard();
+    m_parentVoiceRecording = false;
+    emit parentVoiceRecordingChanged();
+}
+
+void CoreClient::stopAndSendParentVoiceReply(const QString &text)
+{
+    if (!m_parentVoiceRecording) {
+        if (!text.trimmed().isEmpty())
+            sendParentTextReply(text);
+        return;
+    }
+    const qint64 durMs = m_parentMic.durationUs() / 1000;
+    const auto buf = m_parentMic.take();
+    m_parentVoiceRecording = false;
+    emit parentVoiceRecordingChanged();
+
+    const QByteArray wav = encodePcmWav(buf);
+    if (wav.size() <= 44) {
+        emit kidsReplySent(false, QStringLiteral("No audio captured — hold or speak a little longer."));
+        return;
+    }
+    if (!m_connected) {
+        emit kidsReplySent(false, QStringLiteral("Not connected to ASTRA Core."));
+        return;
+    }
+    QJsonObject obj;
+    obj.insert(QStringLiteral("message"), text.trimmed().isEmpty() ? QStringLiteral("Voice message from Dad!") : text.trimmed());
+    obj.insert(QStringLiteral("sender_name"), m_name.isEmpty() ? QStringLiteral("Dad (ATLAS)") : (QStringLiteral("Dad (") + m_name + QStringLiteral(")")));
+    obj.insert(QStringLiteral("audio_b64"), QString::fromLatin1(wav.toBase64()));
+    obj.insert(QStringLiteral("audio_mime"), QStringLiteral("audio/wav"));
+    obj.insert(QStringLiteral("duration_ms"), static_cast<qint64>(durMs));
+    send(QStringLiteral("/v1/relay/kids-reply"),
+         QJsonDocument(obj).toJson(QJsonDocument::Compact),
+         QByteArray("application/json"), 20000, 128 * 1024,
+         [this](const QByteArray &, const QString &error) {
+             emit kidsReplySent(error.isEmpty(), error.isEmpty() ? QStringLiteral("Voice reply sent to Jensen!") : error);
+         });
+}
+
+void CoreClient::sendParentTextReply(const QString &text)
+{
+    const QString clean = text.trimmed();
+    if (clean.isEmpty() || !m_connected)
+        return;
+    QJsonObject obj;
+    obj.insert(QStringLiteral("message"), clean);
+    obj.insert(QStringLiteral("sender_name"), m_name.isEmpty() ? QStringLiteral("Dad (ATLAS)") : (QStringLiteral("Dad (") + m_name + QStringLiteral(")")));
+    send(QStringLiteral("/v1/relay/kids-reply"),
+         QJsonDocument(obj).toJson(QJsonDocument::Compact),
+         QByteArray("application/json"), 12000, 65536,
+         [this](const QByteArray &, const QString &error) {
+             emit kidsReplySent(error.isEmpty(), error.isEmpty() ? QStringLiteral("Reply sent to Jensen!") : error);
+         });
+}
+
+void CoreClient::ackKidsMessages()
+{
+    if (!m_connected)
+        return;
+    send(QStringLiteral("/v1/relay/kids-messages/ack"), QByteArray("{}"), QByteArray("application/json"), 8000, 16384, [](const QByteArray &, const QString &) {});
+}
+
+void CoreClient::sendKidsMessageToDad(const QString &text)
+{
+    if (!m_connected)
+        return;
+    QJsonObject obj;
+    obj.insert(QStringLiteral("message"), text.trimmed());
+    send(QStringLiteral("/v1/junior/talk-to-dad"),
+         QJsonDocument(obj).toJson(QJsonDocument::Compact),
+         QByteArray("application/json"), 12000, 65536,
+         [this](const QByteArray &, const QString &error) {
+             emit kidsReplySent(error.isEmpty(), error.isEmpty() ? QStringLiteral("Sent to Dad on ATLAS & VANGUARD!") : error);
+         });
+}
+
+void CoreClient::playJuniorAudioUrl(const QString &path)
+{
+    const QString clean = path.trimmed();
+    if (!m_connected || clean.isEmpty())
+        return;
+    const QString apiPath = clean.startsWith(QLatin1Char('/')) ? clean : (QLatin1Char('/') + clean);
+    const quint64 seq = ++m_kidsSpeechSeq;
+    send(apiPath, {}, {}, 15000, 4 * 1024 * 1024,
+         [this, seq](const QByteArray &body, const QString &error) {
+             if (seq != m_kidsSpeechSeq || !error.isEmpty() || body.size() < 64)
+                 return;
+             const QString tmp = QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + QStringLiteral("/kids_voice_msg.wav");
+             QDir().mkpath(QFileInfo(tmp).absolutePath());
+             QFile f(tmp);
+             if (f.open(QIODevice::WriteOnly)) {
+                 f.write(body);
+                 f.close();
+#ifdef Q_OS_ANDROID
+                 const auto jpath = QJniObject::fromString(tmp);
+                 QJniObject::callStaticMethod<void>("org/astra/terminal/KidsSpeech", "playWav", "(Ljava/lang/String;)V", jpath.object());
+#endif
+             }
          });
 }

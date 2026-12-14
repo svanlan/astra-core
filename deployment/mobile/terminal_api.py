@@ -271,7 +271,7 @@ class TerminalHandler(Handler):
                 return self.reply(403, {"error": "invalid_origin_or_csrf"})
             try:
                 length = int(self.headers.get("Content-Length", "0"))
-                if length < 0 or length > 1024 * 1024:
+                if length < 0 or length > 3 * 1024 * 1024:
                     return self.reply(413, {"error": "request_too_large"})
                 body = self.rfile.read(length) if length else b""
             except (OSError, ValueError):

@@ -507,6 +507,20 @@ ApplicationWindow {
                 VoiceController.core.reportTerminalState(window.collectTerminalState())
                 return
             }
+            if (command === "kids_message") {
+                window.leaveClock()
+                kidsMessagePopup.showKidMessage(args || {})
+                VoiceController.core.ackRemoteCommand(id, "succeeded", "Displayed Jensen's message on terminal.", {})
+                return
+            }
+            if (command === "kids_dad_reply") {
+                if (window.kidsActive) {
+                    window.leaveClock()
+                    kidsMessagePopup.showDadReply(args || {})
+                }
+                VoiceController.core.ackRemoteCommand(id, "succeeded", "Displayed Dad's voice reply.", {})
+                return
+            }
             if (command === "relay_apply") {
                 VoiceController.relay.fetch(String(args.id))
                 VoiceController.core.ackRemoteCommand(id, "succeeded", "RELAY delivery requested; completion is tracked separately.", {})
@@ -1007,6 +1021,12 @@ ApplicationWindow {
         onOpenRoute: key => window.route(key)
         onOpenRelay: { window.leaveClock(); relayPanel.open() }
         onOpenCortex: { window.leaveClock(); VoiceController.core.cortexRequest("state", window.cortexId); cortexPanel.open() }
+    }
+
+    KidsMessagePopup {
+        id: kidsMessagePopup
+        z: 75
+        core: VoiceController.core
     }
 
     Loader {

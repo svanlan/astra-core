@@ -1558,5 +1558,7 @@ def install_junior_routes(
         raise ApiError(403, "lan_only", "ASTRA-KIDS Web is only available on the local home network.")
 
     install_challenge_routes(app, junior, identity, require_admin, _require_lan, ApiError, tz_name=tz_name)
+    from .junior_messages import install_junior_message_routes
+    install_junior_message_routes(app, junior, terminals, identity, _require_lan, ApiError)
 
     return junior
