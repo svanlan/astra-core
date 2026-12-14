@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.19)
 
-project(Astra VERSION 0.9.31 LANGUAGES CXX)
+project(Astra VERSION 0.9.32 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
@@ -135,9 +135,11 @@ qt_add_qml_module(appAstra
         screens/KidsListenScreen.qml
         screens/KidsWatchScreen.qml
         screens/KidsGamesScreen.qml
+        screens/KidsMonsterStuntGame.qml
         screens/KidsCreateScreen.qml
         screens/KidsLearnScreen.qml
         screens/KidsBuildScreen.qml
+        screens/KidsHypercar3DStudio.qml
         screens/KidsDiscoverScreen.qml
         screens/KidsChallengesScreen.qml
         screens/KidsModeShell.qml
@@ -173,7 +175,7 @@ target_link_libraries(appAstra
 )
 
 target_include_directories(appAstra PRIVATE voice media ui)
-set(ASTRA_BUILD_CODE 134)
+set(ASTRA_BUILD_CODE 135)
 target_compile_definitions(appAstra PRIVATE ASTRA_VERSION="${PROJECT_VERSION}" ASTRA_BUILD_CODE=${ASTRA_BUILD_CODE})
 
 if(ANDROID)

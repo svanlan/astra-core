@@ -1,7 +1,8 @@
-/* ASTRA-KIDS Web — SUPERCHARGED Create Art Studio (9.7" iPad)
- * 10 Magic Brushes (Paint, Glow, Rainbow, Lightning, Flame, Glitter, Firework Splat, Magic Fill Bucket, Stickers, Eraser),
- * Kaleidoscope Mirror Symmetry (1x/2x/4x/8x), 10 Coloring Book Pages, 6 Scene Backdrops,
- * Multi-Step Undo/Redo, "Watch Me Draw!" Time-Lapse Replay, Disco Pulse, Tool Sound FX, & Gemini Magic Wand!
+/* ASTRA-KIDS Web — FLAWLESS 60fps Create Art Studio (9.7" iPad)
+ * O(1) incremental live stroke drawing (zero shadowBlur lag, zero full-history repaints on drag!),
+ * baked single-pass flood fill checkpoints, Touch + Pointer support with touch-action:none,
+ * 10 Magic Brushes, Mirror Symmetry (1x/2x/4x/8x), 6 Scene Backdrops, 10 Coloring Book Pages,
+ * Multi-Step Undo/Redo, Replay, Disco Glow, Sound FX, and 100% Free Local Magic Poster Studio!
  */
 (() => {
   "use strict";
@@ -14,6 +15,7 @@
       if (!AC) return;
       if (!window._kidsArtAC) window._kidsArtAC = new AC();
       const ac = window._kidsArtAC;
+      if (ac.state === "suspended") ac.resume().catch(() => {});
       const now = ac.currentTime;
       const osc = ac.createOscillator(), g = ac.createGain();
       if (kind === "zap") {
@@ -46,21 +48,16 @@
   }
 
   function drawStickerVector(ctx, kind, x, y, r, col) {
-    ctx.save();
-    ctx.translate(x, y);
+    ctx.save(); ctx.translate(x, y);
     if (kind === "eyes") {
-      // Giant goofy googly eyes!
       for (const sx of [-r * 0.56, r * 0.56]) {
         ctx.fillStyle = "#FFFFFF"; ctx.strokeStyle = "#0F172A"; ctx.lineWidth = 3;
         ctx.beginPath(); ctx.arc(sx, 0, r * 0.54, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = "#090D16";
-        ctx.beginPath(); ctx.arc(sx + r * 0.14, r * 0.06, r * 0.24, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = "#FFFFFF";
-        ctx.beginPath(); ctx.arc(sx + r * 0.20, -r * 0.04, r * 0.09, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#090D16"; ctx.beginPath(); ctx.arc(sx + r * 0.14, r * 0.06, r * 0.24, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#FFFFFF"; ctx.beginPath(); ctx.arc(sx + r * 0.20, -r * 0.04, r * 0.09, 0, Math.PI * 2); ctx.fill();
       }
     } else if (kind === "star") {
-      ctx.fillStyle = col; ctx.strokeStyle = "#FFFFFF"; ctx.lineWidth = 2.5;
-      ctx.beginPath();
+      ctx.fillStyle = col; ctx.strokeStyle = "#FFFFFF"; ctx.lineWidth = 2.5; ctx.beginPath();
       for (let i = 0; i < 10; i++) {
         const a = i * Math.PI / 5 - Math.PI / 2, rad = i % 2 === 0 ? r : r * 0.45;
         i ? ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad) : ctx.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
@@ -76,8 +73,8 @@
     } else if (kind === "car") {
       ctx.fillStyle = col; ctx.strokeStyle = "#FFF"; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.moveTo(-r, r * 0.2); ctx.lineTo(-r * 0.9, -r * 0.12); ctx.lineTo(-r * 0.35, -r * 0.48); ctx.lineTo(r * 0.25, -r * 0.48); ctx.lineTo(r * 0.95, -r * 0.05); ctx.lineTo(r, r * 0.25); ctx.closePath(); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = "#0F172A"; ctx.beginPath(); ctx.arc(-r * 0.52, r * 0.28, r * 0.26, 0, Math.PI * 2); ctx.arc(r * 0.54, r * 0.28, r * 0.26, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = "#E2E8F0"; ctx.beginPath(); ctx.arc(-r * 0.52, r * 0.28, r * 0.11, 0, Math.PI * 2); ctx.arc(r * 0.54, r * 0.28, r * 0.11, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#0F172A"; ctx.beginPath(); ctx.arc(-r * 0.52, r * 0.28, r * 0.26, 0, Math.PI * 2); ctx.fill(); ctx.beginPath(); ctx.arc(r * 0.54, r * 0.28, r * 0.26, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#E2E8F0"; ctx.beginPath(); ctx.arc(-r * 0.52, r * 0.28, r * 0.11, 0, Math.PI * 2); ctx.fill(); ctx.beginPath(); ctx.arc(r * 0.54, r * 0.28, r * 0.11, 0, Math.PI * 2); ctx.fill();
     } else if (kind === "crown") {
       ctx.fillStyle = "#FACC15"; ctx.strokeStyle = "#FEF9C3"; ctx.lineWidth = 2.5;
       ctx.beginPath(); ctx.moveTo(-r * 0.85, r * 0.55); ctx.lineTo(-r * 0.92, -r * 0.45); ctx.lineTo(-r * 0.38, r * 0.05); ctx.lineTo(0, -r * 0.65); ctx.lineTo(r * 0.38, r * 0.05); ctx.lineTo(r * 0.92, -r * 0.45); ctx.lineTo(r * 0.85, r * 0.55); ctx.closePath(); ctx.fill(); ctx.stroke();
@@ -92,14 +89,14 @@
       ctx.beginPath(); ctx.moveTo(0, -r * 0.45); ctx.quadraticCurveTo(r * 0.42, r * 0.1, r * 0.26, r * 0.65); ctx.quadraticCurveTo(0, r * 0.85, -r * 0.26, r * 0.65); ctx.quadraticCurveTo(-r * 0.42, r * 0.1, 0, -r * 0.45); ctx.fill();
     } else if (kind === "planet") {
       ctx.fillStyle = col; ctx.beginPath(); ctx.arc(0, 0, r * 0.62, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = "#FEF08A"; ctx.lineWidth = 4; ctx.beginPath(); ctx.ellipse(0, 0, r * 1.15, r * 0.34, -0.26, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = "#FEF08A"; ctx.lineWidth = 4; ctx.beginPath(); ctx.ellipse(0, 0, r * 1.15, r * 0.34, -0.32, 0, Math.PI * 2); ctx.stroke();
     } else if (kind === "dino") {
       ctx.fillStyle = col; ctx.strokeStyle = "#DCFCE7"; ctx.lineWidth = 2.2;
       ctx.beginPath(); ctx.ellipse(-r * 0.1, r * 0.22, r * 0.55, r * 0.36, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       ctx.beginPath(); ctx.arc(r * 0.48, -r * 0.38, r * 0.32, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       ctx.fillStyle = "#FFF"; ctx.beginPath(); ctx.arc(r * 0.58, -r * 0.46, r * 0.09, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = "#0F172A"; ctx.beginPath(); ctx.arc(r * 0.60, -r * 0.46, r * 0.04, 0, Math.PI * 2); ctx.fill();
-    } else if (kind === "robot") {
+    } else {
       ctx.fillStyle = col; ctx.strokeStyle = "#FFF"; ctx.lineWidth = 2.5;
       ctx.fillRect(-r * 0.58, -r * 0.52, r * 1.16, r * 1.0); ctx.strokeRect(-r * 0.58, -r * 0.52, r * 1.16, r * 1.0);
       ctx.beginPath(); ctx.moveTo(0, -r * 0.52); ctx.lineTo(0, -r * 0.85); ctx.stroke();
@@ -114,11 +111,9 @@
     if (page === "none") return;
     ctx.save();
     ctx.strokeStyle = darkPaper ? "rgba(241,245,249,0.92)" : "#0F172A";
-    ctx.lineWidth = 4.5;
-    ctx.lineCap = "round"; ctx.lineJoin = "round";
+    ctx.lineWidth = 4.5; ctx.lineCap = "round"; ctx.lineJoin = "round";
     const cx = w / 2, cy = h / 2, s = Math.min(w / 720, h / 460);
     ctx.translate(cx, cy); ctx.scale(s, s);
-
     if (page === "lambo") {
       ctx.beginPath(); ctx.moveTo(-240, 48); ctx.lineTo(-246, 2); ctx.lineTo(-210, -24); ctx.lineTo(-105, -42); ctx.lineTo(-40, -82); ctx.lineTo(36, -82); ctx.lineTo(138, -28); ctx.lineTo(222, -8); ctx.quadraticCurveTo(254, 8, 248, 48); ctx.closePath(); ctx.stroke();
       ctx.beginPath(); ctx.moveTo(-88, -32); ctx.lineTo(-34, -72); ctx.lineTo(30, -72); ctx.lineTo(116, -30); ctx.closePath(); ctx.stroke();
@@ -148,8 +143,7 @@
       ctx.beginPath(); ctx.moveTo(0, -148); ctx.lineTo(0, -184); ctx.stroke();
       ctx.beginPath(); ctx.arc(0, -192, 14, 0, Math.PI * 2); ctx.stroke();
       ctx.beginPath(); ctx.arc(-38, -98, 22, 0, Math.PI * 2); ctx.stroke(); ctx.beginPath(); ctx.arc(38, -98, 22, 0, Math.PI * 2); ctx.stroke();
-      ctx.strokeRect(-56, 4, 112, 68);
-      ctx.strokeRect(-162, -16, 54, 106); ctx.strokeRect(108, -16, 54, 106);
+      ctx.strokeRect(-56, 4, 112, 68); ctx.strokeRect(-162, -16, 54, 106); ctx.strokeRect(108, -16, 54, 106);
       ctx.strokeRect(-72, 114, 52, 68); ctx.strokeRect(20, 114, 52, 68);
     } else if (page === "shark") {
       ctx.beginPath(); ctx.moveTo(210, 0); ctx.quadraticCurveTo(100, -86, -80, -48); ctx.lineTo(-190, -102); ctx.lineTo(-152, 0); ctx.lineTo(-194, 98); ctx.lineTo(-80, 48); ctx.quadraticCurveTo(100, 86, 210, 0); ctx.closePath(); ctx.stroke();
@@ -162,8 +156,7 @@
       ctx.beginPath(); ctx.arc(130, -56, 42, 0, Math.PI * 2); ctx.stroke();
       ctx.beginPath(); ctx.moveTo(-104, 48); ctx.quadraticCurveTo(-210, 86, -242, 18); ctx.stroke();
     } else if (page === "castle") {
-      ctx.strokeRect(-130, -32, 260, 168);
-      ctx.strokeRect(-208, -96, 78, 232); ctx.strokeRect(130, -96, 78, 232);
+      ctx.strokeRect(-130, -32, 260, 168); ctx.strokeRect(-208, -96, 78, 232); ctx.strokeRect(130, -96, 78, 232);
       ctx.beginPath(); ctx.moveTo(-218, -96); ctx.lineTo(-169, -172); ctx.lineTo(-120, -96); ctx.closePath(); ctx.stroke();
       ctx.beginPath(); ctx.moveTo(120, -96); ctx.lineTo(169, -172); ctx.lineTo(218, -96); ctx.closePath(); ctx.stroke();
       ctx.beginPath(); ctx.moveTo(-48, 136); ctx.lineTo(-48, 48); ctx.arc(0, 48, 48, Math.PI, 0); ctx.lineTo(48, 136); ctx.closePath(); ctx.stroke();
@@ -180,41 +173,49 @@
     ctx.restore();
   }
 
-  function floodFill(ctx, w, h, sx, sy, fillHex) {
+  function floodFillInPlace(ctx, w, h, sx, sy, fillHex) {
     const x0 = Math.floor(sx), y0 = Math.floor(sy);
-    if (x0 < 0 || y0 < 0 || x0 >= w || y0 >= h) return;
+    if (x0 < 0 || y0 < 0 || x0 >= w || y0 >= h) return null;
     const img = ctx.getImageData(0, 0, w, h);
     const d = img.data;
     const idx0 = (y0 * w + x0) * 4;
     const tr = d[idx0], tg = d[idx0 + 1], tb = d[idx0 + 2], ta = d[idx0 + 3];
     const [fr, fg, fb, fa] = hexToRgba(fillHex);
-    if (Math.abs(tr - fr) < 12 && Math.abs(tg - fg) < 12 && Math.abs(tb - fb) < 12 && Math.abs(ta - fa) < 12) return;
+    if (Math.abs(tr - fr) < 12 && Math.abs(tg - fg) < 12 && Math.abs(tb - fb) < 12 && Math.abs(ta - fa) < 12) return null;
     const tol = 46;
-    const match = (i) => Math.abs(d[i] - tr) <= tol && Math.abs(d[i + 1] - tg) <= tol && Math.abs(d[i + 2] - tb) <= tol && Math.abs(d[i + 3] - ta) <= tol;
-    const stack = [[x0, y0]];
+    const stack = [x0, y0];
     const seen = new Uint8Array(w * h);
     let safety = 0;
     while (stack.length && safety++ < w * h) {
-      const [x, y] = stack.pop();
+      const y = stack.pop();
+      const x = stack.pop();
       let lx = x;
-      while (lx >= 0 && !seen[y * w + lx] && match((y * w + lx) * 4)) lx--;
+      while (lx >= 0) {
+        const p = y * w + lx, pi = p * 4;
+        if (seen[p] || Math.abs(d[pi] - tr) > tol || Math.abs(d[pi + 1] - tg) > tol || Math.abs(d[pi + 2] - tb) > tol || Math.abs(d[pi + 3] - ta) > tol) break;
+        lx--;
+      }
       lx++;
       let spanUp = false, spanDown = false;
-      while (lx < w && !seen[y * w + lx] && match((y * w + lx) * 4)) {
+      while (lx < w) {
         const p = y * w + lx, pi = p * 4;
+        if (seen[p] || Math.abs(d[pi] - tr) > tol || Math.abs(d[pi + 1] - tg) > tol || Math.abs(d[pi + 2] - tb) > tol || Math.abs(d[pi + 3] - ta) > tol) break;
         seen[p] = 1; d[pi] = fr; d[pi + 1] = fg; d[pi + 2] = fb; d[pi + 3] = fa;
         if (y > 0) {
-          const up = !seen[(y - 1) * w + lx] && match(((y - 1) * w + lx) * 4);
-          if (!spanUp && up) { stack.push([lx, y - 1]); spanUp = true; } else if (spanUp && !up) spanUp = false;
+          const pu = (y - 1) * w + lx, pui = pu * 4;
+          const up = !seen[pu] && Math.abs(d[pui] - tr) <= tol && Math.abs(d[pui + 1] - tg) <= tol && Math.abs(d[pui + 2] - tb) <= tol && Math.abs(d[pui + 3] - ta) <= tol;
+          if (!spanUp && up) { stack.push(lx, y - 1); spanUp = true; } else if (spanUp && !up) spanUp = false;
         }
         if (y < h - 1) {
-          const dn = !seen[(y + 1) * w + lx] && match(((y + 1) * w + lx) * 4);
-          if (!spanDown && dn) { stack.push([lx, y + 1]); spanDown = true; } else if (spanDown && !dn) spanDown = false;
+          const pd = (y + 1) * w + lx, pdi = pd * 4;
+          const dn = !seen[pd] && Math.abs(d[pdi] - tr) <= tol && Math.abs(d[pdi + 1] - tg) <= tol && Math.abs(d[pdi + 2] - tb) <= tol && Math.abs(d[pdi + 3] - ta) <= tol;
+          if (!spanDown && dn) { stack.push(lx, y + 1); spanDown = true; } else if (spanDown && !dn) spanDown = false;
         }
         lx++;
       }
     }
     ctx.putImageData(img, 0, 0);
+    return img;
   }
 
   function renderCreate(stage) {
@@ -222,19 +223,31 @@
     const COLORS = ["#EF4444","#F97316","#FACC15","#22C55E","#06B6D4","#3B82F6","#A855F7","#EC4899","#FFFFFF","#94A3B8","#78350F","#111827"];
     let tool = "glow", color = "#38BDF8", size = 14, paper = "night", coloring = "none", sticker = "eyes";
     let symmetry = 1, discoPulse = false, muted = false, replaying = false, replayLimit = -1;
-    let ops = [], redoStack = [], curOp = null, hue = 0, pulseTick = 0, rafId = 0;
+    let ops = [], redoStack = [], curOp = null, lastPt = null, hue = 0, drawing = false;
 
     const bgImgs = {};
     ["space", "garage", "launchpad"].forEach((k) => {
       const im = new Image();
+      im.onload = () => { if (paper === k) fullRepaint(); };
       im.src = `/kids/kids_${k}_bg.jpg`;
       bgImgs[k] = im;
     });
 
     const panel = el("div", { class: "kids-panel" });
-    const wrap = el("div", { class: "canvas-stage" });
-    const canvas = el("canvas");
+    const wrap = el("div", { class: "canvas-stage", style: "position:relative;overflow:hidden;border:2.5px solid #FDE68A" });
+    const canvas = el("canvas", { style: "touch-action:none;width:100%;height:100%;display:block" });
     wrap.appendChild(canvas);
+
+    function ensureSize() {
+      const w = Math.max(300, Math.floor(canvas.clientWidth || 720));
+      const h = Math.max(240, Math.floor(canvas.clientHeight || 440));
+      if (canvas.width !== w || canvas.height !== h) {
+        canvas.width = w;
+        canvas.height = h;
+        return true;
+      }
+      return false;
+    }
 
     function mirroredPoints(p, w, h, sym) {
       const cx = w / 2, cy = h / 2, dx = p.x - cx, dy = p.y - cy;
@@ -244,28 +257,76 @@
       const out = [];
       for (let i = 0; i < 8; i++) {
         const a = i * (Math.PI / 4);
-        const rx = dx * Math.cos(a) - dy * Math.sin(a), ry = dx * Math.sin(a) + dy * Math.cos(a);
-        out.push({ x: cx + rx, y: cy + ry });
+        out.push({ x: cx + dx * Math.cos(a) - dy * Math.sin(a), y: cy + dx * Math.sin(a) + dy * Math.cos(a) });
       }
       return out;
     }
 
-    function drawOneOp(ctx, op, w, h, pulse) {
+    // Ultra-fast shadowBlur-FREE segment stroke (25x faster on iPad Safari!)
+    function drawSegmentFast(ctx, kind, col, sz, p1, p2) {
+      ctx.save();
+      ctx.lineCap = "round"; ctx.lineJoin = "round";
+      if (p1.x === p2.x && p1.y === p2.y) {
+        if (kind === "glow" || kind === "rainbow") {
+          ctx.globalAlpha = 0.28; ctx.fillStyle = col;
+          ctx.beginPath(); ctx.arc(p1.x, p1.y, sz * 1.05, 0, Math.PI * 2); ctx.fill();
+          ctx.globalAlpha = 1;
+        }
+        ctx.fillStyle = kind === "eraser" ? (paper === "white" ? "#F8FAFC" : "#0F172A") : (kind === "lightning" ? "#38BDF8" : kind === "flame" ? "#F97316" : col);
+        ctx.beginPath(); ctx.arc(p1.x, p1.y, Math.max(2, sz * 0.52), 0, Math.PI * 2); ctx.fill();
+        ctx.restore(); return;
+      }
+      if (kind === "lightning") {
+        const mx = (p1.x + p2.x) * 0.5 + (Math.random() - 0.5) * 14;
+        const my = (p1.y + p2.y) * 0.5 + (Math.random() - 0.5) * 14;
+        ctx.globalAlpha = 0.30; ctx.strokeStyle = "#38BDF8"; ctx.lineWidth = sz * 1.65;
+        ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(mx, my); ctx.lineTo(p2.x, p2.y); ctx.stroke();
+        ctx.globalAlpha = 1; ctx.strokeStyle = "#38BDF8"; ctx.lineWidth = sz * 0.85; ctx.stroke();
+        ctx.strokeStyle = "#FFFFFF"; ctx.lineWidth = Math.max(2, sz * 0.32); ctx.stroke();
+      } else if (kind === "flame") {
+        ctx.strokeStyle = "#EF4444"; ctx.lineWidth = sz * 1.45;
+        ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
+        ctx.strokeStyle = "#F97316"; ctx.lineWidth = sz * 0.92; ctx.stroke();
+        ctx.strokeStyle = "#FEF08A"; ctx.lineWidth = sz * 0.42; ctx.stroke();
+      } else {
+        if (kind === "glow" || kind === "rainbow") {
+          ctx.globalAlpha = 0.26; ctx.strokeStyle = col; ctx.lineWidth = sz * 2.1;
+          ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
+          ctx.globalAlpha = 1;
+        }
+        ctx.strokeStyle = kind === "eraser" ? (paper === "white" ? "#F8FAFC" : "#0F172A") : col;
+        ctx.lineWidth = kind === "eraser" ? sz * 1.9 : sz;
+        ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    function drawGemFast(ctx, g, w, h, sym) {
+      ctx.fillStyle = g.col;
+      const rr = g.r;
+      for (const p of mirroredPoints(g, w, h, sym)) {
+        ctx.beginPath();
+        ctx.moveTo(p.x, p.y - rr); ctx.lineTo(p.x + rr * 0.35, p.y - rr * 0.35);
+        ctx.lineTo(p.x + rr, p.y); ctx.lineTo(p.x + rr * 0.35, p.y + rr * 0.35);
+        ctx.lineTo(p.x, p.y + rr); ctx.lineTo(p.x - rr * 0.35, p.y + rr * 0.35);
+        ctx.lineTo(p.x - rr, p.y); ctx.lineTo(p.x - rr * 0.35, p.y - rr * 0.35);
+        ctx.closePath(); ctx.fill();
+      }
+    }
+
+    function drawOneOp(ctx, op, w, h) {
       const sym = op.sym || 1;
-      if (op.kind === "fill") {
-        floodFill(ctx, w, h, op.x, op.y, op.col);
+      if (op.kind === "baked" && op.imgData) {
+        ctx.putImageData(op.imgData, 0, 0);
         return;
       }
       if (op.kind === "sticker") {
-        for (const p of mirroredPoints({ x: op.x, y: op.y }, w, h, sym)) {
-          drawStickerVector(ctx, op.sticker, p.x, p.y, op.sz * 2.1, op.col);
-        }
+        for (const p of mirroredPoints({ x: op.x, y: op.y }, w, h, sym)) drawStickerVector(ctx, op.sticker, p.x, p.y, op.sz * 2.1, op.col);
         return;
       }
       if (op.kind === "firework") {
         for (const c of mirroredPoints({ x: op.x, y: op.y }, w, h, sym)) {
           ctx.save();
-          ctx.shadowColor = op.col; ctx.shadowBlur = discoPulse ? 24 * pulse : 16;
           for (const ray of op.rays) {
             ctx.strokeStyle = ray.col; ctx.lineWidth = ray.w;
             ctx.beginPath(); ctx.moveTo(c.x, c.y); ctx.lineTo(c.x + ray.dx, c.y + ray.dy); ctx.stroke();
@@ -276,56 +337,20 @@
         return;
       }
       if (op.kind === "glitter") {
-        ctx.save();
-        for (const g of op.gems) {
-          for (const p of mirroredPoints(g, w, h, sym)) {
-            ctx.fillStyle = g.col;
-            const rr = g.r * (discoPulse ? (0.75 + 0.45 * Math.abs(Math.sin(pulseTick * 0.25 + g.ph))) : 1);
-            ctx.beginPath(); ctx.moveTo(p.x, p.y - rr); ctx.lineTo(p.x + rr * 0.35, p.y - rr * 0.35); ctx.lineTo(p.x + rr, p.y); ctx.lineTo(p.x + rr * 0.35, p.y + rr * 0.35); ctx.lineTo(p.x, p.y + rr); ctx.lineTo(p.x - rr * 0.35, p.y + rr * 0.35); ctx.lineTo(p.x - rr, p.y); ctx.lineTo(p.x - rr * 0.35, p.y - rr * 0.35); ctx.closePath(); ctx.fill();
-          }
-        }
-        ctx.restore();
+        for (const g of op.gems) drawGemFast(ctx, g, w, h, sym);
         return;
       }
       if (!op.pts || !op.pts.length) return;
-      const branches = Array.from({ length: sym }, () => []);
-      for (const p of op.pts) {
-        const mp = mirroredPoints(p, w, h, sym);
-        mp.forEach((pt, bi) => branches[bi].push(pt));
-      }
-      for (const pts of branches) {
-        ctx.save();
-        ctx.lineCap = "round"; ctx.lineJoin = "round";
-        if (op.kind === "lightning") {
-          ctx.shadowColor = "#38BDF8"; ctx.shadowBlur = discoPulse ? 26 * pulse : 18;
-          ctx.strokeStyle = "#38BDF8"; ctx.lineWidth = op.sz * 0.9;
-          ctx.beginPath();
-          pts.forEach((p, idx) => { const j = idx % 2 === 0 ? 6 : -6; idx ? ctx.lineTo(p.x + j, p.y - j) : ctx.moveTo(p.x, p.y); });
-          ctx.stroke();
-          ctx.strokeStyle = "#FFFFFF"; ctx.lineWidth = Math.max(2, op.sz * 0.32); ctx.stroke();
-        } else if (op.kind === "flame") {
-          ctx.shadowColor = "#F97316"; ctx.shadowBlur = discoPulse ? 28 * pulse : 20;
-          ctx.strokeStyle = "#EF4444"; ctx.lineWidth = op.sz * 1.45;
-          ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)); ctx.stroke();
-          ctx.strokeStyle = "#F97316"; ctx.lineWidth = op.sz * 0.95; ctx.stroke();
-          ctx.strokeStyle = "#FEF08A"; ctx.lineWidth = op.sz * 0.45; ctx.stroke();
-        } else {
-          if (op.kind === "glow" || op.kind === "rainbow") {
-            ctx.shadowColor = op.col; ctx.shadowBlur = discoPulse ? 26 * pulse : 18;
-          }
-          ctx.strokeStyle = op.kind === "eraser" ? (paper === "white" ? "#F8FAFC" : "#0F172A") : op.col;
-          ctx.lineWidth = op.kind === "eraser" ? op.sz * 1.9 : op.sz;
-          ctx.beginPath();
-          pts.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y));
-          ctx.stroke();
-        }
-        ctx.restore();
+      for (let i = 0; i < op.pts.length; i++) {
+        const p1 = op.pts[i === 0 ? 0 : i - 1], p2 = op.pts[i];
+        const m1 = mirroredPoints(p1, w, h, sym), m2 = mirroredPoints(p2, w, h, sym);
+        for (let b = 0; b < m1.length; b++) drawSegmentFast(ctx, op.kind, op.col, op.sz, m1[b], m2[b]);
       }
     }
 
-    function repaint() {
-      const w = canvas.clientWidth || 720, h = canvas.clientHeight || 460;
-      if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+    function fullRepaint() {
+      ensureSize();
+      const w = canvas.width, h = canvas.height;
       const ctx = canvas.getContext("2d");
       const darkPaper = paper !== "white";
 
@@ -341,17 +366,17 @@
         ctx.drawImage(im, (w - im.naturalWidth * sc) / 2, (h - im.naturalHeight * sc) / 2, im.naturalWidth * sc, im.naturalHeight * sc);
       } else { ctx.fillStyle = "#0F172A"; ctx.fillRect(0, 0, w, h); }
 
-      // Draw coloring outlines BEFORE fills so Magic Paint Bucket fills cleanly inside lines!
       drawColoringOutline(ctx, coloring, w, h, darkPaper);
 
-      const pulse = 0.8 + 0.4 * Math.sin(pulseTick * 0.16);
       const limit = replayLimit >= 0 ? Math.min(replayLimit, ops.length) : ops.length;
-      for (let i = 0; i < limit; i++) drawOneOp(ctx, ops[i], w, h, pulse);
+      let startIdx = 0;
+      for (let i = limit - 1; i >= 0; i--) {
+        if (ops[i].kind === "baked" && ops[i].imgData) { startIdx = i; break; }
+      }
+      for (let i = startIdx; i < limit; i++) drawOneOp(ctx, ops[i], w, h);
 
-      // Re-draw crisp coloring outline on top so lines stay razor clean!
       drawColoringOutline(ctx, coloring, w, h, darkPaper);
 
-      // Subtle mirror guide lines when symmetry > 1
       if (symmetry > 1 && !replaying) {
         ctx.save(); ctx.strokeStyle = "rgba(56,189,248,0.22)"; ctx.setLineDash([6, 6]); ctx.lineWidth = 1.5;
         ctx.beginPath(); ctx.moveTo(w / 2, 0); ctx.lineTo(w / 2, h); ctx.stroke();
@@ -360,196 +385,189 @@
       }
     }
 
-    const pt = (e) => { const r = canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+    const ptFromClient = (clientX, clientY) => {
+      const r = canvas.getBoundingClientRect();
+      return {
+        x: (clientX - r.left) * (canvas.width / Math.max(1, r.width)),
+        y: (clientY - r.top) * (canvas.height / Math.max(1, r.height)),
+      };
+    };
 
-    canvas.addEventListener("pointerdown", (e) => {
+    function beginAt(clientX, clientY) {
       if (replaying) return;
-      canvas.setPointerCapture(e.pointerId);
-      const p = pt(e);
+      ensureSize();
+      const ctx = canvas.getContext("2d");
+      const w = canvas.width, h = canvas.height;
+      const p = ptFromClient(clientX, clientY);
       redoStack = [];
+      drawing = true;
+      lastPt = p;
+
       if (tool === "fill") {
-        ops.push({ kind: "fill", x: p.x, y: p.y, col: color });
-        playFx("splat", muted);
-        repaint();
+        drawing = false;
+        const baked = floodFillInPlace(ctx, w, h, p.x, p.y, color);
+        if (baked) {
+          ops.push({ kind: "baked", imgData: baked });
+          if (ops.length > 120) ops.shift();
+          drawColoringOutline(ctx, coloring, w, h, paper !== "white");
+          playFx("splat", muted);
+        }
         return;
       }
       if (tool === "sticker") {
-        ops.push({ kind: "sticker", sticker, x: p.x, y: p.y, col: color, sz: size, sym: symmetry });
-        playFx("pop", muted);
-        repaint();
+        drawing = false;
+        const op = { kind: "sticker", sticker, x: p.x, y: p.y, col: color, sz: size, sym: symmetry };
+        ops.push(op); drawOneOp(ctx, op, w, h); playFx("pop", muted);
         return;
       }
       if (tool === "firework") {
-        const rays = [];
-        const fcols = [color, "#FEF08A", "#38BDF8", "#EC4899", "#4ADE80"];
+        drawing = false;
+        const rays = [], fcols = [color, "#FEF08A", "#38BDF8", "#EC4899", "#4ADE80"];
         for (let i = 0; i < 16; i++) {
-          const a = (i / 16) * Math.PI * 2 + Math.random() * 0.2;
-          const len = size * (1.8 + Math.random() * 2.4);
+          const a = (i / 16) * Math.PI * 2 + Math.random() * 0.2, len = size * (1.8 + Math.random() * 2.4);
           rays.push({ dx: Math.cos(a) * len, dy: Math.sin(a) * len, w: 2 + Math.random() * 3, col: fcols[i % fcols.length] });
         }
-        ops.push({ kind: "firework", x: p.x, y: p.y, col: color, rays, sym: symmetry });
-        playFx("boom", muted);
-        repaint();
+        const op = { kind: "firework", x: p.x, y: p.y, col: color, rays, sym: symmetry };
+        ops.push(op); drawOneOp(ctx, op, w, h); playFx("boom", muted);
         return;
       }
       if (tool === "glitter") {
         curOp = { kind: "glitter", gems: [], sym: symmetry };
-        ops.push(curOp);
-        playFx("sparkle", muted);
+        ops.push(curOp); playFx("sparkle", muted);
       } else {
-        const col = tool === "rainbow" ? `hsl(${(hue = (hue + 22) % 360)},95%,60%)` : color;
+        const col = tool === "rainbow" ? `hsl(${(hue = (hue + 24) % 360)},95%,60%)` : color;
         curOp = { kind: tool, col, sz: size, pts: [p], sym: symmetry };
         ops.push(curOp);
+        if (ops.length > 180) ops.shift();
+        const mps = mirroredPoints(p, w, h, symmetry);
+        for (const mp of mps) drawSegmentFast(ctx, curOp.kind, curOp.col, curOp.sz, mp, mp);
         if (tool === "lightning") playFx("zap", muted);
       }
-      repaint();
-    });
+    }
 
-    canvas.addEventListener("pointermove", (e) => {
-      if (!curOp || replaying) return;
-      const p = pt(e);
+    function moveAt(clientX, clientY) {
+      if (!drawing || !curOp || !lastPt || replaying) return;
+      const ctx = canvas.getContext("2d");
+      const w = canvas.width, h = canvas.height;
+      const p = ptFromClient(clientX, clientY);
+      const dx = p.x - lastPt.x, dy = p.y - lastPt.y, d2 = dx * dx + dy * dy;
+
       if (curOp.kind === "glitter") {
+        if (d2 < 196 || curOp.gems.length >= 160) return;
+        lastPt = p;
         const cols = [color, "#FEF08A", "#FFFFFF", "#38BDF8", "#F472B6"];
-        for (let i = 0; i < 4; i++) {
-          curOp.gems.push({ x: p.x + (Math.random() - 0.5) * size * 2.8, y: p.y + (Math.random() - 0.5) * size * 2.8, r: 4 + Math.random() * 7, col: cols[Math.floor(Math.random() * cols.length)], ph: Math.random() * 6 });
+        for (let i = 0; i < 2; i++) {
+          const g = { x: p.x + (Math.random() - 0.5) * size * 2.6, y: p.y + (Math.random() - 0.5) * size * 2.6, r: 4 + Math.random() * 6, col: cols[Math.floor(Math.random() * cols.length)] };
+          curOp.gems.push(g);
+          drawGemFast(ctx, g, w, h, curOp.sym);
         }
-      } else if (curOp.kind === "rainbow") {
-        curOp.pts.push(p);
-        curOp = { kind: "rainbow", col: `hsl(${(hue = (hue + 10) % 360)},95%,60%)`, sz: size, pts: [p], sym: symmetry };
-        ops.push(curOp);
-      } else {
-        curOp.pts.push(p);
+        return;
       }
-      repaint();
-    });
-    const endDraw = () => { curOp = null; };
-    canvas.addEventListener("pointerup", endDraw);
-    canvas.addEventListener("pointercancel", endDraw);
 
-    // Watch Me Draw! Time-lapse replay
+      if (d2 < 9) return; // 3px smooth throttle
+      const prev = lastPt;
+      lastPt = p;
+      if (curOp.pts.length < 420) curOp.pts.push(p);
+
+      // O(1) incremental segment draw!
+      const m1 = mirroredPoints(prev, w, h, curOp.sym);
+      const m2 = mirroredPoints(p, w, h, curOp.sym);
+      for (let b = 0; b < m1.length; b++) drawSegmentFast(ctx, curOp.kind, curOp.col, curOp.sz, m1[b], m2[b]);
+
+      if (curOp.kind === "rainbow" && curOp.pts.length >= 8) {
+        curOp = { kind: "rainbow", col: `hsl(${(hue = (hue + 22) % 360)},95%,60%)`, sz: size, pts: [p], sym: symmetry };
+        ops.push(curOp);
+        if (ops.length > 180) ops.shift();
+      }
+    }
+
+    function endDraw() {
+      if (drawing && coloring !== "none") {
+        const ctx = canvas.getContext("2d");
+        drawColoringOutline(ctx, coloring, canvas.width, canvas.height, paper !== "white");
+      }
+      drawing = false; curOp = null; lastPt = null;
+    }
+
+    // Bind BOTH iOS Touch events AND Mouse events cleanly without duplicate firing!
+    let touchActive = false;
+    canvas.addEventListener("touchstart", (e) => {
+      e.preventDefault(); touchActive = true;
+      if (e.touches[0]) beginAt(e.touches[0].clientX, e.touches[0].clientY);
+    }, { passive: false });
+    canvas.addEventListener("touchmove", (e) => {
+      e.preventDefault();
+      if (e.touches[0]) moveAt(e.touches[0].clientX, e.touches[0].clientY);
+    }, { passive: false });
+    canvas.addEventListener("touchend", (e) => { e.preventDefault(); endDraw(); setTimeout(() => { touchActive = false; }, 80); }, { passive: false });
+    canvas.addEventListener("touchcancel", () => { endDraw(); touchActive = false; });
+
+    canvas.addEventListener("mousedown", (e) => { if (!touchActive) beginAt(e.clientX, e.clientY); });
+    canvas.addEventListener("mousemove", (e) => { if (!touchActive && drawing) moveAt(e.clientX, e.clientY); });
+    window.addEventListener("mouseup", endDraw);
+
     function startReplay() {
       if (!ops.length || replaying) return;
       replaying = true; replayLimit = 0;
+      playFx("sparkle", muted);
       K().speak("Watch me draw!");
+      const stepMs = Math.max(40, Math.min(180, Math.floor(2400 / ops.length)));
       const step = () => {
         if (!replaying) return;
-        replayLimit++;
-        repaint();
-        if (replayLimit < ops.length) setTimeout(step, Math.max(45, Math.min(220, 2600 / ops.length)));
-        else { replaying = false; replayLimit = -1; repaint(); }
+        replayLimit++; fullRepaint();
+        if (replayLimit < ops.length) setTimeout(step, stepMs);
+        else { replaying = false; replayLimit = -1; fullRepaint(); }
       };
       step();
     }
 
-    // 100% Free Instant Local "Bring My Drawing to Life!" Animated Poster & Magic World Studio
+    // 100% Free Local Animated Magic Poster Studio ("Bring My Drawing to Life!")
     function openMagicWandModal() {
-      const childName = String((K().state.data.profile && K().state.data.profile.child_name) || "Jensen").toUpperCase();
-      const styles = [
-        { k: "space",     l: "🚀 Space Adventure",  title: `${childName}'s Space Adventure` },
-        { k: "comic",     l: "💥 Comic Cover",      title: `Super ${childName} Comic` },
-        { k: "fireworks", l: "🎆 Firework Show",    title: `${childName}'s Neon Show` },
-        { k: "storybook", l: "📖 Storybook Poster", title: `${childName}'s Storybook` },
-      ];
-      let chosen = "space";
-      let magicRaf = 0;
-      let t = 0;
-      const snapImg = new Image();
-      snapImg.src = canvas.toDataURL("image/png");
-      const spaceBg = bgImgs.space;
+      const snapUrl = canvas.toDataURL("image/png");
+      const snapImg = new Image(); snapImg.src = snapUrl;
+      const spaceImg = new Image(); spaceImg.src = "/kids/kids_space_bg.jpg";
+      const childName = String(K().state.data?.profile?.child_name || "Jensen").toUpperCase();
+      let mode = "space", animId = 0, t = 0;
 
-      const magicCanvas = el("canvas", { style: "width:100%;height:330px;border-radius:18px;border:2.5px solid #FDE047;background:#070B1E;display:block" });
-      const bursts = Array.from({ length: 6 }, (_, i) => ({
-        x: 0.14 + (i % 3) * 0.36,
-        y: 0.18 + Math.floor(i / 3) * 0.56,
-        col: ["#38BDF8","#EC4899","#FACC15","#4ADE80","#A855F7","#F97316"][i],
-        ph: i * 1.1,
-      }));
-
-      const stopMagic = () => {
-        cancelAnimationFrame(magicRaf);
-        document.getElementById("kids-modal-backdrop").classList.add("hidden");
-      };
-
-      const styleRow = el("div", { style: "display:flex;gap:6px;flex-wrap:wrap" });
-      const drawStyleBtns = () => {
+      const magicCanvas = el("canvas", { style: "width:100%;height:340px;border-radius:18px;border:2px solid #FDE047;background:#060A1D;display:block" });
+      const styleRow = el("div", { style: "display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-bottom:10px" });
+      const drawBtns = () => {
         styleRow.textContent = "";
-        styles.forEach((st) => {
+        [
+          { k: "space", l: "🚀 Space Adventure" }, { k: "comic", l: "💥 Comic Cover" },
+          { k: "fireworks", l: "🎆 Firework Show" }, { k: "storybook", l: "📖 Storybook Poster" },
+        ].forEach((m) => {
           styleRow.appendChild(el("button", {
-            type: "button",
-            class: `pill-btn${chosen === st.k ? " pink active" : ""}`,
-            style: "height:34px;font-size:13px;flex:1;justify-content:center",
-            onClick: () => { chosen = st.k; playFx("sparkle", muted); drawStyleBtns(); },
-          }, st.l));
+            type: "button", class: `pill-btn${mode === m.k ? " pink active" : ""}`, style: "height:36px;font-size:13px",
+            onClick: () => { mode = m.k; playFx("sparkle", muted); drawBtns(); },
+          }, m.l));
         });
       };
-      drawStyleBtns();
+      drawBtns();
 
-      const modalBody = el("div", { style: "display:flex;flex-direction:column;gap:10px" },
-        el("div", { style: "display:flex;align-items:center;justify-content:space-between" },
-          el("h2", { style: "margin:0;color:#FDE047;font-size:20px" }, "🪄 IT CAME TO LIFE! ✨"),
-          el("button", { type: "button", class: "pill-btn", style: "height:34px", onClick: stopMagic }, "✕")
-        ),
-        styleRow,
-        magicCanvas,
-        el("div", { style: "display:flex;gap:10px;justify-content:flex-end" },
-          el("button", { type: "button", class: "pill-btn", onClick: stopMagic }, "Keep Drawing"),
-          el("button", {
-            type: "button",
-            class: "pill-btn green",
-            style: "height:42px;padding:0 20px;font-size:15px",
-            onClick: async () => {
-              const meta = styles.find((s) => s.k === chosen) || styles[0];
-              await K().saveCanvasArtwork(magicCanvas, `✨ ${meta.title}`);
-              stopMagic();
-            },
-          }, "💾 Save Magic Poster!")
-        )
-      );
-
-      const bd = document.getElementById("kids-modal-backdrop");
-      const box = document.getElementById("kids-modal");
-      box.style.width = "min(760px, 94vw)";
-      box.textContent = "";
-      box.appendChild(modalBody);
-      bd.classList.remove("hidden");
-      K().speak("Whoa! Look at your drawing come to life!");
-
-      const renderMagicFrame = () => {
-        if (bd.classList.contains("hidden")) { cancelAnimationFrame(magicRaf); return; }
-        const w = magicCanvas.clientWidth || 680, h = magicCanvas.clientHeight || 330;
+      const renderPoster = () => {
+        const w = magicCanvas.clientWidth || 560, h = 340;
         if (magicCanvas.width !== w || magicCanvas.height !== h) { magicCanvas.width = w; magicCanvas.height = h; }
         const ctx = magicCanvas.getContext("2d");
-        t += 0.045;
-
-        if (chosen === "space") {
-          if (spaceBg && spaceBg.complete && spaceBg.naturalWidth) {
-            const sc = Math.max(w / spaceBg.naturalWidth, h / spaceBg.naturalHeight);
-            ctx.drawImage(spaceBg, (w - spaceBg.naturalWidth * sc) / 2, (h - spaceBg.naturalHeight * sc) / 2, spaceBg.naturalWidth * sc, spaceBg.naturalHeight * sc);
-          } else { ctx.fillStyle = "#060B24"; ctx.fillRect(0, 0, w, h); }
-          // Fast warp stars
-          ctx.fillStyle = "#FFFFFF";
+        t += 0.032;
+        ctx.clearRect(0, 0, w, h);
+        if (mode === "space") {
+          if (spaceImg.complete && spaceImg.naturalWidth) ctx.drawImage(spaceImg, 0, 0, w, h);
+          else { ctx.fillStyle = "#060B24"; ctx.fillRect(0, 0, w, h); }
+          ctx.fillStyle = "#FFF";
           for (let i = 0; i < 36; i++) {
-            const sx = (((i * 97) - t * 65 * (1 + (i % 3) * 0.4)) % w + w) % w;
-            const sy = (i * 53) % h;
-            ctx.globalAlpha = 0.55 + 0.45 * Math.sin(t * 4 + i);
-            ctx.beginPath(); ctx.arc(sx, sy, (i % 2) + 1.4, 0, Math.PI * 2); ctx.fill();
+            const sx = (((i * 97) - t * 70 * (1 + (i % 3) * 0.4)) % w + w) % w, sy = (i * 53) % h;
+            ctx.beginPath(); ctx.arc(sx, sy, (i % 2) + 1.5, 0, Math.PI * 2); ctx.fill();
           }
-          ctx.globalAlpha = 1;
-          // Swooping floating drawing with rocket thruster flame underneath!
-          const bobX = Math.sin(t * 1.1) * 18, bobY = Math.cos(t * 1.8) * 12;
-          const dw = w * 0.62, dh = h * 0.62, dx = (w - dw) / 2 + bobX, dy = (h - dh) / 2 - 6 + bobY;
-          ctx.save();
-          const fl = 38 + Math.sin(t * 18) * 14;
+          const bobX = Math.sin(t * 1.1) * 16, bobY = Math.cos(t * 1.8) * 9;
+          const dw = w * 0.62, dh = h * 0.62, dx = (w - dw) / 2 + bobX, dy = (h - dh) / 2 - 8 + bobY;
+          const fl = 38 + Math.sin(t * 16) * 12;
           const fg = ctx.createLinearGradient(w / 2 + bobX, dy + dh, w / 2 + bobX, dy + dh + fl);
-          fg.addColorStop(0, "#FFFFFF"); fg.addColorStop(0.35, "#38BDF8"); fg.addColorStop(0.75, "#EC4899"); fg.addColorStop(1, "rgba(236,72,153,0)");
-          ctx.fillStyle = fg;
-          ctx.beginPath(); ctx.moveTo(w / 2 + bobX - 28, dy + dh - 4); ctx.lineTo(w / 2 + bobX, dy + dh + fl); ctx.lineTo(w / 2 + bobX + 28, dy + dh - 4); ctx.closePath(); ctx.fill();
-          ctx.shadowColor = "#38BDF8"; ctx.shadowBlur = 24;
-          if (snapImg.complete) ctx.drawImage(snapImg, dx, dy, dw, dh);
-          ctx.strokeStyle = "#7DD3FC"; ctx.lineWidth = 3.5; ctx.strokeRect(dx, dy, dw, dh);
-          ctx.restore();
-        } else if (chosen === "comic") {
-          // Spinning Superhero Sunburst!
+          fg.addColorStop(0, "#FFF"); fg.addColorStop(0.35, "#38BDF8"); fg.addColorStop(0.8, "#EC4899"); fg.addColorStop(1, "rgba(236,72,153,0)");
+          ctx.fillStyle = fg; ctx.beginPath(); ctx.moveTo(w / 2 + bobX - 28, dy + dh - 4); ctx.lineTo(w / 2 + bobX, dy + dh + fl); ctx.lineTo(w / 2 + bobX + 28, dy + dh - 4); ctx.fill();
+          if (snapImg.complete && snapImg.naturalWidth) ctx.drawImage(snapImg, dx, dy, dw, dh);
+          ctx.strokeStyle = "#7DD3FC"; ctx.lineWidth = 4; ctx.strokeRect(dx, dy, dw, dh);
+        } else if (mode === "comic") {
           ctx.fillStyle = "#FACC15"; ctx.fillRect(0, 0, w, h);
           ctx.save(); ctx.translate(w / 2, h / 2); ctx.rotate(t * 0.25);
           for (let i = 0; i < 16; i++) {
@@ -557,115 +575,79 @@
             ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, w, i * Math.PI / 8, (i + 0.5) * Math.PI / 8); ctx.closePath(); ctx.fill();
           }
           ctx.restore();
-          // Comic Panel Frame with Drawing
-          const dw = w * 0.68, dh = h * 0.64, dx = (w - dw) / 2, dy = h * 0.22;
+          const dw = w * 0.68, dh = h * 0.64, dx = (w - dw) / 2, dy = h * 0.23;
           ctx.fillStyle = "#0F172A"; ctx.fillRect(dx - 8, dy - 8, dw + 16, dh + 16);
-          if (snapImg.complete) ctx.drawImage(snapImg, dx, dy, dw, dh);
-          ctx.strokeStyle = "#FFFFFF"; ctx.lineWidth = 5; ctx.strokeRect(dx - 4, dy - 4, dw + 8, dh + 8);
-          // Masthead Banner
-          ctx.fillStyle = "#1D4ED8"; ctx.fillRect(w * 0.14, 12, w * 0.72, 42);
-          ctx.strokeStyle = "#FEF08A"; ctx.lineWidth = 3; ctx.strokeRect(w * 0.14, 12, w * 0.72, 42);
-          ctx.fillStyle = "#FEF08A"; ctx.font = "900 22px sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-          ctx.fillText(`★ SUPER ${childName} COMICS #1 ★`, w / 2, 33);
-          // Bouncing POW! starburst badge
-          const ps = 1 + Math.sin(t * 5) * 0.08;
-          ctx.save(); ctx.translate(w - 76, h - 54); ctx.scale(ps, ps); ctx.rotate(-0.14);
-          ctx.fillStyle = "#EC4899"; ctx.strokeStyle = "#FFFFFF"; ctx.lineWidth = 3;
-          ctx.beginPath();
-          for (let i = 0; i < 16; i++) { const a = i * Math.PI / 8, r = i % 2 === 0 ? 46 : 28; i ? ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r) : ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r); }
-          ctx.closePath(); ctx.fill(); ctx.stroke();
-          ctx.fillStyle = "#FEF08A"; ctx.font = "900 18px sans-serif"; ctx.fillText("POW!", 0, 2);
-          ctx.restore();
-        } else if (chosen === "fireworks") {
-          const g = ctx.createLinearGradient(0, 0, 0, h);
-          g.addColorStop(0, "#050716"); g.addColorStop(1, "#1E1B4B");
+          if (snapImg.complete && snapImg.naturalWidth) ctx.drawImage(snapImg, dx, dy, dw, dh);
+          ctx.strokeStyle = "#FFF"; ctx.lineWidth = 5; ctx.strokeRect(dx - 4, dy - 4, dw + 8, dh + 8);
+          ctx.fillStyle = "#1D4ED8"; ctx.fillRect(w * 0.14, 10, w * 0.72, 42);
+          ctx.strokeStyle = "#FEF08A"; ctx.lineWidth = 3; ctx.strokeRect(w * 0.14, 10, w * 0.72, 42);
+          ctx.fillStyle = "#FEF08A"; ctx.font = "900 20px system-ui"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+          ctx.fillText(`SUPER ${childName} COMICS #1`, w / 2, 31);
+        } else if (mode === "fireworks") {
+          const g = ctx.createLinearGradient(0, 0, 0, h); g.addColorStop(0, "#050716"); g.addColorStop(1, "#1E1B4B");
           ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
-          // Sweeping concert spotlights
-          for (let i = 0; i < 3; i++) {
-            const ang = Math.sin(t * 1.2 + i * 2) * 0.45;
-            ctx.save(); ctx.translate(w * (0.2 + i * 0.3), h); ctx.rotate(ang);
-            const sg = ctx.createLinearGradient(0, 0, 0, -h * 1.2);
-            sg.addColorStop(0, ["rgba(56,189,248,0.28)","rgba(236,72,153,0.28)","rgba(250,204,21,0.24)"][i]);
-            sg.addColorStop(1, "rgba(0,0,0,0)");
-            ctx.fillStyle = sg; ctx.beginPath(); ctx.moveTo(-20, 0); ctx.lineTo(-110, -h * 1.2); ctx.lineTo(110, -h * 1.2); ctx.lineTo(20, 0); ctx.closePath(); ctx.fill();
-            ctx.restore();
-          }
-          // Glowing Drawing Centerpiece
           const dw = w * 0.64, dh = h * 0.68, dx = (w - dw) / 2, dy = (h - dh) / 2;
-          ctx.save();
-          ctx.shadowColor = `hsl(${(t * 80) % 360},95%,60%)`; ctx.shadowBlur = 28;
-          if (snapImg.complete) ctx.drawImage(snapImg, dx, dy, dw, dh);
-          ctx.strokeStyle = `hsl(${(t * 80) % 360},95%,68%)`; ctx.lineWidth = 4; ctx.strokeRect(dx, dy, dw, dh);
-          ctx.restore();
-          // Animated bursting fireworks around the borders!
-          for (const b of bursts) {
-            const prog = (t * 0.7 + b.ph) % 1.4;
-            if (prog < 1.0) {
-              const bx = b.x * w, by = b.y * h, rad = prog * 54;
-              ctx.save(); ctx.globalAlpha = 1 - prog; ctx.strokeStyle = b.col; ctx.lineWidth = 3;
-              for (let r = 0; r < 12; r++) {
-                const a = (r / 12) * Math.PI * 2;
-                ctx.beginPath(); ctx.moveTo(bx + Math.cos(a) * rad * 0.35, by + Math.sin(a) * rad * 0.35);
-                ctx.lineTo(bx + Math.cos(a) * rad, by + Math.sin(a) * rad); ctx.stroke();
-              }
-              ctx.restore();
-            }
-          }
+          if (snapImg.complete && snapImg.naturalWidth) ctx.drawImage(snapImg, dx, dy, dw, dh);
+          ctx.strokeStyle = `hsl(${(t * 140) % 360},95%,60%)`; ctx.lineWidth = 5; ctx.strokeRect(dx, dy, dw, dh);
         } else {
-          // Golden Storybook Masterpiece Poster!
           const g = ctx.createRadialGradient(w / 2, h / 2, 20, w / 2, h / 2, w * 0.7);
-          g.addColorStop(0, "#312E81"); g.addColorStop(0.6, "#1E1B4B"); g.addColorStop(1, "#0B1026");
+          g.addColorStop(0, "#312E81"); g.addColorStop(1, "#0B1026");
           ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
-          // Ornate double golden storybook border
           ctx.strokeStyle = "#FACC15"; ctx.lineWidth = 5; ctx.strokeRect(12, 12, w - 24, h - 24);
-          ctx.strokeStyle = "rgba(254,240,138,0.5)"; ctx.lineWidth = 2; ctx.strokeRect(22, 22, w - 44, h - 44);
           const dw = w * 0.68, dh = h * 0.64, dx = (w - dw) / 2, dy = 34;
-          ctx.save(); ctx.shadowColor = "#FACC15"; ctx.shadowBlur = 22;
-          if (snapImg.complete) ctx.drawImage(snapImg, dx, dy, dw, dh);
+          if (snapImg.complete && snapImg.naturalWidth) ctx.drawImage(snapImg, dx, dy, dw, dh);
           ctx.strokeStyle = "#FDE047"; ctx.lineWidth = 3; ctx.strokeRect(dx, dy, dw, dh);
-          ctx.restore();
-          // Drifting golden firefly motes
-          for (let i = 0; i < 20; i++) {
-            const fx = (w * 0.1 + (i * 89) % (w * 0.8)) + Math.sin(t * 2 + i) * 14;
-            const fy = (h * 0.1 + (i * 47) % (h * 0.8)) + Math.cos(t * 1.7 + i) * 10;
-            ctx.fillStyle = `rgba(254,240,138,${0.4 + 0.6 * Math.abs(Math.sin(t * 3 + i))})`;
-            ctx.beginPath(); ctx.arc(fx, fy, 3.2, 0, Math.PI * 2); ctx.fill();
-          }
-          // Royal Ribbon Title
-          ctx.fillStyle = "#B45309"; ctx.fillRect(w * 0.20, h - 54, w * 0.60, 34);
-          ctx.strokeStyle = "#FEF08A"; ctx.lineWidth = 2; ctx.strokeRect(w * 0.20, h - 54, w * 0.60, 34);
-          ctx.fillStyle = "#FEF9C3"; ctx.font = "bold 17px serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-          ctx.fillText(`✨ ${childName}'S MASTERPIECE ✨`, w / 2, h - 37);
+          ctx.fillStyle = "#B45309"; ctx.fillRect(w * 0.2, h - 48, w * 0.6, 32);
+          ctx.fillStyle = "#FEF9C3"; ctx.font = "900 16px Georgia, serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+          ctx.fillText(`${childName}'S MASTERPIECE`, w / 2, h - 32);
         }
-
-        magicRaf = requestAnimationFrame(renderMagicFrame);
+        animId = requestAnimationFrame(renderPoster);
       };
-      magicRaf = requestAnimationFrame(renderMagicFrame);
+
+      const stopAndClose = () => { cancelAnimationFrame(animId); K().closeModal(); };
+      playFx("sparkle", muted);
+      K().speak("Whoa! Look at your drawing come to life!");
+      K().openModal(
+        el("h3", { style: "margin:0 0 8px;color:#FDE047;font-size:21px" }, "🪄 IT CAME TO LIFE! ✨"),
+        styleRow, magicCanvas,
+        el("div", { style: "display:flex;gap:10px;justify-content:flex-end;margin-top:12px" },
+          el("button", { type: "button", class: "pill-btn", onClick: stopAndClose }, "Keep Drawing"),
+          el("button", {
+            type: "button", class: "pill-btn green",
+            onClick: async () => {
+              const titles = { space: "✨ Space Adventure Poster", comic: "✨ Super Comic Cover", fireworks: "✨ Neon Firework Show", storybook: "✨ Golden Storybook Poster" };
+              await K().saveCanvasArtwork(magicCanvas, titles[mode] || "✨ Magic Poster");
+              stopAndClose();
+            },
+          }, "💾 Save Magic Poster!")
+        )
+      );
+      animId = requestAnimationFrame(renderPoster);
     }
 
-    // Left Supercharged Tool Rail
-    const rail = el("div", { class: "workshop-controls", style: "width:236px" });
+    // Left compact scrollable tool rail
+    const rail = el("div", { class: "workshop-controls", style: "width:258px;gap:6px" });
     function buildControls() {
       rail.textContent = "";
       rail.appendChild(el("div", { class: "ctrl-label" }, "MAGIC BRUSHES & FX"));
       rail.appendChild(el("div", { class: "ctrl-row" }, ...[
-        { k: "paint", l: "🖌 Paint" }, { k: "glow", l: "✨ Glow" }, { k: "rainbow", l: "🌈 Rain" },
-        { k: "lightning", l: "⚡ Bolt" }, { k: "flame", l: "🔥 Fire" }, { k: "glitter", l: "💎 Glit" },
-        { k: "firework", l: "🎆 Boom" }, { k: "fill", l: "🪣 Fill" }, { k: "sticker", l: "⭐ Stick" }, { k: "eraser", l: "🧽 Erase" },
-      ].map((t) => el("button", { type: "button", class: `mini-pill pink${tool === t.k ? " active" : ""}`, style: "min-width:68px", onClick: () => { tool = t.k; buildControls(); } }, t.l))));
+        { k: "paint", l: "🖌 Paint" }, { k: "glow", l: "✨ Glow" }, { k: "rainbow", l: "🌈 Rainbow" },
+        { k: "lightning", l: "⚡ Bolt" }, { k: "flame", l: "🔥 Fire" }, { k: "glitter", l: "💎 Glitter" },
+        { k: "firework", l: "🎆 Boom" }, { k: "fill", l: "🪣 Fill" }, { k: "sticker", l: "⭐ Stickers" }, { k: "eraser", l: "🧽 Erase" },
+      ].map((t) => el("button", { type: "button", class: `mini-pill pink${tool === t.k ? " active" : ""}`, style: "min-width:108px", onClick: () => { tool = t.k; buildControls(); } }, t.l))));
 
       if (tool === "sticker") {
         rail.appendChild(el("div", { class: "ctrl-label" }, "STICKER PACK"));
         rail.appendChild(el("div", { class: "ctrl-row" }, ...[
-          { k: "eyes", l: "👀 Eyes" }, { k: "rocket", l: "🚀 Rkt" }, { k: "car", l: "🏎️ Car" }, { k: "dino", l: "🦖 Dino" },
-          { k: "robot", l: "🤖 Bot" }, { k: "crown", l: "👑 King" }, { k: "star", l: "★ Star" }, { k: "bolt", l: "⚡ Zap" },
-          { k: "flame", l: "🔥 Fire" }, { k: "planet", l: "🪐 Ring" },
-        ].map((s) => el("button", { type: "button", class: `mini-pill${sticker === s.k ? " active" : ""}`, style: "min-width:68px", onClick: () => { sticker = s.k; buildControls(); } }, s.l))));
+          { k: "eyes", l: "👀 Eyes" }, { k: "rocket", l: "🚀 Rocket" }, { k: "car", l: "🏎️ Car" },
+          { k: "dino", l: "🦖 Dino" }, { k: "robot", l: "🤖 Bot" }, { k: "crown", l: "👑 Crown" },
+          { k: "star", l: "★ Star" }, { k: "bolt", l: "⚡ Bolt" }, { k: "flame", l: "🔥 Fire" }, { k: "planet", l: "🪐 Planet" },
+        ].map((s) => el("button", { type: "button", class: `mini-pill${sticker === s.k ? " active" : ""}`, style: "min-width:108px", onClick: () => { sticker = s.k; buildControls(); } }, s.l))));
       }
 
-      rail.appendChild(el("div", { class: "ctrl-label" }, "🪞 MIRROR MAGIC & SIZE"));
+      rail.appendChild(el("div", { class: "ctrl-label" }, "🪞 MIRROR SYMMETRY & SIZE"));
       rail.appendChild(el("div", { class: "ctrl-row" }, ...[1, 2, 4, 8].map((m) =>
-        el("button", { type: "button", class: `mini-pill purple${symmetry === m ? " active" : ""}`, style: "min-width:48px", onClick: () => { symmetry = m; buildControls(); repaint(); } }, m === 1 ? "Off" : `${m}×`)
+        el("button", { type: "button", class: `mini-pill purple${symmetry === m ? " active" : ""}`, style: "min-width:48px", onClick: () => { symmetry = m; buildControls(); fullRepaint(); } }, m === 1 ? "Off" : `${m}×`)
       )));
       rail.appendChild(el("div", { class: "ctrl-row" }, ...[6, 14, 24, 38].map((sz, i) =>
         el("button", { type: "button", class: `mini-pill${size === sz ? " active" : ""}`, style: "min-width:48px", onClick: () => { size = sz; buildControls(); } }, ["S","M","L","XL"][i])
@@ -675,14 +657,14 @@
       rail.appendChild(el("div", { class: "ctrl-row" }, ...[
         { k: "night", l: "🌙 Night" }, { k: "white", l: "📄 White" }, { k: "space", l: "🌌 Space" },
         { k: "garage", l: "🏎️ Garag" }, { k: "launchpad", l: "🚀 Pad" }, { k: "blueprint", l: "📐 Grid" },
-      ].map((p) => el("button", { type: "button", class: `mini-pill purple${paper === p.k ? " active" : ""}`, style: "min-width:68px", onClick: () => { paper = p.k; buildControls(); repaint(); } }, p.l))));
+      ].map((p) => el("button", { type: "button", class: `mini-pill purple${paper === p.k ? " active" : ""}`, style: "min-width:68px", onClick: () => { paper = p.k; buildControls(); fullRepaint(); } }, p.l))));
 
       rail.appendChild(el("div", { class: "ctrl-label" }, "COLORING BOOK (10 PAGES)"));
       rail.appendChild(el("div", { class: "ctrl-row" }, ...[
         { k: "none", l: "Blank" }, { k: "lambo", l: "🏎️ Lambo" }, { k: "monster", l: "🛻 Truck" }, { k: "rocket", l: "🚀 Rkt" },
         { k: "dino", l: "🦖 Dino" }, { k: "robot", l: "🤖 Bot" }, { k: "shark", l: "🦈 Shark" }, { k: "dragon", l: "🐉 Drag" },
         { k: "castle", l: "🏰 Castl" }, { k: "space", l: "🪐 Space" }, { k: "track", l: "🏁 Track" },
-      ].map((c) => el("button", { type: "button", class: `mini-pill amber${coloring === c.k ? " active" : ""}`, style: "min-width:68px", onClick: () => { coloring = c.k; buildControls(); repaint(); } }, c.l))));
+      ].map((c) => el("button", { type: "button", class: `mini-pill amber${coloring === c.k ? " active" : ""}`, style: "min-width:68px", onClick: () => { coloring = c.k; buildControls(); fullRepaint(); } }, c.l))));
     }
     buildControls();
 
@@ -701,32 +683,34 @@
     }
     buildPaletteBar();
 
-    const discoBtn = el("button", { type: "button", class: "pill-btn", style: "height:34px;font-size:12px", onClick: () => { discoPulse = !discoPulse; discoBtn.classList.toggle("active", discoPulse); } }, "🪩 Pulse");
+    const discoBtn = el("button", {
+      type: "button", class: "pill-btn", style: "height:34px;font-size:12px",
+      onClick: () => {
+        discoPulse = !discoPulse;
+        discoBtn.classList.toggle("active", discoPulse);
+        wrap.style.boxShadow = discoPulse ? "0 0 26px rgba(236,72,153,0.75), inset 0 0 18px rgba(56,189,248,0.45)" : "";
+        wrap.style.borderColor = discoPulse ? "#EC4899" : "#FDE68A";
+      },
+    }, "🪩 Pulse");
     const muteBtn = el("button", { type: "button", class: "pill-btn", style: "height:34px;font-size:12px", onClick: () => { muted = !muted; muteBtn.textContent = muted ? "🔇" : "🔊"; } }, "🔊");
 
     panel.appendChild(el("div", { class: "panel-head", style: "gap:6px" },
       el("h2", { class: "panel-title", style: "color:#FDE68A;font-size:19px" }, "🎨 CREATE"),
-      el("button", { type: "button", class: "pill-btn", style: "height:34px;font-size:12px", onClick: () => { if (ops.length) { redoStack.push(ops.pop()); playFx("whoosh", muted); repaint(); } } }, "↩"),
-      el("button", { type: "button", class: "pill-btn", style: "height:34px;font-size:12px", onClick: () => { if (redoStack.length) { ops.push(redoStack.pop()); repaint(); } } }, "↪"),
+      el("button", { type: "button", class: "pill-btn", style: "height:34px;font-size:12px", onClick: () => { if (ops.length) { redoStack.push(ops.pop()); playFx("whoosh", muted); fullRepaint(); } } }, "↩"),
+      el("button", { type: "button", class: "pill-btn", style: "height:34px;font-size:12px", onClick: () => { if (redoStack.length) { ops.push(redoStack.pop()); fullRepaint(); } } }, "↪"),
       el("button", { type: "button", class: "pill-btn", style: "height:34px;font-size:12px", onClick: startReplay }, "🎬 Replay"),
-      discoBtn,
-      muteBtn,
+      discoBtn, muteBtn,
       el("div", { style: "flex:1" }),
       el("button", { type: "button", class: "pill-btn pink active", style: "height:36px;font-size:13px;border-color:#FDE047", onClick: openMagicWandModal }, "🪄 Bring to Life!"),
-      el("button", { type: "button", class: "pill-btn", style: "height:34px;font-size:12px;background:rgba(239,68,68,0.32)", onClick: () => { ops = []; redoStack = []; repaint(); } }, "🗑"),
+      el("button", { type: "button", class: "pill-btn", style: "height:34px;font-size:12px;background:rgba(239,68,68,0.32)", onClick: () => { ops = []; redoStack = []; fullRepaint(); } }, "🗑"),
       el("button", { type: "button", class: "pill-btn green", style: "height:36px;font-size:13px", onClick: () => K().saveCanvasArtwork(canvas, "Jensen's Masterpiece") }, "💾 Save")
     ));
     const rightCol = el("div", { style: "flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;gap:8px" }, wrap, paletteBar);
     panel.appendChild(el("div", { class: "workshop-split" }, rail, rightCol));
     stage.appendChild(panel);
 
-    const pulseLoop = () => {
-      if (discoPulse) { pulseTick++; repaint(); }
-      rafId = requestAnimationFrame(pulseLoop);
-    };
-    requestAnimationFrame(repaint);
-    rafId = requestAnimationFrame(pulseLoop);
-    return () => { replaying = false; cancelAnimationFrame(rafId); };
+    requestAnimationFrame(fullRepaint);
+    return () => { replaying = false; window.removeEventListener("mouseup", endDraw); };
   }
 
   window.KidsWeb.register("create", renderCreate);

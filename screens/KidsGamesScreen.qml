@@ -166,6 +166,7 @@ Rectangle {
 
             Repeater {
                 model: [
+                    { key: "monster", icon: "🛻", title: "Monster Truck Volcano!", sub: "Mega jumps, backflips & crush junk cars!", c1: "#EF4444", c2: "#7C2D12", rim: "#FEF08A" },
                     { key: "racer",   icon: "🏎️", title: "Supercar Turbo Dash", sub: "Zoom your yellow Lambo & grab stars!", c1: "#F59E0B", c2: "#B45309", rim: "#FDE68A" },
                     { key: "rocket",  icon: "🚀", title: "Rocket Star Collector", sub: "Fly through space & catch rainbow stars!", c1: "#3B82F6", c2: "#1E3A8A", rim: "#93C5FD" },
                     { key: "memory",  icon: "🃏", title: "Cosmic Memory Match", sub: "Flip cards to find matching pairs!", c1: "#8B5CF6", c2: "#4C1D95", rim: "#DDD6FE" },
@@ -212,6 +213,7 @@ Rectangle {
                         pressedScale: 0.93
                         onTapped: {
                             arcade.activeGame = modelData.key
+                            if (modelData.key === "monster") monsterGame.reset()
                             if (modelData.key === "racer") racerGame.reset()
                             else if (modelData.key === "rocket") rocketGame.reset()
                             else if (modelData.key === "memory") memoryGame.start(memoryGame.pairCount)
@@ -1009,5 +1011,14 @@ Rectangle {
                 }
             }
         }
+    }
+
+    // ==================== 7. MONSTER TRUCK VOLCANO STUNT ARENA! ====================
+    KidsMonsterStuntGame {
+        id: monsterGame
+        anchors.fill: parent
+        anchors.margins: 14
+        visible: arcade.activeGame === "monster"
+        onBackRequested: arcade.activeGame = "hub"
     }
 }

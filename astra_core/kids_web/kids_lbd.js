@@ -134,8 +134,8 @@
   // ==================== 2. BUILD WORKSHOPS (SUPERCAR GARAGE, ROCKET SPACEPORT & BLOCKS) ====================
   function renderBuild(stage) {
     const el = K().el;
-    let mode = "hub", rafId = 0;
-    const stopAnim = () => cancelAnimationFrame(rafId);
+    let mode = "hub", rafId = 0, subCleanup = null;
+    const stopAnim = () => { cancelAnimationFrame(rafId); if (typeof subCleanup === "function") { subCleanup(); subCleanup = null; } };
 
     function draw() {
       stopAnim();
@@ -146,7 +146,7 @@
         panel.appendChild(el("div", { class: "panel-head" }, el("h2", { class: "panel-title", style: "color:#DDD6FE" }, "🧱 ASTRA-KIDS BUILD WORKSHOPS")));
         panel.appendChild(el("div", { class: "scroll-grid", style: "grid-template-columns:repeat(3,1fr);gap:14px" },
           ...[
-            { k: "car",    i: "🏎️", t: "Supercar Garage",   s: "Customize Lambos, Cyber GTs, Monsters & F1s!", bg: "url('/kids/kids_garage_bg.jpg') center/cover" },
+            { k: "car",    i: "💎", t: "360° Hypercar Studio", s: "Spin Bugattis, Lambos & Bat-Jets 360° with extreme mods!", bg: "url('/kids/kids_garage_bg.jpg') center/cover" },
             { k: "rocket", i: "🚀", t: "Rocket Spaceport",  s: "Assemble starships with smoke-cloud liftoff!", bg: "url('/kids/kids_launchpad_bg.jpg') center/cover" },
             { k: "blocks", i: "🧱", t: "Neon Block Builder", s: "Snap glowing LEGO-style bricks & towers!",    bg: "linear-gradient(155deg,#7C3AED,#1E1B4B)" },
           ].map((c) =>
@@ -162,7 +162,13 @@
         return;
       }
 
-      if (mode === "car") return mountCarGarage(panel);
+      if (mode === "car") {
+        if (window.KidsHypercar3D && window.KidsHypercar3D.mount) {
+          subCleanup = window.KidsHypercar3D.mount(panel, stage, () => { mode = "hub"; draw(); });
+          return;
+        }
+        return mountCarGarage(panel);
+      }
       if (mode === "rocket") return mountRocketPort(panel);
       return mountBlocks(panel);
     }
