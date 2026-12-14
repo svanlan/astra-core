@@ -654,84 +654,125 @@
       rafId = requestAnimationFrame(loop);
     }
 
-    // ---- 2. ROCKET STAR COLLECTOR ----
+    // ---- 2. ROCKET STAR COLLECTOR (HORIZONTAL SIDE-SCROLLING SPACE FLIGHT!) ----
     function mountRocket(panel) {
-      let rx = 0.5, tx = 0.5, score = 0, best = 0, tick = 0, stars = [], meteors = [];
-      const bgImg = new Image(); bgImg.src = "/kids/kids_space_bg.jpg";
-      const scoreBadge = el("span", { class: "pill-btn", style: "height:34px;font-size:13px;background:#1D4ED8" }, "★ 0 (Best 0)");
+      let rx = 140, ry = 220, tx = 140, ty = 220, score = 0, best = 0, tick = 0, objs = [], bursts = [], dragging = false;
+      const badge = el("span", { class: "pill-btn active", style: "height:34px;font-size:13px" }, "★ 0 (Best 0)");
       panel.appendChild(el("div", { class: "panel-head" },
         el("button", { type: "button", class: "pill-btn", onClick: () => { activeGame = "hub"; draw(); } }, "← All Games"),
         el("h2", { class: "panel-title", style: "color:#93C5FD" }, "🚀 ROCKET STAR COLLECTOR"),
-        el("div", { style: "flex:1" }), scoreBadge
+        el("div", { style: "flex:1" }),
+        badge
       ));
-      const wrap = el("div", { class: "canvas-stage" });
+      const wrap = el("div", { class: "canvas-stage", style: "background:url('/kids/kids_space_bg.jpg') center/cover no-repeat" });
       const canvas = el("canvas", { style: "touch-action:none" });
-      wrap.appendChild(canvas); panel.appendChild(wrap); stage.appendChild(panel);
+      wrap.appendChild(canvas);
+      panel.appendChild(wrap);
+      stage.appendChild(panel);
 
-      const moveTo = (cx) => {
+      const moveTo = (cx, cy) => {
         const r = canvas.getBoundingClientRect();
-        tx = Math.max(0.08, Math.min(0.92, (cx - r.left) / Math.max(1, r.width)));
+        tx = Math.max(40, Math.min(r.width - 40, cx - r.left));
+        ty = Math.max(36, Math.min(r.height - 36, cy - r.top));
       };
-      canvas.addEventListener("touchstart", (e) => { e.preventDefault(); if (e.touches[0]) moveTo(e.touches[0].clientX); }, { passive: false });
-      canvas.addEventListener("touchmove", (e) => { e.preventDefault(); if (e.touches[0]) moveTo(e.touches[0].clientX); }, { passive: false });
-      canvas.addEventListener("pointerdown", (e) => moveTo(e.clientX));
-      canvas.addEventListener("pointermove", (e) => { if (e.buttons) moveTo(e.clientX); });
+      canvas.addEventListener("touchstart", (e) => { e.preventDefault(); if (e.touches[0]) moveTo(e.touches[0].clientX, e.touches[0].clientY); }, { passive: false });
+      canvas.addEventListener("touchmove", (e) => { e.preventDefault(); if (e.touches[0]) moveTo(e.touches[0].clientX, e.touches[0].clientY); }, { passive: false });
+      canvas.addEventListener("mousedown", (e) => { dragging = true; moveTo(e.clientX, e.clientY); });
+      canvas.addEventListener("mousemove", (e) => { if (dragging) moveTo(e.clientX, e.clientY); });
+      canvas.addEventListener("mouseup", () => { dragging = false; });
+      canvas.addEventListener("mouseleave", () => { dragging = false; });
 
       const loop = () => {
         const w = canvas.clientWidth || 800, h = canvas.clientHeight || 460;
         if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
         const ctx = canvas.getContext("2d");
-        if (bgImg.complete && bgImg.naturalWidth) {
-          const sc = Math.max(w / bgImg.naturalWidth, h / bgImg.naturalHeight);
-          ctx.drawImage(bgImg, (w - bgImg.naturalWidth * sc) / 2, (h - bgImg.naturalHeight * sc) / 2, bgImg.naturalWidth * sc, bgImg.naturalHeight * sc);
-        } else { ctx.fillStyle = "#060B24"; ctx.fillRect(0, 0, w, h); }
-        rx += (tx - rx) * 0.22; tick++;
-        if (tick % 24 === 0) stars.push({ x: 0.1 + Math.random() * 0.8, y: -24, r: 16 + Math.random() * 8 });
-        if (tick % 62 === 0) meteors.push({ x: 0.1 + Math.random() * 0.8, y: -30, r: 22 });
-        const px = rx * w, py = h - 82;
-        stars = stars.filter((s) => {
-          s.y += 4.5;
-          if (Math.hypot(s.x * w - px, s.y - py) < 50) { score += 10; if (score > best) best = score; scoreBadge.textContent = `★ ${score} (Best ${best})`; playSfx("tone", 740, 0.1); return false; }
-          drawStar(ctx, s.x * w, s.y, s.r, "#FACC15", "#FFFFFF");
-          return s.y < h + 30;
+        ctx.clearRect(0, 0, w, h);
+        tick++;
+        rx += (tx - rx) * 0.20;
+        ry += (ty - ry) * 0.20;
+        const tilt = Math.max(-0.32, Math.min(0.32, (ty - ry) * 0.008));
+
+        if (tick % 26 === 0) {
+          const r = Math.random();
+          objs.push({ x: w + 36, y: 40 + Math.random() * (h - 80), spd: 3.6 + Math.random() * 2.5, kind: r < 0.60 ? "star" : r < 0.80 ? "rainbow" : "rock" });
+        }
+        // Horizontal warp speed stars
+        ctx.fillStyle = "rgba(255,255,255,0.85)";
+        for (let s = 0; s < 28; s++) {
+          const sx = (((s * 137) - tick * (2.2 + (s % 3))) % w + w) % w;
+          const sy = (s * 67) % Math.max(10, h);
+          ctx.beginPath(); ctx.arc(sx, sy, (s % 2) + 1.2, 0, Math.PI * 2); ctx.fill();
+        }
+        objs = objs.filter((o) => {
+          o.x -= o.spd;
+          if (Math.hypot(o.x - rx, o.y - ry) < 46) {
+            if (o.kind === "star") { score += 10; playSfx("tone", 680, 0.10); bursts.push({ x: o.x, y: o.y, txt: "+10 ★", col: "#FDE047", life: 26 }); }
+            else if (o.kind === "rainbow") { score += 30; playSfx("tone", 980, 0.16); bursts.push({ x: o.x, y: o.y, txt: "RAINBOW +30!", col: "#38BDF8", life: 32 }); }
+            else { playSfx("crush"); bursts.push({ x: o.x, y: o.y, txt: "BOOP!", col: "#C4B5FD", life: 24 }); }
+            if (score > best) best = score;
+            badge.textContent = `★ ${score} (Best ${best})`;
+            return false;
+          }
+          if (o.kind === "star") {
+            drawStar(ctx, o.x, o.y, 20, "#FACC15", "#FEF9C3");
+          } else if (o.kind === "rainbow") {
+            ctx.fillStyle = "rgba(236,72,153,0.34)"; ctx.beginPath(); ctx.arc(o.x, o.y, 32, 0, Math.PI * 2); ctx.fill();
+            drawStar(ctx, o.x, o.y, 24, "#38BDF8", "#F472B6");
+          } else {
+            ctx.fillStyle = "#7C3AED"; ctx.strokeStyle = "#C4B5FD"; ctx.lineWidth = 2.5;
+            ctx.beginPath(); ctx.arc(o.x, o.y, 22, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            ctx.fillStyle = "#FFF"; ctx.beginPath(); ctx.arc(o.x - 6, o.y - 4, 4, 0, Math.PI * 2); ctx.arc(o.x + 6, o.y - 4, 4, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = "#0F172A"; ctx.beginPath(); ctx.arc(o.x - 5, o.y - 4, 2, 0, Math.PI * 2); ctx.arc(o.x + 7, o.y - 4, 2, 0, Math.PI * 2); ctx.fill();
+          }
+          return o.x > -45;
         });
-        meteors = meteors.filter((m) => {
-          m.y += 5.4;
-          if (Math.hypot(m.x * w - px, m.y - py) < 46) { score = Math.max(0, score - 5); scoreBadge.textContent = `★ ${score} (Best ${best})`; playSfx("crush"); return false; }
-          ctx.fillStyle = "#64748B"; ctx.strokeStyle = "#CBD5E1"; ctx.lineWidth = 2;
-          ctx.beginPath(); ctx.arc(m.x * w, m.y, m.r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-          return m.y < h + 40;
-        });
-        ctx.save(); ctx.translate(px, py);
-        ctx.fillStyle = "#F97316"; ctx.beginPath(); ctx.moveTo(-12, 30); ctx.lineTo(0, 56 + Math.random() * 14); ctx.lineTo(12, 30); ctx.closePath(); ctx.fill();
-        ctx.fillStyle = "#EF4444"; ctx.beginPath(); ctx.moveTo(-18, 10); ctx.lineTo(-36, 36); ctx.lineTo(-16, 30); ctx.closePath(); ctx.fill();
-        ctx.beginPath(); ctx.moveTo(18, 10); ctx.lineTo(36, 36); ctx.lineTo(16, 30); ctx.closePath(); ctx.fill();
-        ctx.fillStyle = "#F8FAFC"; ctx.beginPath(); ctx.moveTo(0, -44); ctx.quadraticCurveTo(24, -12, 18, 32); ctx.lineTo(-18, 32); ctx.quadraticCurveTo(-24, -12, 0, -44); ctx.closePath(); ctx.fill();
-        ctx.fillStyle = "#38BDF8"; ctx.beginPath(); ctx.arc(0, -4, 11, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = "#FFF"; ctx.lineWidth = 2; ctx.stroke();
+
+        // 3D Metallic Horizontal Starship pointing right!
+        const s = 32, fl = 24 + (tick % 8) * 3.5;
+        ctx.save(); ctx.translate(rx, ry); ctx.rotate(tilt);
+        const fg = ctx.createLinearGradient(-s * 0.6, 0, -s * 0.6 - fl * 1.4, 0);
+        fg.addColorStop(0, "#FFF"); fg.addColorStop(0.3, "#FDE047"); fg.addColorStop(0.7, "#F97316"); fg.addColorStop(1, "rgba(239,68,68,0)");
+        ctx.fillStyle = fg; ctx.beginPath(); ctx.moveTo(-s * 0.6, -s * 0.3); ctx.lineTo(-s * 0.6 - fl * 1.35, 0); ctx.lineTo(-s * 0.6, s * 0.3); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = "#EF4444";
+        ctx.beginPath(); ctx.moveTo(-s * 0.25, -s * 0.32); ctx.lineTo(-s * 0.75, -s * 0.78); ctx.lineTo(-s * 0.6, -s * 0.22); ctx.closePath(); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(-s * 0.25, s * 0.32); ctx.lineTo(-s * 0.75, s * 0.78); ctx.lineTo(-s * 0.6, s * 0.22); ctx.closePath(); ctx.fill();
+        const hg = ctx.createLinearGradient(0, -s * 0.45, 0, s * 0.45);
+        hg.addColorStop(0, "#FFF"); hg.addColorStop(0.35, "#E2E8F0"); hg.addColorStop(0.8, "#94A3B8"); hg.addColorStop(1, "#475569");
+        ctx.fillStyle = hg; ctx.beginPath(); ctx.moveTo(s, 0); ctx.quadraticCurveTo(s * 0.38, -s * 0.5, -s * 0.58, -s * 0.38); ctx.lineTo(-s * 0.58, s * 0.38); ctx.quadraticCurveTo(s * 0.38, s * 0.5, s, 0); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = "#EF4444"; ctx.beginPath(); ctx.moveTo(s, 0); ctx.lineTo(s * 0.4, -s * 0.3); ctx.lineTo(s * 0.4, s * 0.3); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = "#38BDF8"; ctx.strokeStyle = "#CBD5E1"; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(s * 0.05, 0, s * 0.22, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
         ctx.restore();
+
+        bursts = bursts.filter((b) => { b.y -= 1.6; b.life--; return b.life > 0; });
+        ctx.font = "900 18px system-ui"; ctx.textAlign = "center";
+        for (const b of bursts) { ctx.fillStyle = b.col; ctx.fillText(b.txt, b.x, b.y); }
         rafId = requestAnimationFrame(loop);
       };
       rafId = requestAnimationFrame(loop);
     }
 
-    // ---- 3. COSMIC MEMORY MATCH ----
+    // ---- 3. COSMIC MEMORY MATCH (FIXED GRID MOUNT + DIFFICULTY MODES!) ----
     function mountMemory(panel) {
-      const icons = ["🚀","🦖","🏎️","🪐","🤖","⭐"];
-      let deck = [], flipped = [], matched = new Set(), moves = 0, locked = false;
+      const pool = ["🚀","🦖","🏎️","🪐","🤖","⭐","🌈","🛸"];
+      let pairs = 6, deck = [], flipped = [], matched = new Set(), moves = 0, locked = false;
       const status = el("span", { class: "pill-btn purple", style: "height:34px;font-size:13px" }, "Moves: 0");
-      const grid = el("div", { style: "flex:1;display:grid;grid-template-columns:repeat(4,1fr);gap:12px" });
-      const initDeck = () => {
-        deck = [...icons, ...icons].sort(() => Math.random() - 0.5);
+      const grid = el("div", { style: "flex:1;min-height:0;display:grid;grid-template-columns:repeat(4,1fr);gap:12px;align-content:stretch" });
+      const initDeck = (n = pairs) => {
+        pairs = n;
+        const chosen = pool.slice(0, pairs);
+        deck = [...chosen, ...chosen].sort(() => Math.random() - 0.5);
         flipped = []; matched = new Set(); moves = 0; locked = false;
-        status.textContent = "Moves: 0"; renderGrid();
+        status.textContent = "Moves: 0";
+        renderGrid();
       };
       const renderGrid = () => {
         grid.textContent = "";
+        grid.style.gridTemplateColumns = `repeat(${pairs === 3 ? 3 : 4}, 1fr)`;
         deck.forEach((ic, idx) => {
           const open = flipped.includes(idx) || matched.has(idx);
-          grid.appendChild(el("button", {
+          const btn = el("button", {
             type: "button", class: "media-card",
-            style: `align-items:center;justify-content:center;font-size:50px;background:${matched.has(idx) ? "linear-gradient(135deg,#16A34A,#14532D)" : open ? "linear-gradient(135deg,#3B82F6,#1E3A8A)" : "linear-gradient(135deg,#4C1D95,#1E1B4B)"}`,
+            style: `min-height:${pairs === 8 ? 96 : 124}px;align-items:center;justify-content:center;font-size:${pairs === 8 ? 44 : 54}px;border:2.5px solid ${matched.has(idx) ? "#4ADE80" : open ? "#38BDF8" : "#A78BFA"};background:${matched.has(idx) ? "linear-gradient(135deg,#16A34A,#14532D)" : open ? "linear-gradient(135deg,#3B82F6,#1E3A8A)" : "linear-gradient(135deg,#4C1D95,#1E1B4B)"};touch-action:manipulation`,
             onClick: () => {
               if (locked || open) return;
               flipped.push(idx); playSfx("tone", 520, 0.08); renderGrid();
@@ -747,73 +788,91 @@
                 }
               }
             },
-          }, open ? ic : "✨"));
+          }, open ? ic : "✨");
+          grid.appendChild(btn);
         });
       };
       panel.appendChild(el("div", { class: "panel-head" },
         el("button", { type: "button", class: "pill-btn", onClick: () => { activeGame = "hub"; draw(); } }, "← All Games"),
         el("h2", { class: "panel-title", style: "color:#C4B5FD" }, "🃏 COSMIC MEMORY MATCH"),
-        el("div", { style: "flex:1" }), status,
-        el("button", { type: "button", class: "pill-btn active", onClick: initDeck }, "↻ Shuffle")
-      ), grid);
+        el("div", { style: "flex:1" }),
+        el("button", { type: "button", class: "pill-btn", style: "height:34px;font-size:12px", onClick: () => initDeck(3) }, "Easy (6)"),
+        el("button", { type: "button", class: "pill-btn active", style: "height:34px;font-size:12px", onClick: () => initDeck(6) }, "Med (12)"),
+        el("button", { type: "button", class: "pill-btn", style: "height:34px;font-size:12px", onClick: () => initDeck(8) }, "Big Kid (16)"),
+        status
+      ));
+      panel.appendChild(grid);
       stage.appendChild(panel);
-      initDeck();
+      initDeck(6);
     }
 
-    // ---- 4. ASTRA GLOW SIMON ----
+    // ---- 4. ASTRA GLOW SIMON (FIXED GRID MOUNT + BRIGHT GLOW!) ----
     function mountSimon(panel) {
       const pads = [
-        { c: "#EF4444", f: 330, l: "RED" }, { c: "#3B82F6", f: 440, l: "BLUE" },
-        { c: "#22C55E", f: 554, l: "GREEN" }, { c: "#FACC15", f: 659, l: "GOLD" },
+        { c: "#EF4444", lit: "#FCA5A5", f: 330, l: "🔥 RED" },
+        { c: "#3B82F6", lit: "#93C5FD", f: 440, l: "🚀 BLUE" },
+        { c: "#22C55E", lit: "#86EFAC", f: 554, l: "🦖 GREEN" },
+        { c: "#EAB308", lit: "#FEF08A", f: 659, l: "⭐ GOLD" },
       ];
       let seq = [], step = 0, lit = -1, playing = false;
-      const badge = el("span", { class: "pill-btn pink", style: "height:34px;font-size:13px" }, "Round 0");
-      const grid = el("div", { style: "flex:1;display:grid;grid-template-columns:1fr 1fr;gap:16px" });
+      const badge = el("span", { class: "pill-btn pink", style: "height:34px;font-size:13px" }, "Tap Start!");
+      const grid = el("div", { style: "flex:1;min-height:0;display:grid;grid-template-columns:1fr 1fr;gap:16px" });
+      const nextRound = () => {
+        seq.push(Math.floor(Math.random() * 4)); step = 0; playing = true;
+        badge.textContent = `Round ${seq.length} · Watch!`;
+        seq.forEach((idx, n) => {
+          timers.push(setTimeout(() => { lit = idx; playSfx("tone", pads[idx].f, 0.24); drawPads(); }, 520 * n + 260));
+          timers.push(setTimeout(() => {
+            lit = -1; drawPads();
+            if (n === seq.length - 1) { playing = false; badge.textContent = `Round ${seq.length} · Your Turn!`; }
+          }, 520 * n + 520));
+        });
+      };
       const drawPads = () => {
         grid.textContent = "";
         pads.forEach((p, i) => {
+          const on = lit === i;
           grid.appendChild(el("button", {
             type: "button",
-            style: `border-radius:26px;border:3px solid ${lit === i ? "#FFFFFF" : "rgba(255,255,255,0.3)"};background:${p.c};opacity:${lit === i ? 1 : 0.62};font-size:28px;font-weight:900;color:#0F172A;transform:${lit === i ? "scale(0.97)" : "scale(1)"}`,
+            style: `min-height:150px;border-radius:26px;border:3px solid ${on ? "#FFFFFF" : "rgba(255,255,255,0.42)"};background:${on ? p.lit : p.c};opacity:${on ? 1 : 0.78};font-size:28px;font-weight:900;color:${on ? "#0F172A" : "#FFFFFF"};box-shadow:${on ? "0 0 38px " + p.lit : "none"};transform:${on ? "scale(0.97)" : "scale(1)"};touch-action:manipulation`,
             onClick: () => {
-              if (playing || !seq.length) return;
+              if (playing) return;
+              if (!seq.length) { nextRound(); return; }
               lit = i; playSfx("tone", p.f, 0.22); drawPads();
               timers.push(setTimeout(() => { lit = -1; drawPads(); }, 220));
               if (seq[step] === i) {
                 step++;
-                if (step === seq.length) timers.push(setTimeout(nextRound, 650));
+                if (step === seq.length) {
+                  badge.textContent = `★ Awesome! Level ${seq.length + 1}!`;
+                  timers.push(setTimeout(nextRound, 680));
+                }
               } else {
-                K().toast("Nice try! Tap Start to play again!"); seq = []; badge.textContent = "Try Again!";
+                playSfx("crush");
+                K().toast("Nice try! Tap Start to play again!");
+                seq = []; badge.textContent = "Try Again! Tap Start";
               }
             },
           }, p.l));
-        });
-      };
-      const nextRound = () => {
-        seq.push(Math.floor(Math.random() * 4)); step = 0; playing = true;
-        badge.textContent = `Round ${seq.length}`;
-        seq.forEach((idx, n) => {
-          timers.push(setTimeout(() => { lit = idx; playSfx("tone", pads[idx].f, 0.24); drawPads(); }, 480 * n + 200));
-          timers.push(setTimeout(() => { lit = -1; drawPads(); if (n === seq.length - 1) playing = false; }, 480 * n + 460));
         });
       };
       panel.appendChild(el("div", { class: "panel-head" },
         el("button", { type: "button", class: "pill-btn", onClick: () => { activeGame = "hub"; draw(); } }, "← All Games"),
         el("h2", { class: "panel-title", style: "color:#F9A8D4" }, "🎵 ASTRA GLOW SIMON"),
         el("div", { style: "flex:1" }), badge,
-        el("button", { type: "button", class: "pill-btn green", onClick: () => { seq = []; nextRound(); } }, "▶ Start")
-      ), grid);
+        el("button", { type: "button", class: "pill-btn green", onClick: () => { timers.forEach(clearTimeout); timers = []; seq = []; nextRound(); } }, "▶ Start")
+      ));
+      panel.appendChild(grid);
       stage.appendChild(panel);
       drawPads();
     }
 
-    // ---- 5. NEON BUBBLE POP ----
+    // ---- 5. NEON BUBBLE POP (BOTH TAP & CONTINUOUS FINGER DRAG/SWIPE!) ----
     function mountBubble(panel) {
-      let bubbles = [], score = 0, tick = 0;
+      let bubbles = [], pops = [], score = 0, tick = 0, dragging = false;
       const badge = el("span", { class: "pill-btn", style: "height:34px;font-size:13px;background:#0891B2" }, "🫧 0 Popped");
       panel.appendChild(el("div", { class: "panel-head" },
         el("button", { type: "button", class: "pill-btn", onClick: () => { activeGame = "hub"; draw(); } }, "← All Games"),
-        el("h2", { class: "panel-title", style: "color:#67E8F9" }, "🫧 NEON BUBBLE POP"),
+        el("h2", { class: "panel-title", style: "color:#67E8F9" }, "🫧 NEON BUBBLE POP · Tap or Swipe!"),
         el("div", { style: "flex:1" }), badge
       ));
       const wrap = el("div", { class: "canvas-stage" });
@@ -824,29 +883,44 @@
         const r = canvas.getBoundingClientRect();
         const x = cx - r.left, y = cy - r.top;
         bubbles = bubbles.filter((b) => {
-          if (Math.hypot(b.x - x, b.y - y) <= b.r + 16) {
-            score++; badge.textContent = `🫧 ${score} Popped`; playSfx("tone", 480 + Math.random() * 440, 0.1); return false;
+          if (Math.hypot(b.x - x, b.y - y) <= b.r + 22) {
+            score++; badge.textContent = `🫧 ${score} Popped`;
+            playSfx("tone", 480 + Math.random() * 440, 0.09);
+            pops.push({ x: b.x, y: b.y, r: b.r * 0.6, col: b.col, life: 16 });
+            return false;
           }
           return true;
         });
       };
-      canvas.addEventListener("touchstart", (e) => { e.preventDefault(); for (const t of e.changedTouches) popAt(t.clientX, t.clientY); }, { passive: false });
-      canvas.addEventListener("mousedown", (e) => popAt(e.clientX, e.clientY));
+      canvas.addEventListener("touchstart", (e) => { e.preventDefault(); for (const t of e.touches) popAt(t.clientX, t.clientY); }, { passive: false });
+      canvas.addEventListener("touchmove", (e) => { e.preventDefault(); for (const t of e.touches) popAt(t.clientX, t.clientY); }, { passive: false });
+      canvas.addEventListener("mousedown", (e) => { dragging = true; popAt(e.clientX, e.clientY); });
+      canvas.addEventListener("mousemove", (e) => { if (dragging) popAt(e.clientX, e.clientY); });
+      canvas.addEventListener("mouseup", () => { dragging = false; });
+      canvas.addEventListener("mouseleave", () => { dragging = false; });
+
       const loop = () => {
         const w = canvas.clientWidth || 800, h = canvas.clientHeight || 460;
         if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
         const ctx = canvas.getContext("2d");
         ctx.fillStyle = "#061126"; ctx.fillRect(0, 0, w, h);
         tick++;
-        if (tick % 24 === 0 && bubbles.length < 18) {
-          bubbles.push({ x: 50 + Math.random() * (w - 100), y: h + 40, r: 28 + Math.random() * 22, vy: 1.5 + Math.random() * 1.8, col: cols[tick % cols.length] });
+        if (tick % 20 === 0 && bubbles.length < 22) {
+          bubbles.push({ x: 50 + Math.random() * (w - 100), y: h + 40, r: 28 + Math.random() * 24, vy: 1.5 + Math.random() * 1.9, col: cols[tick % cols.length] });
         }
         bubbles = bubbles.filter((b) => {
           b.y -= b.vy; b.x += Math.sin(tick * 0.04 + b.r) * 0.6;
-          ctx.fillStyle = b.col; ctx.globalAlpha = 0.42; ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = b.col; ctx.globalAlpha = 0.44; ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2); ctx.fill();
           ctx.globalAlpha = 1; ctx.strokeStyle = "#FFFFFF"; ctx.lineWidth = 2.5; ctx.stroke();
-          ctx.fillStyle = "rgba(255,255,255,0.7)"; ctx.beginPath(); ctx.arc(b.x - b.r * 0.3, b.y - b.r * 0.3, b.r * 0.22, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = "rgba(255,255,255,0.72)"; ctx.beginPath(); ctx.arc(b.x - b.r * 0.3, b.y - b.r * 0.3, b.r * 0.22, 0, Math.PI * 2); ctx.fill();
           return b.y > -60;
+        });
+        pops = pops.filter((p) => {
+          p.r += 3.2; p.life--;
+          ctx.save(); ctx.globalAlpha = p.life / 16; ctx.strokeStyle = p.col; ctx.lineWidth = 4;
+          ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.stroke();
+          ctx.restore();
+          return p.life > 0;
         });
         rafId = requestAnimationFrame(loop);
       };

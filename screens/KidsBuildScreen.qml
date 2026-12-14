@@ -6,7 +6,7 @@ import Astra
 Rectangle {
     id: build
     required property var core
-    property string activeWorkshop: "hub" // hub | blocks | rocket | car
+    property string activeWorkshop: "hub" // hub | car | rocket | blocks | mech | dino | track
     property string saveBanner: ""
     signal backRequested()
 
@@ -50,17 +50,20 @@ Rectangle {
             Text { text: "Build, customize & launch your creations!"; color: "#A9C4E4"; font.pixelSize: 15 }
         }
 
-        RowLayout {
-            Layout.fillWidth: true; Layout.fillHeight: true; spacing: 16
+        GridLayout {
+            Layout.fillWidth: true; Layout.fillHeight: true; columns: 3; rowSpacing: 12; columnSpacing: 12
             Repeater {
                 model: [
-                    { key: "car",    icon: "💎", title: "360° Hypercar Studio", sub: "Spin Bugattis, Lambos & Bat-Jets 360° with extreme mods, open doors & W16 flames!", c1: "#2563EB", c2: "#1E1B4B", rim: "#FDE68A", bg: "../assets/kids/kids_garage_bg.jpg" },
-                    { key: "rocket", icon: "🚀", title: "Rocket Spaceport", sub: "Assemble multi-stage starships with twin boosters, emblems & smoke-cloud liftoffs!", c1: "#2563EB", c2: "#1E3A8A", rim: "#93C5FD", bg: "../assets/kids/kids_launchpad_bg.jpg" },
-                    { key: "blocks", icon: "🧱", title: "Neon Block Builder", sub: "Snap glowing LEGO-style bricks into castles, towers & robots!", c1: "#7C3AED", c2: "#4C1D95", rim: "#DDD6FE", bg: "" }
+                    { key: "car",    icon: "💎", title: "360° Hypercar Studio", sub: "Spin Bugattis, Lambos & Bat-Jets 360° with extreme mods!", c1: "#2563EB", c2: "#1E1B4B", rim: "#FDE68A", bg: "../assets/kids/kids_garage_bg.jpg" },
+                    { key: "rocket", icon: "🚀", title: "Rocket Spaceport",     sub: "Assemble multi-stage starships with smoke-cloud liftoffs!", c1: "#2563EB", c2: "#1E3A8A", rim: "#93C5FD", bg: "../assets/kids/kids_launchpad_bg.jpg" },
+                    { key: "blocks", icon: "🧱", title: "3D Neon Block City",   sub: "3D LEGO bricks, castles, laser turrets & TNT BLASTS!", c1: "#7C3AED", c2: "#4C1D95", rim: "#DDD6FE", bg: "" },
+                    { key: "mech",   icon: "🤖", title: "Mega Mech Robot Lab",  sub: "Build giant battle robots with lasers, jetpacks & dance!", c1: "#0284C7", c2: "#172554", rim: "#67E8F9", bg: "" },
+                    { key: "dino",   icon: "🦖", title: "Cyber Dino Creator",   sub: "Mix T-Rex, Dragons, jet wings & fire-breathing roars!", c1: "#15803D", c2: "#052E16", rim: "#86EFAC", bg: "" },
+                    { key: "track",  icon: "🎢", title: "Extreme Track Builder", sub: "Draw loops & ramps, then RIDE your Bugatti or Coaster!", c1: "#EC4899", c2: "#4C1D95", rim: "#F9A8D4", bg: "" }
                 ]
                 delegate: Rectangle {
                     required property var modelData
-                    Layout.fillWidth: true; Layout.fillHeight: true; radius: 24; clip: true
+                    Layout.fillWidth: true; Layout.fillHeight: true; radius: 22; clip: true
                     gradient: Gradient {
                         GradientStop { position: 0.0; color: modelData.c1 }
                         GradientStop { position: 1.0; color: modelData.c2 }
@@ -73,25 +76,25 @@ Rectangle {
                         fillMode: Image.PreserveAspectCrop; opacity: 0.50
                     }
                     Rectangle {
-                        anchors.fill: parent; radius: 22
+                        anchors.fill: parent; radius: 20
                         gradient: Gradient {
                             GradientStop { position: 0.0; color: Qt.rgba(0.03, 0.06, 0.16, 0.25) }
                             GradientStop { position: 1.0; color: Qt.rgba(0.03, 0.06, 0.16, 0.86) }
                         }
                     }
                     ColumnLayout {
-                        anchors.centerIn: parent; width: parent.width - 28; spacing: 10
-                        Text { Layout.alignment: Qt.AlignHCenter; text: modelData.icon; font.pixelSize: 64 }
-                        Text { Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter; text: modelData.title; color: "#FFFFFF"; font.family: Theme.display; font.pixelSize: 25; font.bold: true; wrapMode: Text.WordWrap }
-                        Text { Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter; text: modelData.sub; color: Qt.rgba(1, 1, 1, 0.94); font.pixelSize: 14; wrapMode: Text.WordWrap }
+                        anchors.centerIn: parent; width: parent.width - 24; spacing: 6
+                        Text { Layout.alignment: Qt.AlignHCenter; text: modelData.icon; font.pixelSize: 48 }
+                        Text { Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter; text: modelData.title; color: "#FFFFFF"; font.family: Theme.display; font.pixelSize: 20; font.bold: true; wrapMode: Text.WordWrap }
+                        Text { Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter; text: modelData.sub; color: Qt.rgba(1, 1, 1, 0.94); font.pixelSize: 12; wrapMode: Text.WordWrap }
                     }
                     KidsTapFeedback {
                         pressedScale: 0.93
                         onTapped: {
                             build.activeWorkshop = modelData.key
-                            if (modelData.key === "blocks") blockCanvas.requestPaint()
-                            else if (modelData.key === "rocket") { rocketShop.resetLaunch(); rocketShopCanvas.requestPaint() }
+                            if (modelData.key === "rocket") { rocketShop.resetLaunch(); rocketShopCanvas.requestPaint() }
                             else if (modelData.key === "car") { carGarage.resetCamera() }
+                            else { extremeStudio.openWorkshop(modelData.key) }
                         }
                     }
                 }
@@ -99,139 +102,14 @@ Rectangle {
         }
     }
 
-    // ==================== 2. NEON BLOCK BUILDER (SNAP-TO-GRID BRICKS) ====================
-    Item {
-        id: blockShop
+    // ==================== 2. EXTREME BUILD STUDIOS (3D BLOCK CITY, MECH LAB, CYBER DINO & COASTER TRACK!) ====================
+    KidsExtremeBuildStudio {
+        id: extremeStudio
         anchors.fill: parent; anchors.margins: 14
-        visible: build.activeWorkshop === "blocks"
-        readonly property int cols: 16
-        readonly property int rows: 9
-        property string brickColor: "#EF4444"
-        property string brickType: "brick2"
-        property bool nightSky: true
-        property var placed: []
-        readonly property var brickColors: ["#EF4444", "#F97316", "#FACC15", "#22C55E", "#06B6D4", "#3B82F6", "#8B5CF6", "#EC4899", "#F8FAFC", "#475569"]
-
-        function placeAt(col, row) {
-            if (col < 0 || row < 0 || col >= cols || row >= rows) return
-            const next = placed.filter(b => !(row === b.r && col >= b.c && col < b.c + b.w))
-            if (brickType !== "erase") {
-                const span = brickType === "brick3" ? 3 : brickType === "brick2" ? 2 : 1
-                const clampedC = Math.min(cols - span, col)
-                next.push({ c: clampedC, r: row, w: span, type: brickType, col: brickColor })
-            }
-            placed = next
-            blockCanvas.requestPaint()
-        }
-
-        ColumnLayout {
-            anchors.fill: parent; spacing: 10
-            RowLayout {
-                Layout.fillWidth: true; spacing: 8
-                Rectangle {
-                    implicitHeight: 40; implicitWidth: 142; radius: 20
-                    color: Qt.rgba(1, 1, 1, 0.14); border.width: 1.5; border.color: "#DDD6FE"
-                    Text { anchors.centerIn: parent; text: "← Workshops"; color: "#FFFFFF"; font.pixelSize: 14; font.bold: true }
-                    KidsTapFeedback { onTapped: build.activeWorkshop = "hub" }
-                }
-                Repeater {
-                    model: [
-                        { k: "brick1", l: "1×1" }, { k: "brick2", l: "2×1" }, { k: "brick3", l: "3×1" },
-                        { k: "roof", l: "▲ Roof" }, { k: "window", l: "⊞ Win" }, { k: "erase", l: "🧽 Erase" }
-                    ]
-                    delegate: Rectangle {
-                        required property var modelData
-                        readonly property bool sel: blockShop.brickType === modelData.k
-                        implicitHeight: 38; implicitWidth: btTxt.implicitWidth + 22; radius: 19
-                        color: sel ? "#8B5CF6" : Qt.rgba(1, 1, 1, 0.10)
-                        border.width: sel ? 2 : 1; border.color: sel ? "#FFFFFF" : Qt.rgba(1, 1, 1, 0.22)
-                        Text { id: btTxt; anchors.centerIn: parent; text: modelData.l; color: "#FFFFFF"; font.pixelSize: 13; font.bold: true }
-                        KidsTapFeedback { onTapped: blockShop.brickType = modelData.k }
-                    }
-                }
-                Item { Layout.fillWidth: true }
-                Text { visible: build.saveBanner.length > 0; text: build.saveBanner; color: "#4ADE80"; font.bold: true; font.pixelSize: 14 }
-                Rectangle {
-                    implicitHeight: 38; implicitWidth: 88; radius: 19; color: Qt.rgba(1, 1, 1, 0.12); border.width: 1; border.color: "#93C5FD"
-                    Text { anchors.centerIn: parent; text: blockShop.nightSky ? "🌙 Night" : "☀️ Day"; color: "#FFFFFF"; font.pixelSize: 13; font.bold: true }
-                    KidsTapFeedback { onTapped: { blockShop.nightSky = !blockShop.nightSky; blockCanvas.requestPaint() } }
-                }
-                Rectangle {
-                    implicitHeight: 38; implicitWidth: 78; radius: 19; color: Qt.rgba(0.94, 0.27, 0.27, 0.30); border.width: 1; border.color: "#FCA5A5"
-                    Text { anchors.centerIn: parent; text: "Clear"; color: "#FFFFFF"; font.pixelSize: 13; font.bold: true }
-                    KidsTapFeedback { onTapped: { blockShop.placed = []; blockCanvas.requestPaint() } }
-                }
-                Rectangle {
-                    implicitHeight: 38; implicitWidth: 96; radius: 19; color: "#22C55E"; border.width: 1.5; border.color: "#86EFAC"
-                    Text { anchors.centerIn: parent; text: "💾 Save"; color: "#06101F"; font.pixelSize: 14; font.bold: true }
-                    KidsTapFeedback { onTapped: build.saveCanvasSnapshot(blockCanvas, "My Block Build") }
-                }
-            }
-
-            Rectangle {
-                Layout.fillWidth: true; Layout.fillHeight: true; radius: 20; clip: true
-                border.width: 2; border.color: "#A78BFA"
-                Canvas {
-                    id: blockCanvas
-                    anchors.fill: parent
-                    onPaint: {
-                        const ctx = getContext("2d"); const w = width, h = height
-                        const g = ctx.createLinearGradient(0, 0, 0, h)
-                        if (blockShop.nightSky) { g.addColorStop(0, "#060B22"); g.addColorStop(1, "#172554") }
-                        else { g.addColorStop(0, "#38BDF8"); g.addColorStop(1, "#BAE6FD") }
-                        ctx.fillStyle = g; ctx.fillRect(0, 0, w, h)
-                        const cw = w / blockShop.cols, ch = h / blockShop.rows
-                        ctx.strokeStyle = blockShop.nightSky ? "rgba(255,255,255,0.08)" : "rgba(15,23,42,0.10)"; ctx.lineWidth = 1
-                        for (let c = 1; c < blockShop.cols; c++) { ctx.beginPath(); ctx.moveTo(c * cw, 0); ctx.lineTo(c * cw, h); ctx.stroke() }
-                        for (let r = 1; r < blockShop.rows; r++) { ctx.beginPath(); ctx.moveTo(0, r * ch); ctx.lineTo(w, r * ch); ctx.stroke() }
-                        ctx.fillStyle = "#16A34A"; ctx.fillRect(0, h - 8, w, 8)
-                        for (let b of blockShop.placed) {
-                            const bx = b.c * cw + 2, by = b.r * ch + 2, bw = b.w * cw - 4, bh = ch - 4
-                            ctx.save()
-                            if (b.type === "roof") {
-                                ctx.fillStyle = b.col; ctx.strokeStyle = "rgba(255,255,255,0.45)"; ctx.lineWidth = 2
-                                ctx.beginPath(); ctx.moveTo(bx + bw / 2, by); ctx.lineTo(bx + bw, by + bh); ctx.lineTo(bx, by + bh); ctx.closePath(); ctx.fill(); ctx.stroke()
-                            } else {
-                                const bg = ctx.createLinearGradient(bx, by, bx, by + bh)
-                                bg.addColorStop(0, Qt.lighter(b.col, 1.25)); bg.addColorStop(1, Qt.darker(b.col, 1.25))
-                                ctx.fillStyle = bg; ctx.fillRect(bx, by + 6, bw, bh - 6)
-                                ctx.strokeStyle = "rgba(255,255,255,0.40)"; ctx.lineWidth = 1.8; ctx.strokeRect(bx, by + 6, bw, bh - 6)
-                                for (let s = 0; s < b.w; s++) {
-                                    ctx.fillStyle = Qt.lighter(b.col, 1.15)
-                                    ctx.fillRect(bx + s * cw + cw * 0.24, by, cw * 0.44, 7)
-                                    ctx.strokeRect(bx + s * cw + cw * 0.24, by, cw * 0.44, 7)
-                                }
-                                if (b.type === "window") {
-                                    ctx.fillStyle = "#FEF08A"; ctx.fillRect(bx + bw * 0.22, by + bh * 0.28, bw * 0.56, bh * 0.52)
-                                }
-                            }
-                            ctx.restore()
-                        }
-                    }
-                }
-                MouseArea {
-                    anchors.fill: parent
-                    onPressed: mouse => blockShop.placeAt(Math.floor(mouse.x / (width / blockShop.cols)), Math.floor(mouse.y / (height / blockShop.rows)))
-                    onPositionChanged: mouse => { if (pressed) blockShop.placeAt(Math.floor(mouse.x / (width / blockShop.cols)), Math.floor(mouse.y / (height / blockShop.rows))) }
-                }
-            }
-
-            RowLayout {
-                Layout.fillWidth: true; Layout.preferredHeight: 48; spacing: 10
-                Item { Layout.fillWidth: true }
-                Repeater {
-                    model: blockShop.brickColors
-                    delegate: Rectangle {
-                        required property string modelData
-                        readonly property bool sel: blockShop.brickColor === modelData && blockShop.brickType !== "erase"
-                        width: sel ? 46 : 38; height: width; radius: width / 2
-                        color: modelData; border.width: sel ? 3.5 : 2; border.color: sel ? "#FFFFFF" : Qt.rgba(1, 1, 1, 0.40)
-                        KidsTapFeedback { activeRadius: parent.radius; onTapped: { blockShop.brickColor = modelData; if (blockShop.brickType === "erase") blockShop.brickType = "brick2" } }
-                    }
-                }
-                Item { Layout.fillWidth: true }
-            }
-        }
+        visible: build.activeWorkshop === "blocks" || build.activeWorkshop === "mech" || build.activeWorkshop === "dino" || build.activeWorkshop === "track"
+        core: build.core
+        saveBanner: build.saveBanner
+        onBackRequested: build.activeWorkshop = "hub"
     }
 
     // ==================== 3. ROCKET SPACEPORT WORKSHOP (3D SHADED STARSHIP + SMOKE LIFTOFF!) ====================

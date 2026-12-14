@@ -143,18 +143,21 @@
       const panel = el("div", { class: "kids-panel" });
 
       if (mode === "hub") {
-        panel.appendChild(el("div", { class: "panel-head" }, el("h2", { class: "panel-title", style: "color:#DDD6FE" }, "🧱 ASTRA-KIDS BUILD WORKSHOPS")));
-        panel.appendChild(el("div", { class: "scroll-grid", style: "grid-template-columns:repeat(3,1fr);gap:14px" },
+        panel.appendChild(el("div", { class: "panel-head" }, el("h2", { class: "panel-title", style: "color:#DDD6FE" }, "🧱 ASTRA-KIDS EXTREME BUILD WORKSHOPS")));
+        panel.appendChild(el("div", { class: "scroll-grid", style: "grid-template-columns:repeat(3,1fr);gap:12px" },
           ...[
             { k: "car",    i: "💎", t: "360° Hypercar Studio", s: "Spin Bugattis, Lambos & Bat-Jets 360° with extreme mods!", bg: "url('/kids/kids_garage_bg.jpg') center/cover" },
-            { k: "rocket", i: "🚀", t: "Rocket Spaceport",  s: "Assemble starships with smoke-cloud liftoff!", bg: "url('/kids/kids_launchpad_bg.jpg') center/cover" },
-            { k: "blocks", i: "🧱", t: "Neon Block Builder", s: "Snap glowing LEGO-style bricks & towers!",    bg: "linear-gradient(155deg,#7C3AED,#1E1B4B)" },
+            { k: "rocket", i: "🚀", t: "Rocket Spaceport",     s: "Assemble starships with smoke-cloud liftoff!",             bg: "url('/kids/kids_launchpad_bg.jpg') center/cover" },
+            { k: "blocks", i: "🧱", t: "3D Neon Block City",   s: "3D LEGO bricks, castles, laser turrets & TNT BLASTS!",     bg: "linear-gradient(155deg,#7C3AED,#1E1B4B)" },
+            { k: "mech",   i: "🤖", t: "Mega Mech Robot Lab",  s: "Build giant battle robots with lasers, jetpacks & dance!", bg: "linear-gradient(155deg,#0284C7,#172554)" },
+            { k: "dino",   i: "🦖", t: "Cyber Dino Creator",   s: "Mix T-Rex, Dragons, jet wings & fire-breathing roars!",    bg: "linear-gradient(155deg,#15803D,#052E16)" },
+            { k: "track",  i: "🎢", t: "Extreme Track Builder", s: "Draw loops & ramps, then RIDE your Bugatti or Coaster!",  bg: "linear-gradient(155deg,#EC4899,#4C1D95)" },
           ].map((c) =>
-            el("button", { type: "button", class: "media-card", style: `height:370px;background:${c.bg};align-items:center;justify-content:center;text-align:center;gap:10px`, onClick: () => { mode = c.k; draw(); } },
-              el("div", { style: "position:absolute;inset:0;background:rgba(7,11,30,0.46)" }),
-              el("div", { style: "position:relative;z-index:2;font-size:60px" }, c.i),
-              el("div", { style: "position:relative;z-index:2;font-size:22px;font-weight:900" }, c.t),
-              el("div", { style: "position:relative;z-index:2;font-size:13px;color:#E2E8F0;max-width:220px" }, c.s)
+            el("button", { type: "button", class: "media-card", style: `height:192px;background:${c.bg};align-items:center;justify-content:center;text-align:center;gap:6px`, onClick: () => { mode = c.k; draw(); } },
+              el("div", { style: "position:absolute;inset:0;background:rgba(7,11,30,0.44)" }),
+              el("div", { style: "position:relative;z-index:2;font-size:48px" }, c.i),
+              el("div", { style: "position:relative;z-index:2;font-size:19px;font-weight:900" }, c.t),
+              el("div", { style: "position:relative;z-index:2;font-size:12px;color:#E2E8F0;max-width:220px" }, c.s)
             )
           )
         ));
@@ -170,6 +173,13 @@
         return mountCarGarage(panel);
       }
       if (mode === "rocket") return mountRocketPort(panel);
+      if (window.KidsBuildExtreme) {
+        const back = () => { mode = "hub"; draw(); };
+        if (mode === "blocks") { subCleanup = window.KidsBuildExtreme.mountBlocks(panel, stage, back); return; }
+        if (mode === "mech")   { subCleanup = window.KidsBuildExtreme.mountMechLab(panel, stage, back); return; }
+        if (mode === "dino")   { subCleanup = window.KidsBuildExtreme.mountDinoLab(panel, stage, back); return; }
+        if (mode === "track")  { subCleanup = window.KidsBuildExtreme.mountTrackBuilder(panel, stage, back); return; }
+      }
       return mountBlocks(panel);
     }
 
