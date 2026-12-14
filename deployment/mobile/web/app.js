@@ -1261,6 +1261,7 @@ function renderRelay() {
       el("p", { id: "relay-status-text", className: "ent-sub", text: state.relay.status }),
       el("div", { className: "row-wrap" },
         state.relay.sid ? el("button", { type: "button", className: "holo-btn", text: "End Intercom", onClick: endRelaySession }) : null,
+        el("button", { type: "button", className: "chip active", text: "🎙 Message Jensen (iPad / Kids)", onClick: () => { state.kidsMsg.open = true; render(); } }),
         el("button", { type: "button", className: "chip", text: "Refresh Tablets", onClick: refreshRelayPeers })
       )
     )
@@ -1602,9 +1603,21 @@ function renderKidsMessageBanner() {
       onClick: toggleVoiceRec,
     }, km.recording ? "📤 STOP & SEND VOICE REPLY TO JENSEN" : "🎙 RECORD VOICE REPLY FOR JENSEN"),
     el("div", { style: "display:flex;gap:6px;flex-wrap:wrap" },
-      ...["Coming right now!", "5 mins buddy!", "Awesome job!", "Goodnight buddy!"].map((q) =>
+      ...["I love you buddy! ❤️", "Coming right now!", "5 mins buddy!", "Awesome job!", "Goodnight buddy! 🌙"].map((q) =>
         el("button", { type: "button", style: "flex:1 0 auto;padding:8px 12px;border-radius:10px;background:rgba(255,255,255,0.12);border:1px solid rgba(255,255,255,0.28);color:#FFF;font-weight:800;font-size:13px", onClick: () => sendKidsReplyFromVanguard(q) }, q)
       )
+    ),
+    el("form", {
+      style: "display:flex;gap:8px",
+      onSubmit: (e) => { e.preventDefault(); if (km.draft.trim()) sendKidsReplyFromVanguard(km.draft.trim()); },
+    },
+      el("input", {
+        type: "text", className: "holo-input", value: km.draft,
+        placeholder: "Or type a message for Jensen…",
+        style: "flex:1",
+        onInput: (e) => { km.draft = e.target.value; },
+      }),
+      el("button", { type: "submit", className: "holo-btn primary", disabled: km.sending, text: "Send" })
     ),
     km.feedback ? el("div", { style: "font-size:13px;font-weight:800;color:#86EFAC" }, km.feedback) : null
   );

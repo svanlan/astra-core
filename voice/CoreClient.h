@@ -225,6 +225,8 @@ public:
     Q_INVOKABLE void cancelParentVoiceRecord();
     Q_INVOKABLE void sendParentTextReply(const QString &text);
     Q_INVOKABLE void ackKidsMessages();
+    Q_INVOKABLE void ackKidsDadMessages(const QString &msgId = QString());
+    Q_INVOKABLE void checkKidsPendingDadMessages();
     Q_INVOKABLE void playJuniorAudioUrl(const QString &path);
     Q_INVOKABLE void sendKidsMessageToDad(const QString &text);
 
@@ -295,6 +297,7 @@ signals:
     void kidsPlexPlayReady(const QString &streamUrl, const QString &title, const QString &error);
     void parentVoiceRecordingChanged();
     void kidsReplySent(bool ok, const QString &message);
+    void kidsPendingDadMessage(const QVariantMap &message);
 
 private:
     QVariantMap m_clockState;

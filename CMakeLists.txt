@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.19)
 
-project(Astra VERSION 0.9.35 LANGUAGES CXX)
+project(Astra VERSION 0.9.36 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
@@ -177,7 +177,7 @@ target_link_libraries(appAstra
 )
 
 target_include_directories(appAstra PRIVATE voice media ui)
-set(ASTRA_BUILD_CODE 138)
+set(ASTRA_BUILD_CODE 139)
 target_compile_definitions(appAstra PRIVATE ASTRA_VERSION="${PROJECT_VERSION}" ASTRA_BUILD_CODE=${ASTRA_BUILD_CODE})
 
 if(ANDROID)

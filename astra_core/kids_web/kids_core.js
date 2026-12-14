@@ -345,7 +345,13 @@
           el("div", { class: "greeting-bubble" },
             el("h1", { class: "greeting-title" }, `Hey ${name}! ✨`),
             el("p", { class: "greeting-sub" }, subText)
-          )
+          ),
+          latestUnseenDadMsg ? el("button", {
+            type: "button",
+            class: "pill-btn active",
+            style: "min-height:54px;padding:8px 18px;font-size:16px;border:2px solid #FEF08A;background:linear-gradient(135deg,#0284C7,#2563EB);box-shadow:0 0 22px rgba(56,189,248,0.65)",
+            onClick: () => showIncomingDadMessageModal(latestUnseenDadMsg),
+          }, `💙 New Message from ${latestUnseenDadMsg.sender_name || "Dad"}! Tap to Listen 🎙`) : null
         ),
         grid
       )
@@ -1142,6 +1148,7 @@
   let dadMsgAudio = null;
   let shownDadMsgIds = new Set();
   let latestMessages = [];
+  let latestUnseenDadMsg = null;
 
   function playDadVoiceMessage(url) {
     if (!url) return;
@@ -1160,8 +1167,10 @@
     else if (msg.text) speak(`Message from Dad: ${msg.text}`);
 
     const ackAndClose = () => {
+      latestUnseenDadMsg = null;
       api("/kids-api/messages/ack", { method: "POST", body: { id: msg.id } }).catch(() => {});
       closeModal();
+      if (state.view === "home") renderView();
     };
     openModal(el("div", { style: "display:flex;flex-direction:column;gap:14px;text-align:center" },
       el("div", { style: "font-size:48px" }, "💙🎙"),
@@ -1183,10 +1192,14 @@
     try {
       const r = await api("/kids-api/messages");
       latestMessages = r.messages || [];
+      const prevUnseenId = latestUnseenDadMsg ? latestUnseenDadMsg.id : "";
+      latestUnseenDadMsg = r.latest_from_dad || null;
       const badge = document.getElementById("talk-dad-label");
       const p = state.data.profile || {};
       const baseLbl = p.talk_label || "Talk to Dad";
       if (badge) badge.textContent = r.unseen_from_dad > 0 ? `${baseLbl} (${r.unseen_from_dad} New!)` : baseLbl;
+      const nextUnseenId = latestUnseenDadMsg ? latestUnseenDadMsg.id : "";
+      if (nextUnseenId !== prevUnseenId && state.view === "home") renderView();
       if (r.latest_from_dad && !shownDadMsgIds.has(r.latest_from_dad.id)) {
         const bd = document.getElementById("kids-modal-backdrop");
         if (bd && bd.classList.contains("hidden")) {
@@ -1390,6 +1403,8 @@
     setInterval(() => refreshState(false), 30000);
     pollDadMessages();
     setInterval(pollDadMessages, 4000);
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) { refreshState(false); pollDadMessages(); } });
+    window.addEventListener("focus", () => { pollDadMessages(); });
   }
 
   window.KidsWeb = {

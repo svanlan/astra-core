@@ -37,6 +37,7 @@ Popup {
                                         ? (call.incoming ? call.source_name : call.target_name)
                                         : (activePeer ? activePeer.name : "No Terminals Online")
     signal acceptRequest(string id)
+    signal openKidsMessage()
 
     onCallChanged: {
         if (call !== null && pendingHoldTalk && talkButton.pressed && canTalk && !panel.relay.talking && !panel.relay.requestingTalk) {
@@ -144,14 +145,21 @@ Popup {
             // Destination terminal pills (fixed height reserved so talkButton NEVER shifts under finger!)
             Item {
                 Layout.fillWidth: true
-                Layout.preferredHeight: 38
-                Layout.minimumHeight: 38
-                Layout.maximumHeight: 38
+                Layout.preferredHeight: 42
+                Layout.minimumHeight: 42
+                Layout.maximumHeight: 42
                 RowLayout {
                     anchors.centerIn: parent
-                    opacity: panel.call === null && panel.peers.length > 0 ? 1.0 : 0.0
-                    enabled: panel.call === null && panel.peers.length > 0
+                    opacity: panel.call === null ? 1.0 : 0.0
+                    enabled: panel.call === null
                     spacing: 10
+                    Rectangle {
+                        implicitHeight: 38; implicitWidth: kjLbl.implicitWidth + 28; radius: 19
+                        color: Qt.rgba(0.15, 0.39, 0.92, 0.35)
+                        border.width: 1.5; border.color: "#60A5FA"
+                        Text { id: kjLbl; anchors.centerIn: parent; text: "🎙 Message Jensen"; color: "#FEF08A"; font.pixelSize: 14; font.bold: true }
+                        MouseArea { anchors.fill: parent; onClicked: { panel.close(); panel.openKidsMessage() } }
+                    }
                     Repeater {
                         model: panel.peers
                         delegate: Rectangle {

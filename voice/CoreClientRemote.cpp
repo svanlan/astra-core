@@ -949,6 +949,35 @@ void CoreClient::ackKidsMessages()
     send(QStringLiteral("/v1/relay/kids-messages/ack"), QByteArray("{}"), QByteArray("application/json"), 8000, 16384, [](const QByteArray &, const QString &) {});
 }
 
+void CoreClient::ackKidsDadMessages(const QString &msgId)
+{
+    if (!m_connected)
+        return;
+    QJsonObject obj;
+    if (!msgId.trimmed().isEmpty())
+        obj.insert(QStringLiteral("id"), msgId.trimmed());
+    send(QStringLiteral("/v1/junior/messages/ack"), QJsonDocument(obj).toJson(QJsonDocument::Compact), QByteArray("application/json"), 8000, 16384, [](const QByteArray &, const QString &) {});
+}
+
+void CoreClient::checkKidsPendingDadMessages()
+{
+    if (!m_connected)
+        return;
+    send(QStringLiteral("/v1/relay/kids-messages"), {}, {}, 10000, 128 * 1024,
+         [this](const QByteArray &body, const QString &error) {
+             if (!error.isEmpty())
+                 return;
+             const auto obj = QJsonDocument::fromJson(body).object();
+             const auto latest = obj.value(QStringLiteral("latest_from_dad")).toObject();
+             if (!latest.isEmpty()) {
+                 QVariantMap mapped = latest.toVariantMap();
+                 if (mapped.value(QStringLiteral("audio_url")).toString().isEmpty())
+                     mapped.insert(QStringLiteral("audio_url"), latest.value(QStringLiteral("relay_audio_url")).toString());
+                 emit kidsPendingDadMessage(mapped);
+             }
+         });
+}
+
 void CoreClient::sendKidsMessageToDad(const QString &text)
 {
     if (!m_connected)

@@ -314,8 +314,19 @@ def install_junior_message_routes(app, junior, terminals: dict, identity, requir
             "unseen_from_kid": unseen_p,
             "unseen_from_dad": unseen_k,
             "latest_unseen": msg_store.latest_unseen_for_parent(),
+            "latest_from_dad": msg_store.latest_unseen_for_kid(),
             "messages": msg_store.list_messages(25),
         }, headers={"Cache-Control": "no-store"})
+
+    @app.post("/v1/junior/messages/ack", include_in_schema=False)
+    async def junior_terminal_messages_ack(request: Request):
+        await identity(request)
+        try:
+            body = await request.json()
+        except Exception:
+            body = {}
+        msg_store.mark_seen("kid", body.get("id"))
+        return JSONResponse({"ok": True}, headers={"Cache-Control": "no-store"})
 
     @app.post("/v1/relay/kids-messages/ack", include_in_schema=False)
     async def relay_kids_messages_ack(request: Request):

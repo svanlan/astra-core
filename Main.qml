@@ -483,6 +483,7 @@ ApplicationWindow {
             VoiceController.cancel()
             VoiceController.relay.control(id, "accept")
         }
+        onOpenKidsMessage: kidsMessagePopup.openComposeToJensen()
     }
 
     function executeRemoteCommand(id, command, args) {
@@ -1021,12 +1022,29 @@ ApplicationWindow {
         onOpenRoute: key => window.route(key)
         onOpenRelay: { window.leaveClock(); relayPanel.open() }
         onOpenCortex: { window.leaveClock(); VoiceController.core.cortexRequest("state", window.cortexId); cortexPanel.open() }
+        onOpenKidsMessage: { window.leaveClock(); kidsMessagePopup.openComposeToJensen() }
     }
 
     KidsMessagePopup {
         id: kidsMessagePopup
         z: 75
         core: VoiceController.core
+    }
+
+    Connections {
+        target: VoiceController.core
+        ignoreUnknownSignals: true
+        function onKidsPendingDadMessage(msg) {
+            if (window.kidsActive && !kidsMessagePopup.opened) {
+                kidsMessagePopup.showDadReply(msg)
+            }
+        }
+    }
+
+    Timer {
+        interval: 12000; repeat: true; triggeredOnStart: true
+        running: window.kidsActive && VoiceController.core.connected
+        onTriggered: VoiceController.core.checkKidsPendingDadMessages()
     }
 
     Loader {

@@ -11,6 +11,7 @@ Popup {
     signal openRoute(string routeKey)
     signal openRelay()
     signal openCortex()
+    signal openKidsMessage()
 
     width: Math.min(980, parent ? parent.width - 48 : 980)
     height: Math.min(600, parent ? parent.height - 110 : 600)
@@ -31,6 +32,7 @@ Popup {
     readonly property var apps: {
         const list = [
             { key: "__relay", label: "RELAY Intercom", sub: "Instant room-to-room push-to-talk", icon: "signal", accent: Theme.cyan },
+            { key: "__kidsmsg", label: "Message Jensen", sub: "Send voice or text to ASTRA-KIDS", icon: "audio", accent: Theme.accent },
             { key: "__cortex", label: "CORTEX Tasks", sub: "Multi-step planning & saved routines", icon: "orbit", accent: Theme.violet },
             { key: "clock", label: "Clock Studio", sub: "Clock, timers, alarms, stopwatch", icon: "clock", accent: Theme.champagne },
             { key: "agenda", label: "Agenda", sub: "Calendar & Central Primary School", icon: "orbit", accent: Theme.cyan },
@@ -159,6 +161,7 @@ Popup {
                             onClicked: {
                                 hub.close()
                                 if (tile.modelData.key === "__relay") hub.openRelay()
+                                else if (tile.modelData.key === "__kidsmsg") hub.openKidsMessage()
                                 else if (tile.modelData.key === "__cortex") hub.openCortex()
                                 else hub.openRoute(tile.modelData.key)
                             }
