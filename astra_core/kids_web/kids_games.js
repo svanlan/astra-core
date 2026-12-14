@@ -763,7 +763,7 @@
         type: "button", class: `pill-btn${n === 6 ? " active" : ""}`,
         style: "min-height:36px;padding:4px 12px;font-size:13px",
         onClick: () => initDeck(n),
-      }, n === 3 ? "Easy (6)" : n === 6 ? "Med (12)" : "Hard (16)"));
+      }, n === 3 ? "6 Cards" : n === 6 ? "12 Cards" : "16 Cards"));
       const initDeck = (n = pairs) => {
         pairs = n;
         diffBtns.forEach((b, i) => b.classList.toggle("active", [3, 6, 8][i] === pairs));
@@ -803,10 +803,10 @@
           grid.appendChild(btn);
         });
       };
-      panel.appendChild(el("div", { class: "panel-head", style: "flex-wrap:nowrap;gap:6px" },
+      panel.appendChild(el("div", { class: "panel-head", style: "flex-wrap:wrap;gap:6px" },
         el("button", { type: "button", class: "pill-btn", style: "min-height:36px;padding:4px 12px;font-size:13px", onClick: () => { activeGame = "hub"; draw(); } }, "← Games"),
-        el("h2", { class: "panel-title", style: "color:#C4B5FD;font-size:18px;white-space:nowrap" }, "🃏 MEMORY MATCH"),
-        el("div", { style: "flex:1" }),
+        el("h2", { class: "panel-title", style: "color:#C4B5FD;font-size:18px;white-space:nowrap" }, "🃏 MEMORY"),
+        el("div", { style: "flex:1;min-width:8px" }),
         ...diffBtns,
         status
       ));
