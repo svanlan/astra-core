@@ -1262,12 +1262,14 @@
       },
     }, "🎙 Record Voice Message for Dad");
 
-    const presets = [
+    const defaultPresets = [
+      "I LOVE YOU! ❤️",
       "Come see what I'm doing!",
       "Can you come help me please?",
       "Goodnight Dad! 🌙",
       "Can I have a snack please?",
     ];
+    const presets = (Array.isArray(p.quick_messages) && p.quick_messages.length) ? p.quick_messages : defaultPresets;
 
     const historyBox = el("div", { style: "display:flex;flex-direction:column;gap:8px;max-height:165px;overflow-y:auto;padding-top:4px" });
     const dadReplies = latestMessages.filter((m) => m.sender === "dad").slice(0, 5);

@@ -91,6 +91,13 @@ DEFAULT_JUNIOR_PROFILE = {
     "greeting_subtitle": "What do you want to do tonight?",
     "talk_label": "Talk to Dad",
     "talk_target": "ATLAS",
+    "quick_messages": [
+        "I LOVE YOU! ❤️",
+        "Come see what I'm doing!",
+        "Can you come help me please?",
+        "Goodnight Dad! 🌙",
+        "Can I have a snack please?",
+    ],
     "enabled_apps": list(ALL_KIDS_APPS),
     "approved_plex_libraries": [],
     "approved_plex_ids": [],
@@ -253,6 +260,10 @@ class JuniorStore:
                     current[k] = pin
             elif k == "enabled_apps" and isinstance(v, list):
                 current[k] = [str(a) for a in v if str(a) in ALL_KIDS_APPS]
+            elif k == "quick_messages" and isinstance(v, list):
+                cleaned = [str(x).strip()[:120] for x in v if str(x).strip()][:12]
+                if cleaned:
+                    current[k] = cleaned
             elif k == "night_brightness":
                 current[k] = max(5, min(100, int(v)))
             elif k == "screen_time_limit_min":

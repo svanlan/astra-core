@@ -329,7 +329,9 @@ def install_junior_message_routes(app, junior, terminals: dict, identity, requir
 
     @app.post("/v1/relay/kids-reply", include_in_schema=False)
     async def relay_kids_reply(request: Request):
-        tid, _ = await identity(request)
+        tid = await identity(request)
+        if isinstance(tid, tuple):
+            tid = tid[0]
         term = terminals.get(tid, (None, None))[0]
         tname = str(getattr(term, "name", "") or tid).strip()
         try:
@@ -363,7 +365,9 @@ def install_junior_message_routes(app, junior, terminals: dict, identity, requir
     # ---- Android Kids Mode Terminal -> Send Message to Dad ----
     @app.post("/v1/junior/talk-to-dad", include_in_schema=False)
     async def junior_terminal_talk_to_dad(request: Request):
-        tid, _ = await identity(request)
+        tid = await identity(request)
+        if isinstance(tid, tuple):
+            tid = tid[0]
         term = terminals.get(tid, (None, None))[0]
         tname = str(getattr(term, "name", "") or "Tablet").strip()
         try:

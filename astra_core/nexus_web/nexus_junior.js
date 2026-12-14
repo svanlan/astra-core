@@ -139,6 +139,13 @@
       const musicIn = el("input", { class: "apex-input", value: (p.approved_music || []).join(", "), placeholder: "Approved music / playlists" });
       const devicesIn = el("input", { class: "apex-input", value: (p.permitted_devices || []).join(", "), placeholder: "light.jensen_bedroom, light.night_light" });
       const intercomIn = el("input", { class: "apex-input", value: (p.intercom_targets || []).join(", "), placeholder: "ATLAS, SOVEREIGN" });
+      const defaultQuickMsgs = ["I LOVE YOU! ❤️", "Come see what I'm doing!", "Can you come help me please?", "Goodnight Dad! 🌙", "Can I have a snack please?"];
+      const quickMsgsIn = el("textarea", {
+        class: "apex-input",
+        rows: 5,
+        style: "width:100%;min-height:110px;resize:vertical;font-family:inherit;line-height:1.45",
+        placeholder: "One quick message button per line...",
+      }, (Array.isArray(p.quick_messages) && p.quick_messages.length ? p.quick_messages : defaultQuickMsgs).join("\n"));
       const entLockChk = el("input", { type: "checkbox" }); entLockChk.checked = Boolean(p.entertainment_locked);
       const privMemChk = el("input", { type: "checkbox" }); privMemChk.checked = p.memory_private !== false;
 
@@ -167,6 +174,7 @@
             approved_music: splitCsv(musicIn.value),
             permitted_devices: splitCsv(devicesIn.value),
             intercom_targets: splitCsv(intercomIn.value),
+            quick_messages: String(quickMsgsIn.value || "").split("\n").map((x) => x.trim()).filter(Boolean).slice(0, 12),
             entertainment_locked: entLockChk.checked,
             memory_private: privMemChk.checked,
             enabled_apps: appChecks.filter((a) => a.cb.checked).map((a) => a.key),
@@ -204,6 +212,10 @@
           el("div", { style: "margin-top:10px;display:flex;gap:18px;flex-wrap:wrap" },
             el("label", { style: "display:inline-flex;align-items:center;gap:6px" }, entLockChk, "Remote Entertainment Lock (keeps Talk to Dad & Bedtime active)"),
             el("label", { style: "display:inline-flex;align-items:center;gap:6px" }, privMemChk, "Private Child Memory Isolation")
+          ),
+          el("div", { style: "margin-top:10px" },
+            el("div", { class: "mono-muted", style: "margin-bottom:6px" }, "Talk to Dad Quick Messages (one button per line — emojis supported!):"),
+            quickMsgsIn
           ),
           el("div", { style: "margin-top:10px" },
             el("div", { class: "mono-muted", style: "margin-bottom:6px" }, "Enabled ASTRA-KIDS Applications:"),
