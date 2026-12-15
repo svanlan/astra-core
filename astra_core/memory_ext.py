@@ -51,26 +51,52 @@ class Store(Memory):
             db.execute("UPDATE pending_action SET state='used' WHERE id=?",(key,))
             return json.loads(row['command'])
 
-    def facts(self, terminal, name=None, value=None, forget=False):
+    def facts(self, terminal, name=None, value=None, forget=False, *, profile="family"):
+        # Keep legacy, unlabelled facts intact. Do not guess who was authorized to read them.
+        scope = (terminal,profile)
         with closing(self.connect()) as db,db:
-            if forget:db.execute('DELETE FROM user_fact WHERE terminal_id=? AND name=?',(terminal,name))
+            if forget:
+                db.execute('DELETE FROM profile_fact WHERE terminal_id=? AND profile=? AND name=?',(*scope,name))
             elif name is not None and value is not None:
-                if db.execute('SELECT COUNT(*) FROM user_fact WHERE terminal_id=?',(terminal,)).fetchone()[0]>=64 and not db.execute('SELECT 1 FROM user_fact WHERE terminal_id=? AND name=?',(terminal,name)).fetchone():
+                if db.execute('SELECT COUNT(*) FROM profile_fact WHERE terminal_id=? AND profile=?',scope).fetchone()[0]>=64 and not db.execute('SELECT 1 FROM profile_fact WHERE terminal_id=? AND profile=? AND name=?',(*scope,name)).fetchone():
                     raise ProviderError('memory_limit','At most 64 explicit preferences may be saved.',409,False)
-                db.execute('INSERT INTO user_fact VALUES (?,?,?) ON CONFLICT(terminal_id,name) DO UPDATE SET value=excluded.value',(terminal,name,value))
-            return [dict(row) for row in db.execute('SELECT name,value FROM user_fact WHERE terminal_id=? ORDER BY name',(terminal,))]
+                db.execute('INSERT OR REPLACE INTO profile_fact VALUES (?,?,?,?)',(*scope,name,value))
+            return [dict(row) for row in db.execute('SELECT name,value FROM profile_fact WHERE terminal_id=? AND profile=? ORDER BY name',scope)]
 
-    def conversations(self, terminal):
+    def clear_profile_history(self,terminal,profile):
+        with closing(self.connect()) as db,db:
+            db.execute('BEGIN IMMEDIATE')
+            db.execute('''UPDATE action_receipt SET state='forgotten',result=NULL WHERE terminal_id=?
+                AND json_extract(result,'$.context_profile')=?''',(terminal,profile))
+            db.execute('''DELETE FROM turn WHERE conversation_id IN (SELECT id FROM conversation WHERE terminal_id=?)
+                AND (conversation_id,id) IN (SELECT conversation_id,turn_id FROM turn_meta
+                WHERE json_extract(data,'$.context_profile')=?)''',(terminal,profile))
+
+    def conversations(self, terminal, profile=None):
+        if profile is not None:
+            with closing(self.connect()) as db:
+                return [dict(row) for row in db.execute('''SELECT c.id,c.started,count(*) AS turns,
+                    (SELECT content FROM message WHERE conversation_id=c.id AND role='user' ORDER BY timestamp LIMIT 1) AS title
+                    FROM conversation c JOIN turn t ON t.conversation_id=c.id
+                    LEFT JOIN turn_meta x ON (x.conversation_id,x.turn_id)=(t.conversation_id,t.id)
+                    WHERE c.terminal_id=? GROUP BY c.id
+                    HAVING min(coalesce(json_extract(x.data,'$.context_profile'),'')=?)=1
+                    ORDER BY c.started DESC LIMIT 50''',(terminal,profile))]
         with closing(self.connect()) as db:
             return [dict(row) for row in db.execute('''SELECT c.id,c.started,COUNT(DISTINCT t.id) AS turns,
                 (SELECT content FROM message WHERE conversation_id=c.id AND role='user' ORDER BY timestamp LIMIT 1) AS title
                 FROM conversation c LEFT JOIN turn t ON t.conversation_id=c.id
                 WHERE c.terminal_id=? GROUP BY c.id ORDER BY c.started DESC LIMIT 50''',(terminal,))]
 
-    def select_conversation(self, terminal, key, delete=False):
+    def select_conversation(self, terminal, key, delete=False, profile=None):
         with closing(self.connect()) as db,db:
             db.execute('BEGIN IMMEDIATE')
             if not db.execute('SELECT 1 FROM conversation WHERE id=? AND terminal_id=?',(key,terminal)).fetchone():raise OwnershipError
+            if profile is not None and db.execute('''SELECT 1 FROM turn t LEFT JOIN turn_meta x
+                    ON (x.conversation_id,x.turn_id)=(t.conversation_id,t.id)
+                    WHERE t.conversation_id=? AND coalesce(json_extract(x.data,'$.context_profile'),'')!=? LIMIT 1''',
+                    (key,profile)).fetchone():
+                raise OwnershipError
             if delete:
                 db.execute("UPDATE action_receipt SET state='forgotten',result=NULL WHERE terminal_id=? AND request_id IN (SELECT id FROM turn WHERE conversation_id=?)",(terminal,key))
                 db.execute('DELETE FROM active_session WHERE terminal_id=? AND conversation_id=?',(terminal,key))
@@ -78,12 +104,13 @@ class Store(Memory):
             else:
                 db.execute('INSERT INTO active_session VALUES (?,?) ON CONFLICT(terminal_id) DO UPDATE SET conversation_id=excluded.conversation_id',(terminal,key))
 
-    def search(self, terminal, query):
+    def search(self, terminal, query, profile=None):
         pattern='%'+query.replace('\\','\\\\').replace('%','\\%').replace('_','\\_')+'%'
         with closing(self.connect()) as db:
             return [dict(row) for row in db.execute('''SELECT m.conversation_id,m.turn_id,m.role,m.content,m.timestamp
                 FROM message m JOIN conversation c ON c.id=m.conversation_id
-                WHERE c.terminal_id=? AND m.content LIKE ? ESCAPE '\\' ORDER BY m.timestamp DESC LIMIT 30''',(terminal,pattern))]
+                LEFT JOIN turn_meta x ON (x.conversation_id,x.turn_id)=(m.conversation_id,m.turn_id)
+                WHERE c.terminal_id=? AND (? IS NULL OR json_extract(x.data,'$.context_profile')=?) AND m.content LIKE ? ESCAPE '\\' ORDER BY m.timestamp DESC LIMIT 30''',(terminal,profile,profile,pattern))]
 
     def timers(self, terminal, *, label=None, seconds=None, request_id=None, cancel=None, acknowledge=None,
                pause=None, resume=None, add=None, extra_seconds=0):

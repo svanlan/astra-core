@@ -143,11 +143,11 @@ class Relay:
                 except ValueError:
                     self.log(session, 'disconnected')
 
-    def command(self, tid, command, args):
+    def command(self, tid, command, args, *, command_id=None):
         # Reuse the authenticated terminal queue and client TTL/replay guard.
         with self.db() as db:
             db.execute("INSERT INTO terminal_commands(id,terminal_id,command,args_json,status,created_at,expires_at) VALUES(?,?,?,?, 'queued',?,?)", (
-                'tcmd_' + uuid4().hex[:12], tid, command, json.dumps(args), stamp(),
+                command_id or 'tcmd_' + uuid4().hex[:12], tid, command, json.dumps(args), stamp(),
                 datetime.fromtimestamp(time.time() + 90, timezone.utc).isoformat(timespec='seconds')))
 
     async def request(self, source, request):

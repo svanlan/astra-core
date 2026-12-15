@@ -161,3 +161,12 @@ def test_literal_search_discloses_bounds_without_promising_recommendation_paging
  result=run(env,'Search Plex for Dune')
  assert len(result.tool['items'])==5 and result.tool['limited'] is True
  assert result.tool['more'] is False and not env[1].calls
+
+
+def test_contextual_alternative_needs_unique_server_item(env):
+ previous={"items":[MOVIE,dict(MOVIE,id="2")],"selected":MOVIE}
+ assert d.is_discovery("Tell me about that movie",previous)
+ assert run(env,"Tell me about that movie",previous).tool["terminal_action"]["action"]=="cinema_details"
+ assert run(env,"Play another one",previous).tool["selected"]["id"]=="2"
+ previous["items"].append(dict(MOVIE,id="3"))
+ assert run(env,"Play another one",previous).tool["status"]=="clarification_required"

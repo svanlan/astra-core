@@ -78,9 +78,15 @@ def sentence_budget(request):
     return 3 if JOKE_REQUEST.search(request) else 2
 
 
+def sentence_ends(text):
+    # A title before a name is not a complete spoken sentence.
+    return [m for m in re.finditer(r'[.!?](?=\s|$)', text)
+            if not re.search(r'\b(?:mr|mrs|ms|dr|prof|sr|jr|st|e\.g|i\.e)\.$',text[:m.end()],re.I)]
+
+
 def bounded_speech(text, request):
     budget = sentence_budget(request)
-    ends = list(re.finditer(r'[.!?](?=\s|$)', text))
+    ends = sentence_ends(text)
     return text[:ends[budget-1].end()] if budget and len(ends) >= budget else text
 
 
@@ -97,10 +103,10 @@ class SpokenStream:
         self.raw += text
         cleaned = bounded_speech(spoken_reply(self.raw, self.request), self.request)
         budget = sentence_budget(self.request)
-        finished = bool(budget and len(re.findall(r'[.!?](?=\s|$)', cleaned)) >= budget)
+        ends = sentence_ends(cleaned)
+        finished = bool(budget and len(ends) >= budget)
         if not cleaned.startswith(self.emitted):
             return ""
-        ends = list(re.finditer(r'[.!?](?=\s|$)', cleaned))
         limit = len(cleaned) if final else (ends[-1].end() if ends else 0)
         # Opt-in terminals can synthesize a substantial first clause while the
         # rest of the sentence is generated. Keep every character and existing

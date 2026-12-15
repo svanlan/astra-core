@@ -745,7 +745,8 @@
     const onlineTerms = terms.filter((t) => t.online).length;
     const healthyInfra = infra.filter((s) => s.status === "operational").length;
     const infraPct = infra.length ? Math.round((healthyInfra / infra.length) * 100) + "%" : (st && st.ready ? "Ready" : "—");
-    const avgMs = perf.length ? Math.round(perf.reduce((a, b) => a + (b.ms || 0), 0) / perf.length) + " ms" : "No turns";
+    const turns = perf.filter(p => p.stage === "Inference" && Number.isFinite(p.ms));
+    const avgMs = turns.length ? Math.round(turns.reduce((a, b) => a + b.ms, 0) / turns.length) + " ms" : "No turns";
     const disk = tel.disk;
     const diskPct = disk && disk[1] ? Math.round((disk[0] / disk[1]) * 100) + "%" : "—";
     const diskSub = disk && disk[1] ? fmtBytes(disk[1] - disk[0]) + " free" : "Awaiting sample";
@@ -765,7 +766,7 @@
     // 4 KPI Cards
     const cpuSpark = hist.slice(-14).map((h) => h.cpu);
     const ramSpark = hist.slice(-14).map((h) => h.ram_pct);
-    const latSpark = perf.slice(0, 14).reverse().map((p) => p.ms);
+    const latSpark = turns.slice(0, 14).reverse().map((p) => p.ms);
     const diskSpark = hist.slice(-14).map((h) => h.disk_pct);
 
     container.appendChild(el("div", { class: "kpi-grid" }, [
@@ -785,7 +786,7 @@
       el("div", { class: "glass-card kpi-card", tabindex: 0, role: "button", onClick: () => navigate("intelligence") }, [
         el("div", { class: "kpi-top" }, [
           el("div", { class: "kpi-icon indigo" }, iconSvg("cpu", 17)),
-          el("span", { class: "kpi-label", text: "AI Performance" }),
+          el("span", { class: "kpi-label", text: "Inference turns · avg" }),
         ]),
         el("div", { class: "kpi-bottom" }, [
           el("div", {}, [
@@ -951,12 +952,12 @@
     // Bottom Bento: Performance Trends (1h / 24h / 7d) + Workload Distribution
     const cutoffSec = state.trendRange === "7d" ? 604800 : state.trendRange === "24h" ? 86400 : 3600;
     const nowSec = Date.now() / 1000;
-    const filteredPerf = perf.filter((p) => p.at >= nowSec - cutoffSec).slice().reverse();
+    const filteredPerf = turns.filter((p) => p.at >= nowSec - cutoffSec).slice().reverse();
     const chartSeries = filteredPerf.length >= 2
       ? filteredPerf.map((p) => ({ y: p.ms, label: fmtRelative(p.at) }))
       : hist.filter((h) => h.at >= nowSec - cutoffSec && typeof h.cpu === "number").map((h) => ({ y: h.cpu, label: fmtRelative(h.at) }));
     const chartUnit = filteredPerf.length >= 2 ? "ms" : "%";
-    const chartSub = filteredPerf.length >= 2 ? "Turn & pipeline latency (ms)" : "Core CPU utilization (%)";
+    const chartSub = filteredPerf.length >= 2 ? "Inference turn latency (ms)" : "Core CPU utilization (%)";
 
     const trendCard = el("section", { class: "glass-card" }, [
       el("div", { class: "card-head" }, [
@@ -1400,9 +1401,9 @@
             ])),
             el("tbody", {}, perf.slice(0, 20).map((p) =>
               el("tr", {}, [
-                el("td", { text: p.stage }),
+                el("td", { text: [p.stage,p.tool,p.outcome].filter(Boolean).join(" · ") }),
                 el("td", { class: "mono", text: p.host || "—" }),
-                el("td", { class: "mono", text: p.ms + " ms" }),
+                el("td", { class: "mono", text: Number.isFinite(p.ms) ? p.ms + " ms" : "—" }),
                 el("td", { text: [p.terminal,p.profile].filter(Boolean).join(" / ") || "—" }),
                 el("td", { text: Object.entries(p.timings || {}).filter(([key]) => key.endsWith("_ms")).map(([key,value]) => key.slice(0,-3).replaceAll("_"," ") + " " + value).join(" · ") || "—" }),
                 el("td", { text: [p.timings?.knowledge_selected ?? "—",p.timings?.knowledge_excluded_policy ?? "—"].join(" / ") }),

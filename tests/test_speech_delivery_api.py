@@ -27,3 +27,10 @@ def test_negotiated_speech_delivery_keeps_pcm_auth_and_identity(tmp_path):
   metric=c.app.state.performance[-1]
   assert metric['timings']['audio_raw_bytes']==len(audio)
   assert metric['timings']['audio_wire_bytes']==len(audio)
+
+  from test_intelligence import terminal
+  signed,_=terminal(c)
+  assert c.post('/v1/tts',headers=signed,json={'text':'Ready'}).status_code==200
+  metric=c.app.state.performance[-1]
+  assert metric['terminal']=='Test terminal' and metric['profile']=='family'
+  assert 'Ready' not in str(metric)

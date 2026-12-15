@@ -346,7 +346,7 @@ def install_kids_web_routes(app, store, router, terminals: dict, lighting, ApiEr
         sys_inst += f" You are speaking with {child} on ASTRA-KIDS. Keep replies joyful, curious, short (2-3 sentences), and 100% kid-safe."
         try:
             _, current = await asyncio.to_thread(store.settings)
-            kids_p = current.model_copy(update={"profile": "family", "instructions": sys_inst})
+            kids_p = current.model_copy(update={"profile": "family", "family_instructions": sys_inst})
             prefs = {"mode": "LOCAL_ONLY", "cloud_allowed": False, "verbosity": "concise"}
             ans = await router.answer(prefs, [], text, False, spoken=True, personality=kids_p)
             reply_text = str(getattr(ans, "text", "") or "").strip() or f"Hi {child}! Let's explore something fun together!"

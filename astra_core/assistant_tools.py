@@ -138,6 +138,9 @@ def parse_command(text, previous=None, *, room=''):
     if match:return ToolCall(name='observatory',arguments={'category':'Earth' if match[1] in ('earth','satellite') else 'Space','show':value.startswith(('show','open'))})
     if value in {'open observatory','show observatory','list observatory sources','discover observatory sources'}:
         return ToolCall(name='observatory',arguments={'show':value.startswith(('open','show'))})
+    media_reference=re.fullmatch(r'(pause|resume) (?:this|it|this (?:movie|music|video|song))',value)
+    if media_reference:
+        return ToolCall(name='media',arguments={'action':media_reference[1]})
     if value=='next media':return ToolCall(name='media',arguments={'action':'next'})
     if re.fullmatch(r'(?:stop|pause|resume) (?:playing )?(?:the )?(?:video|movie|film|music|audio|media|radio|playback)',value):
         return ToolCall(name='media',arguments={'action':value.split()[0]})
@@ -306,7 +309,7 @@ class AssistantTools:
             if not preferences['memory_enabled']:return self.result('Persistent memory is disabled; no preference was saved.','remember','unavailable')
             if SENSITIVE.search(arg.name+' '+arg.value):return self.result('Secrets and sensitive identifiers are not saved as conversational preferences.','remember','rejected')
             await self.begin(terminal,request_id,digest)
-            await asyncio.to_thread(self.store.facts,terminal,arg.name,arg.value)
+            await asyncio.to_thread(self.store.facts,terminal,arg.name,arg.value,profile=preferences.get("context_profile","family"))
             return self.result('Saved that preference. You can view or delete it in Memory.','remember')
         if call.name=='timer':
             arg=TimerArgs.model_validate(args)
@@ -348,7 +351,10 @@ class AssistantTools:
             arg=MediaArgs.model_validate(args)
             source={}
             if arg.action=='play':
-                catalog=await self.media.catalog()
+                try:
+                    catalog=await asyncio.wait_for(self.media.catalog(),timeout=5)
+                except (OSError,TimeoutError,ProviderError):
+                    return self.result("I couldn't verify that media source right now.",'media','unavailable')
                 source=next((item for item in catalog['sources'] if item['id']==arg.source),{})
                 if not source or not (source.get('available') or source.get('stream_url')):return self.result('That media source is not available.','media','unavailable')
                 if source.get('engine')=='youtube' and catalog.get('cached'):return self.result('Refresh official video discovery before playing a cached live link.','media','unavailable')
@@ -367,7 +373,7 @@ class AssistantTools:
             from .home.tools import result_text
             control=Control.model_validate({**command['arguments'],'request_id':request_id})
             result=await self.lighting.lighting.control(terminal,control)
-            return self.result(result_text(result),'lighting','reported')
+            return self.result(result_text(result),'lighting',result.status)
         if command['name']=='scene':
             result=await self.lighting.lighting.activate_scene(command['arguments']['id'])
             return self.result(result['text'],'scene','confirmed' if result['confirmed'] else 'unconfirmed')

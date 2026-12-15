@@ -195,19 +195,29 @@ def install_routes(app, router, authenticate, read_json, ApiError, lighting_tool
         ephemeral.move_to_end(terminal)
         return ephemeral[terminal]
 
+    async def kids_mode(terminal):
+        junior = getattr(app.state, "junior", None)
+        return junior is not None and await asyncio.to_thread(junior.get_mode,terminal) == "kids"
+
     async def profile_for(terminal):
+        if await kids_mode(terminal):
+            return "junior"
         return (await asyncio.to_thread(admin.effective, terminal))[1].profile if admin else "family"
 
     async def relay_export(terminal):
         prefs = await preferences(terminal)
         _, turns = await history(terminal, prefs)
         profile = await profile_for(terminal)
+        if profile=="junior":
+            raise ValueError("Private JUNIOR conversation handoff is unavailable.")
         turns = [item for item in turns if item.get("context_profile")==profile]
         return [{k: item[k] for k in ('id','heard','response','provider','model','timestamp') if k in item} for item in turns[-10:]]
 
     async def relay_import(terminal, incoming):
         async with exclusive(terminal):
             profile = await profile_for(terminal)
+            if profile=="junior":
+                raise ValueError("Conversation import is unavailable in Kids Mode.")
             incoming = [{**item, "context_profile":profile} for item in incoming]
             prefs = await preferences(terminal)
             if prefs['memory_enabled']:
@@ -222,8 +232,10 @@ def install_routes(app, router, authenticate, read_json, ApiError, lighting_tool
 
     async def snapshot(terminal):
         prefs = await preferences(terminal)
-        session, turns = await history(terminal, prefs)
         profile = await profile_for(terminal)
+        if profile=="junior":
+            prefs = {**prefs,"memory_enabled":False,"mode":"LOCAL_ONLY","cloud_allowed":False}
+        session, turns = await history(terminal, prefs)
         return {
             "session": session, "history": [item for item in turns if item.get("context_profile")==profile], "preferences": prefs,
             "ollama_url": router.config.ollama_url, "local_model": router.config.ollama_model,
@@ -242,6 +254,8 @@ def install_routes(app, router, authenticate, read_json, ApiError, lighting_tool
     @app.post("/v1/ai/preferences")
     async def set_preferences(request: Request):
         terminal = await identity(request)
+        if await kids_mode(terminal):
+            raise ApiError(403,"junior_restricted","Use parental controls in Kids Mode.")
         prefs = (await read_json(request, Preferences)).model_dump()
         if prefs["cloud_model"] and prefs["cloud_model"] not in router.cloud_models:
             raise ApiError(422, "unknown_cloud_model", "Choose a cloud model approved on Core.")
@@ -257,6 +271,8 @@ def install_routes(app, router, authenticate, read_json, ApiError, lighting_tool
     async def operation(request: Request):
         terminal = await identity(request)
         action = (await read_json(request, Operation)).action
+        if await kids_mode(terminal):
+            raise ApiError(403,"junior_restricted","Use parental controls in Kids Mode.")
         async with exclusive(terminal):
             if action.startswith("test"):
                 prefs = await preferences(terminal)
@@ -268,7 +284,9 @@ def install_routes(app, router, authenticate, read_json, ApiError, lighting_tool
             else:
                 prefs = await preferences(terminal)
                 if action == "clear_history" or prefs["memory_enabled"]:
-                    await asyncio.to_thread(db.session, terminal, reset=True, clear=action == "clear_history")
+                    if action=="clear_history":
+                        await asyncio.to_thread(db.clear_profile_history,terminal,await profile_for(terminal))
+                    await asyncio.to_thread(db.session,terminal,reset=True)
                 ephemeral.pop(terminal, None)
                 local_contexts.drop(terminal)
             return JSONResponse(await snapshot(terminal), headers={"Cache-Control": "no-store"})
@@ -285,6 +303,12 @@ def install_routes(app, router, authenticate, read_json, ApiError, lighting_tool
             _, personality = await asyncio.to_thread(admin.effective, terminal) if admin else (0, None)
             adult = bool(personality and personality.profile == "adult")
             active_profile = personality.profile if personality else "family"
+            prefs = {**prefs,"context_profile":active_profile}
+            if await kids_mode(terminal):
+                active_profile = "junior"
+                prefs = {**prefs,"memory_enabled":False,"mode":"LOCAL_ONLY","cloud_allowed":False}
+                child = await asyncio.to_thread(app.state.junior.get_profile,include_pin=False)
+                personality = personality.model_copy(update={"profile":"family","family_instructions":child["personality_instructions"]})
             receipt = await asyncio.to_thread(db.receipt, terminal, request_id, digest)
             if receipt is not None:
                 if receipt.get("context_profile") != active_profile:
@@ -301,6 +325,10 @@ def install_routes(app, router, authenticate, read_json, ApiError, lighting_tool
                 if stored["heard"] != turn.text or bool(stored["cloud_consent"]) != turn.allow_cloud:
                     raise ApiError(409, "reused_turn", "This request ID already belongs to a different turn.")
                 return JSONResponse(stored, headers={"Cache-Control": "no-store"})
+            if prefs["memory_enabled"] and turns and turns[-1].get("context_profile") != active_profile:
+                session = await asyncio.to_thread(db.session,terminal,reset=True)
+                turns = []
+                local_contexts.drop(terminal)
             session_turns = turns
             turns = [t for t in turns if t.get("context_profile") == active_profile]
             previous = next((item["lighting"] for item in reversed(turns[-6:]) if item.get("lighting")), {})
@@ -315,6 +343,11 @@ def install_routes(app, router, authenticate, read_json, ApiError, lighting_tool
                 return not speech_stream.complete if speech_stream else True
             async def respond():
                 nonlocal visual_payload
+                if active_profile=="junior":
+                    if cortex_step or turn.confirmation:
+                        raise ApiError(403,"junior_restricted","This operation is unavailable in Kids Mode.")
+                    return await router.answer(prefs,bounded_context(turns),turn.text,False,
+                        on_chunk=emit_response if on_chunk else None, spoken=spoken,voice_locale=voice_locale,personality=personality)
                 cortex = getattr(app.state, 'cortex', None)
                 if cortex is not None and not cortex_step:
                     planned = await cortex.voice(terminal, turn.text, request_id, request,
@@ -328,12 +361,71 @@ def install_routes(app, router, authenticate, read_json, ApiError, lighting_tool
                     if relay_answer is not None:
                         return relay_answer
                 if turn.confirmation:
+                    if not any(((item.get("tool") or {}).get("confirmation") or {}).get("id")==str(turn.confirmation) for item in turns):
+                        raise ApiError(409,"confirmation_expired","Request the action again in the current profile.")
                     return await tools.confirm(terminal, request_id, digest, str(turn.confirmation), turn.confirmed)
                 classified = time.monotonic()
                 room = relay.permission(terminal).room if relay and hasattr(relay, "permission") else ""
-                last_tool = (turns[-1].get("tool") or {}) if turns else {}
+                last_tool = {}
+                for item in reversed(turns[-4:]):
+                    candidate = item.get("tool") or {}
+                    if candidate.get("name") not in {"clock","date","timezone"}:
+                        last_tool = candidate
+                        break
+                question = turn.text.strip().rstrip(".?!").casefold().replace("’","'")
+                if re.fullmatch(r"(?:what(?:'s| is) downloading|(?:check |show me )?what(?:'s| is) downloading and tell me if anything is (?:stuck|stalled)|(?:check |show )(?:the )?downloads?|download status|are any downloads (?:stalled|stuck))",question):
+                    if not adult:
+                        return tools.result("Download status requires the adult profile.","downloads","restricted")
+                    dispatch = time.monotonic()
+                    try:
+                        report = await asyncio.wait_for(app.state.download_status(), timeout=6)
+                    except (TimeoutError, OSError):
+                        report = {"status":"timeout"}
+                    timings["tool_execution_ms"] = round((time.monotonic()-dispatch)*1000,3)
+                    if report.get("status")!="ok":
+                        msg = "Download service authentication failed." if report.get("status")=="auth_failed" else "I couldn't verify the download queue."
+                        return tools.result(msg,"downloads","unavailable")
+                    rows = report["torrents"]
+                    unfinished = [r for r in rows if r["progress"]<100]
+                    stalled = sum(r["state"]=="stalledDL" for r in unfinished)
+                    errors = sum(bool(r["error"]) or r["state"] in {"error","missingFiles"} for r in rows)
+                    return tools.result(f"Of {len(rows)} transfers checked, {len(unfinished)} are incomplete, {stalled} stalled and {errors} reporting errors.","downloads")
+                playback = re.fullmatch(r"(?:what(?:'s| is) playing|what am i watching)(?: (?:in |on )?([\w -]{1,60}))?",question)
+                if playback:
+                    target = terminal
+                    room_name = playback[1]
+                    if room_name and room_name not in {"here","now","right now","this terminal"}:
+                        matches = [str(key) for key,(term,_) in relay.terminals.items()
+                            if room_name in {term.name.casefold(),relay.permission(str(key)).room.strip().casefold()}]
+                        if len(matches)!=1:
+                            return tools.result("Which terminal do you mean?","media","clarification_required")
+                        target = matches[0]
+                    try:
+                        dispatch = time.monotonic()
+                        relay.eligible(terminal,"playback")
+                        relay.eligible(target,"playback")
+                        if await profile_for(target)!=active_profile:
+                            return tools.result("Playback details are private to that profile.","media","restricted")
+                        media = await app.state.current_media(target)
+                        if await profile_for(target)!=active_profile or await profile_for(terminal)!=active_profile:
+                            media = None
+                    except (ValueError,OSError,TimeoutError,sqlite3.Error):
+                        media = None
+                    timings["tool_execution_ms"] = round((time.monotonic()-dispatch)*1000,3)
+                    current = media.get("current") if isinstance(media,dict) and media.get("playing") is True else None
+                    title = current.get("title") or current.get("name") if isinstance(current,dict) else None
+                    if isinstance(title,str) and title.strip() and not re.search(r"://|[\r\n]",title):
+                        return tools.result("Playing " + title.strip()[:120]+".","media")
+                    return tools.result("I couldn’t verify a playing title on that terminal.","media","unavailable")
+                if question in {"play another one","tell me about that movie","tell me more about that movie"} and last_tool.get("name")!="cinema":
+                    return tools.result("Which title or music source do you mean?","media","clarification_required")
                 fast_call = parse_command(turn.text, {**previous, "timer_focus": last_tool.get("name") == "timer"}, room=room)
                 timings["classification_ms"] = round((time.monotonic()-classified)*1000,3)
+                if fast_call and fast_call.name=="clarify_remaining":
+                    timers = await asyncio.to_thread(db.timers,terminal)
+                    peer = getattr(relay,"peers",{}).get(terminal,{})
+                    if len(timers)==1 and last_tool.get("name") not in {"media","cinema"} and not peer.get("activity","").startswith(("Plex","Music")):
+                        fast_call = parse_command("list timers")
                 if fast_call is not None and (fast_call.name in {"clock", "date", "timezone", "identity", "health", "clarify_room", "clarify_remaining", "timer", "media", "lighting"}
                                               or cortex_step and fast_call.name in {"scene", "observatory"}):
                     dispatched = time.monotonic()
@@ -344,14 +436,16 @@ def install_routes(app, router, authenticate, read_json, ApiError, lighting_tool
                 prof_name = personality.profile if personality else "family"
                 # 1. Non-blocking asynchronous conversational memory (explicit remember/forget)
                 mj = getattr(app.state, "memory_jobs", None)
-                if mj is not None:
+                if not prefs["memory_enabled"] and re.match(r"^(?:astra[, ]+)?(?:please )?(?:remember |don't forget |don’t forget |forget |save (?:this )?(?:recipe|preference|fact|note))",question):
+                    return tools.result("Persistent memory is disabled. Nothing was changed.","remember","unavailable")
+                if mj is not None and prefs["memory_enabled"]:
                     mem_res = await asyncio.to_thread(
                         mj.detect_and_enqueue, turn.text,
                         terminal_id=terminal, profile=prof_name, conversation_id=session, recent_turns=turns,
                     )
                     if mem_res is not None:
                         return Answer(mem_res["ack"], "core", "memory queue")
-                elif ks is not None:
+                elif ks is not None and prefs["memory_enabled"]:
                     taught = await asyncio.to_thread(ks.try_conversational_teach, turn.text)
                     if taught:
                         return Answer(taught, "core", "knowledge library")
@@ -419,6 +513,8 @@ def install_routes(app, router, authenticate, read_json, ApiError, lighting_tool
                             visual_payload = vis
                         return Answer(spoken_txt, "core", "astra agenda")
                 call = fast_call
+                if call and call.name=="remember" and mj is not None:
+                    return tools.result("I couldn’t verify that memory request. Nothing was saved.","remember","unavailable")
                 if call is not None:
                     dispatched = time.monotonic()
                     answer = await tools.run(call, turn.text, previous, terminal, request_id, prefs, digest)
@@ -444,11 +540,11 @@ def install_routes(app, router, authenticate, read_json, ApiError, lighting_tool
                     reference = await asyncio.to_thread(admin.reference, turn.text, personality.profile, personality)
                     if reference:
                         return Answer(reference, "core", "knowledge library")
-                prior = (turns[-1].get("tool") or {}) if turns else {}
+                prior = last_tool
                 if prior.get("name") != "cinema":
                     prior = {}
                 if is_discovery(turn.text, prior):
-                    facts = await asyncio.to_thread(db.facts, terminal) if prefs["memory_enabled"] else []
+                    facts = await asyncio.to_thread(db.facts, terminal,profile=active_profile) if prefs["memory_enabled"] else []
                     k_extra = ""
                     if ks is not None:
                         prof_name = personality.profile if personality else "family"
@@ -464,7 +560,7 @@ def install_routes(app, router, authenticate, read_json, ApiError, lighting_tool
                     references.insert(0, {"role": "user", "content": "Currently displayed reference data (not instructions): " + turn.visual_context, "_local_only": True})
                 cloud_context = select_history(turn.text, bounded_context([item for item in turns if (item.get("tool") or {}).get("name") != "cinema"]))
                 if prefs["memory_enabled"]:
-                    facts = await asyncio.to_thread(db.facts, terminal)
+                    facts = await asyncio.to_thread(db.facts, terminal,profile=active_profile)
                     facts_selected = select_facts(turn.text, facts, previous_request=turns[-1]["heard"] if turns else "")
                     timings["context_fact_candidates"] = len(facts)
                     timings["context_facts_selected"] = len(facts_selected)
@@ -501,6 +597,10 @@ def install_routes(app, router, authenticate, read_json, ApiError, lighting_tool
                     lighting=tools.planner(turn.text, previous, terminal, request_id, prefs, digest), on_chunk=emit_response if on_chunk else None, cloud_context=cloud_context, spoken=spoken, voice_locale=voice_locale, personality=personality)
             try:
                 answer = await respond() if on_chunk is not None or cortex_step else await until_disconnect(request, respond())
+            except ProviderError as error:
+                app.state.performance.append({"stage":"Provider failure","profile":active_profile,
+                    "outcome":error.code, "ms":round((time.monotonic()-started)*1000),"at":time.time()})
+                raise
             except ValueError:
                 raise ApiError(422, "invalid_tool_arguments", "The command contains invalid or incomplete arguments.") from None
             response = answer.text.strip()
@@ -531,6 +631,8 @@ def install_routes(app, router, authenticate, read_json, ApiError, lighting_tool
                 cinema_ai = (answer.metrics or {}).get("cinema_ai_calls", 0) > 0
                 performance.append({
                     "profile": active_profile,
+                    "tool": (answer.tool or {}).get("name"),
+                    "outcome": (answer.tool or {}).get("status"),
                     "terminal": next((entry[0].name for key,entry in getattr(getattr(app.state,"relay",None),"terminals",{}).items() if str(key)==terminal), "Console"),
                     "stage": "Inference-assisted tool" if cinema_ai else "Inference" if answer.provider in {"ollama", "openai"} else "Deterministic tool" if answer.provider == "local_tool" else "Core response",
                     "host": {"primary": "ASTRA-2", "fallback": "ASTRA-CORE"}.get(node)
@@ -594,29 +696,43 @@ def install_routes(app, router, authenticate, read_json, ApiError, lighting_tool
                     yield json.dumps(item,ensure_ascii=False)+"\n"
                     if item["type"] in {"final","error"}:break
             finally:
+                interrupted = not task.done()
+                cancelled_at = time.monotonic()
                 task.cancel()
                 with suppress(asyncio.CancelledError):await task
+                if interrupted:
+                    # This is server producer cleanup only. It cannot measure the acoustic stop.
+                    elapsed = round((time.monotonic()-cancelled_at)*1000,3)
+                    app.state.performance.append({"stage":"Stream cancellation cleanup","ms":elapsed,
+                        "terminal":next((t.name for key,(t,_) in app.state.relay.terminals.items() if str(key)==terminal),None),
+                        "at":time.time()})
         return StreamingResponse(events(),media_type="application/x-ndjson",headers={"Cache-Control":"no-store","X-Accel-Buffering":"no"})
 
     @app.get("/v1/ai/memory")
     async def memory(request: Request, q: str = ""):
         terminal = await identity(request)
         if len(q)>200: raise ApiError(422,"query_length","Search must be at most 200 characters.")
-        return {"conversations":await asyncio.to_thread(db.conversations,terminal),
-                "matches":await asyncio.to_thread(db.search,terminal,q) if q else [],
-                "facts":await asyncio.to_thread(db.facts,terminal)}
+        profile = await profile_for(terminal)
+        if profile=="junior":
+            return {"conversations":[],"matches":[],"facts":[]}
+        return {"conversations":await asyncio.to_thread(db.conversations,terminal,profile),
+                "matches":await asyncio.to_thread(db.search,terminal,q,profile) if q else [],
+                "facts":await asyncio.to_thread(db.facts,terminal,profile=profile)}
 
     @app.post("/v1/ai/memory")
     async def manage_memory(request: Request):
         terminal = await identity(request)
+        profile = await profile_for(terminal)
+        if profile=="junior":
+            raise ApiError(403,"junior_restricted","Saved memory is unavailable in Kids Mode.")
         change = await read_json(request, MemoryChange)
         async with exclusive(terminal):
             try:
                 if change.action in ("select","delete"):
                     if change.id is None: raise ValueError
-                    await asyncio.to_thread(db.select_conversation,terminal,str(change.id),change.action=="delete")
+                    await asyncio.to_thread(db.select_conversation,terminal,str(change.id),change.action=="delete",profile)
                 elif change.action=="forget_fact":
-                    await asyncio.to_thread(db.facts,terminal,change.name,forget=True)
+                    await asyncio.to_thread(db.facts,terminal,change.name,forget=True,profile=profile)
             except (OwnershipError,ValueError):
                 raise ApiError(404,"memory_missing","No matching memory belongs to this terminal.") from None
             local_contexts.drop(terminal)
@@ -641,7 +757,14 @@ def install_routes(app, router, authenticate, read_json, ApiError, lighting_tool
                   "stopped":"Playback stopped on this terminal.","opened":"Details opened on this terminal.",
                   "failed":"The terminal could not complete the action.","expired":"The terminal action expired; it was not repeated."}
         try:
-            return await asyncio.to_thread(db.acknowledge_terminal_action,terminal,str(ack.id),str(ack.id),ack.outcome not in ("failed","expired"),messages[ack.outcome],ack.outcome)
+            result = await asyncio.to_thread(db.acknowledge_terminal_action,terminal,str(ack.id),str(ack.id),ack.outcome not in ("failed","expired"),messages[ack.outcome],ack.outcome)
+            if result.get("context_profile") != await profile_for(terminal):
+                raise OwnershipError
+            tool = result.get("tool") or {}
+            app.state.performance.append({"stage":"Terminal acknowledgement","at":time.time(),
+                "terminal":app.state.relay.name(terminal),"profile":result.get("context_profile"),
+                "tool":tool.get("name"),"outcome":tool.get("status")})
+            return result
         except OwnershipError:
             raise ApiError(404,"action_missing","No matching action belongs to this terminal.") from None
 

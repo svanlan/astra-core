@@ -18,6 +18,10 @@ CREATE TABLE IF NOT EXISTS user_fact (
  terminal_id TEXT NOT NULL REFERENCES terminal(id), name TEXT NOT NULL, value TEXT NOT NULL,
  PRIMARY KEY(terminal_id,name)
 );
+CREATE TABLE IF NOT EXISTS profile_fact (
+ terminal_id TEXT NOT NULL REFERENCES terminal(id), profile TEXT NOT NULL, name TEXT NOT NULL, value TEXT NOT NULL,
+ PRIMARY KEY(terminal_id,profile,name)
+);
 CREATE TABLE IF NOT EXISTS assistant_timer (
  id TEXT PRIMARY KEY, terminal_id TEXT NOT NULL REFERENCES terminal(id),
  label TEXT NOT NULL, due REAL NOT NULL, state TEXT NOT NULL, request_id TEXT NOT NULL,

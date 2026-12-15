@@ -1,4 +1,5 @@
 import asyncio
+import sqlite3
 import re
 import hmac
 import io
@@ -309,21 +310,38 @@ def create_app(config=None, recognizer=None, synthesizer=None, router=None, ligh
             if text.strip() and not re.match(r"^(?:astra|asdra|astro|aster|asra)(?=$|[\s,.:!?])",
                                              text.strip(), re.I):
                 text = "ASTRA, " + text.strip()
-        app.state.performance.append({"stage": "Recognition", "host": "ASTRA-CORE",
-                                      "ms": round((time.perf_counter()-decoded)*1000), "at": time.time()})
-        spans = getattr(recognizer, "last_metrics", {})
+        recognized = time.perf_counter()
+        spans = dict(getattr(recognizer, "last_metrics", {}))
+        origin = await speech_origin(request)
+        app.state.performance.append({**origin, "timings":{"upload_ms":round((uploaded-start)*1000,3),
+                                      "decode_ms":round((decoded-uploaded)*1000,3)}, "stage": "Recognition", "host": "ASTRA-CORE",
+                                      "ms": round((recognized-decoded)*1000), "at": time.time()})
         detail = "".join(f", {name};dur={value:.3f}" for name, value in spans.items())
         return JSONResponse({"status": "ok" if text else "no_speech", "text": text, "language": language},
                             headers={"Cache-Control": "no-store", "Server-Timing":
-                                f"upload;dur={(uploaded-start)*1000:.3f}, decode;dur={(decoded-uploaded)*1000:.3f}, stt;dur={(time.perf_counter()-decoded)*1000:.3f}" + detail})
+                                f"upload;dur={(uploaded-start)*1000:.3f}, decode;dur={(decoded-uploaded)*1000:.3f}, stt;dur={(recognized-decoded)*1000:.3f}" + detail})
+
+    async def speech_origin(request):
+        # Optional legacy clients remain anonymous. Never trust a caller-supplied label.
+        if not request.headers.get("x-astra-terminal-secret"):
+            return {}
+        try:
+            tid = await identity(request)
+            _, settings = await asyncio.to_thread(admin.effective, tid)
+            junior = getattr(app.state, "junior", None)
+            kids = junior and await asyncio.to_thread(junior.get_mode, tid) == "kids"
+            name = next((t.name for key,(t,_) in terminals.items() if str(key)==tid), None)
+            return {"terminal":name, "profile":"junior" if kids else settings.profile}
+        except (ApiError, OSError, sqlite3.Error):
+            return {}
 
     @app.post("/v1/tts")
     async def speak(request: Request):
         authenticate(request)
         speech = await read_json(request, Speech)
-        return await render_speech(speech, request.headers.get("accept-encoding", ""))
+        return await render_speech(speech, request.headers.get("accept-encoding", ""), request)
 
-    async def render_speech(speech, accept_encoding=""):
+    async def render_speech(speech, accept_encoding="", request=None):
         _, current = await asyncio.to_thread(admin.settings)
         shared_voice = current.voice or config.shared_voice
         voice = shared_voice or speech.voice or config.default_voice
@@ -352,8 +370,9 @@ def create_app(config=None, recognizer=None, synthesizer=None, router=None, ligh
         audio, delivery_headers = await asyncio.to_thread(encode_wav, audio, accept_encoding)
         encoded = time.perf_counter()
         if text:
-            app.state.performance.append({"stage": "Synthesis", "host": "ASTRA-CORE",
-                                          "ms": round((time.perf_counter()-start)*1000), "at": time.time(),
+            origin = await speech_origin(request) if request else {}
+            app.state.performance.append({**origin, "stage": "Synthesis", "host": "ASTRA-CORE",
+                                          "ms": round((encoded-start)*1000), "at": time.time(),
                                           "timings": {"tts_generation_ms": round((synthesized-start)*1000,3),
                                                       "audio_encode_ms": round((encoded-synthesized)*1000,3),
                                                       "audio_raw_bytes": raw_bytes, "audio_wire_bytes": len(audio)}})

@@ -111,6 +111,8 @@ def is_discovery(text, previous):
         value,
     )
     clarification = previous and previous.get("disambiguation") and re.fullmatch(r"(?:the )?\d{4}(?: one)?", value)
+    if previous and re.fullmatch(r"(?:tell me (?:more )?about|show (?:me )?details (?:for|about)) (?:it|that (?:movie|show|film|one))|play another one", value):
+        return True
     return bool(literal_search(text) or directed or followup or clarification or re.search(subject, value) and re.search(intent, value))
 
 
@@ -308,7 +310,17 @@ async def _discover(tools, text, previous, request_id, terminal, digest, facts):
         play = clarification == "play"
         action = clarification
     try:
-        lookup = literal_search(value)
+        if previous and lower == "play another one":
+            others = [item for item in results if item.get("id") != (previous.get("selected") or {}).get("id")]
+            if not previous.get("selected") or len(others) != 1:
+                return tools.result("Which other title should I play?", "cinema", "clarification_required", items=results)
+            selected = others[0]
+        elif previous and re.fullmatch(r"(?:tell me (?:more )?about|show (?:me )?details (?:for|about)) (?:it|that (?:movie|show|film|one))", lower):
+            selected = previous.get("selected") or (results[0] if len(results)==1 else None)
+            if not selected:
+                return tools.result("Which title do you mean?", "cinema", "clarification_required", items=results)
+            action = "details"
+        lookup = None if selected else literal_search(value)
         if lookup:
             title, kind = lookup
             year_query = re.fullmatch(r"(.+?)\s+\(?(\d{4})\)?", title)
@@ -322,7 +334,9 @@ async def _discover(tools, text, previous, request_id, terminal, digest, facts):
             return tools.result("Matching Plex titles: " + "; ".join(f"{item['name']} ({item.get('year') or 'year unknown'})" for item in found[:5]) if found else "No matching Plex titles were found in the results checked.",
                                 "cinema", "succeeded" if found else "no_matches", items=found[:5], query=value,
                                 more=False, limited=bool(page["more"] or len(found)>5), method="plex_search")
-        if clarification and year:
+        if selected:
+            pass  # Resolved only from the current server result set.
+        elif clarification and year:
             exact = [item for item in results if item["year"] == int(year[1])]
             if len(exact) != 1:
                 return tools.result("That year does not identify one title. Choose an item or say its full title.",

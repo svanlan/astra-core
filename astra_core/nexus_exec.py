@@ -91,6 +91,19 @@ def _validate_config_syntax(fmt: str, content: str) -> tuple[bool, str]:
 def install_nexus_exec(app, store, headers, read_json, ApiError, check_origin, require_admin, identity, infrastructure):
     """Install Checkpoint 4 Config Editor (Diff/Rollback), Operational Workflows, Notifications & Tablet Command Polling."""
 
+    # Correlate a single authenticated response. Never infer playback from a screen name.
+    pending_media = {}
+    async def current_media(tid):
+        key = "tcmd_" + uuid4().hex[:12]
+        future = asyncio.get_running_loop().create_future()
+        pending_media[(tid,key)] = future
+        try:
+            await asyncio.to_thread(app.state.relay.command, tid, "get_state", {}, command_id=key)
+            return await asyncio.wait_for(future, timeout=5)
+        finally:
+            pending_media.pop((tid,key),None)
+    app.state.current_media = current_media
+
     # Register an isolated fixture file in /var/lib/astra (or db parent) for safe verified edit/rollback testing
     fixture_path = store.path.parent / "nexus-config-fixture.yaml"
     if not fixture_path.exists():
@@ -353,6 +366,10 @@ def install_nexus_exec(app, store, headers, read_json, ApiError, check_origin, r
         ok = await asyncio.to_thread(_ack)
         if not ok:
             raise ApiError(404, "command_not_found", "Command not found, expired, or already completed.")
+        waiter = pending_media.get((terminal_id,command_id))
+        if waiter is not None and not waiter.done():
+            state = body.applied_state or {}
+            waiter.set_result(state.get("media") if body.status=="succeeded" and state.get("operating_mode")=="standard" else None)
         return JSONResponse({"ok": True, "command_id": command_id, "status": body.status}, headers={"Cache-Control": "no-store"})
 
     @app.get("/v1/terminals/settings", include_in_schema=False)

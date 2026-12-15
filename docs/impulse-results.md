@@ -1,4 +1,16 @@
-# IMPULSE stopped — restoration requested
+# IMPULSE production baseline
+
+Core builds on 19ab7e8 and the HORIZON and JUNIOR main checkpoint. Android build 138 remains on both terminals. No APK is required for this release.
+
+* Qwen3 4B keeps the stable prompt prefix, selective context, primary residency and configured fallback. Bella, capture, endpointing, keyword cancellation and one-chunk prefetch are unchanged. The router now propagates spoken completion to streaming providers.
+* Cinema references and timers survive intervening clock queries. Current media needs an authenticated, matching terminal reply. A screen selection alone cannot establish playback. Download summaries use the live queue and require the adult profile.
+* Search, history, handoffs, confirmations and terminal facts are scoped by profile. Untagged legacy transcripts and terminal facts are retained in storage and excluded from automatic use. Explicitly shared household Knowledge Center entries keep their existing permissions. JUNIOR conversation is local and separate from household history.
+* NEXUS averages inference turns separately. Stage details include authenticated speech attribution, tool outcomes, knowledge counts and server stream cleanup. These do not measure physical playback onset, end-to-end audible latency or time from a spoken stop.
+* Physical acceptance remains open for speaker feedback, silent interruption, natural pacing and follow-ups during real playback. Android only requests acoustic echo cancellation in communication mode when supported. No new acoustic processing was enabled.
+
+## Historical record
+
+### Build 99 withdrawal
 
 Build 99 is withdrawn from further development. Its source/APK are preserved in `build/impulse-preserved`. The prior voice pipeline is restored in source; forward recovery build 100 preserves Android data and downgrade restrictions. Only IMPULSE code is removed; concurrent NEXUS work is retained. Deployment results are recorded after verification.
 

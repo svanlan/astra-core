@@ -320,6 +320,8 @@ def install_downloads_routes(app, identity, vault=None):
         except (httpx.HTTPError, ValueError, KeyError, TypeError, IndexError):
             return 502, {"ok": False, "message": f"Failed to add {body.title} to {service.title()}."}
 
+    app.state.download_status = get_status
+
     @app.get("/v1/downloads/status")
     async def downloads_status(request: Request):
         await identity(request)

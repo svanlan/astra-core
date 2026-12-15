@@ -314,7 +314,7 @@ class Router:
         async def emit(text, provider):
             nonlocal emitted
             emitted = True
-            await on_chunk(text, provider)
+            return await on_chunk(text, provider)
         policy_context = cloud_context if cloud_context is not None else context
         routes = list(self.policy(preferences, text, allow_cloud, policy_context))
         for index, route in enumerate(routes):

@@ -13,6 +13,7 @@
 from __future__ import annotations
 
 import asyncio
+import threading
 from datetime import datetime, timezone
 import json
 import re
@@ -73,6 +74,7 @@ class MemoryJobEngine:
     def __init__(self, db_path, knowledge_store):
         self.db_path = db_path
         self.ks = knowledge_store
+        self._writes = threading.Lock()
         self._wake = asyncio.Event()
         self._worker_task: asyncio.Task | None = None
         self._init_schema()
@@ -158,7 +160,8 @@ class MemoryJobEngine:
         if mf:
             target = mf.group(1).strip().rstrip(".!?")
             if len(target) >= 3:
-                removed = self._forget_immediately(target, profile)
+                with self._writes:
+                    removed = self._forget_immediately(target, profile)
                 if removed is None:
                     return {"ack":"Which specific saved fact should I forget?", "kind":"clarify", "job_id":""}
                 jid = f"mjob_{uuid4().hex[:10]}"
@@ -227,6 +230,16 @@ class MemoryJobEngine:
         matches = [e for e in self.ks.list_entries(include_archived=False)
                    if e.get("source") == "conversation-async" and e["access_scope"] == scope
                    and wanted <= terms(e["title"] + " " + e["content"])]
+        with self._connect() as db:
+            queued = [r["id"] for r in db.execute(
+                "SELECT id,resolved_text FROM memory_jobs WHERE profile=? AND kind='remember' AND status IN ('pending','retrying')",
+                (profile,)) if wanted <= terms(r["resolved_text"])]
+            if queued:
+                if matches or len(queued)>1:
+                    return None
+                changed = db.execute("UPDATE memory_jobs SET status='cancelled' WHERE id=? AND status IN ('pending','retrying')",
+                                     (queued[0],)).rowcount
+                return queued if changed else None
         if len(matches) > 1:
             return None
         if not matches:
@@ -295,11 +308,15 @@ class MemoryJobEngine:
         }
 
     def process_one_job(self, job_id: str | None = None) -> dict[str, Any] | None:
-        """Synchronously processes the next pending job (called by background worker or tests)."""
+        with self._writes:
+            return self._process_locked(job_id)
+
+    def _process_locked(self, job_id):
         t0 = time.perf_counter()
         with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
             if job_id:
-                row = db.execute("SELECT * FROM memory_jobs WHERE id=?", (job_id,)).fetchone()
+                row = db.execute("SELECT * FROM memory_jobs WHERE status IN ('pending','retrying') AND id=?", (job_id,)).fetchone()
             else:
                 row = db.execute("SELECT * FROM memory_jobs WHERE status IN ('pending','retrying') ORDER BY created_at ASC, rowid ASC LIMIT 1").fetchone()
             if not row:
