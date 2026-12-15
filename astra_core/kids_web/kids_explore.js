@@ -19,7 +19,11 @@
       if (ac.state === "suspended") ac.resume().catch(() => {});
       const now = ac.currentTime;
       const o = ac.createOscillator(), g = ac.createGain();
-      if (kind === "sonar") {
+      if(kind.startsWith("note")){
+        o.frequency.value=[392,494,587,784][Number(kind.slice(-1))];
+        g.gain.setValueAtTime(.11,now);g.gain.exponentialRampToValueAtTime(.001,now+.38);
+        o.connect(g);g.connect(ac.destination);o.start(now);o.stop(now+.4);
+      }else if (kind === "sonar") {
         o.type = "sine"; o.frequency.setValueAtTime(1040, now); o.frequency.exponentialRampToValueAtTime(620, now + 0.55);
         g.gain.setValueAtTime(0.18, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.58);
         o.connect(g); g.connect(ac.destination); o.start(now); o.stop(now + 0.60);
@@ -43,12 +47,14 @@
     const el = K().el;
     let activeWorld = null;
     let selectedCreationId = "";
-    let activeMissionId = "";
+
     let paused = false;
     let rafId = 0;
     let cleanupFns = [];
 
     const stopLoop = () => {
+      round++;
+      K().stopSpeech();
       cancelAnimationFrame(rafId);
       rafId = 0;
       cleanupFns.forEach((fn) => { try { fn(); } catch (_) {} });
@@ -70,145 +76,303 @@
       return list[0] || null;
     };
 
-    async function collectDiscovery(worldId, item, onCollected) {
-      if (item.pending || item.discovered || performance.now() < (item.retryAt || 0)) return;
-      item.pending = true;
-      try {
-        const res = await K().api("/kids-api/universe/discover", { method: "POST", body: { world: worldId, item_id: item.id } });
-        if (!active || activeWorld !== worldId) return;
-        playExploreSfx("discover", cfg().sfx_enabled !== false);
-        item.discovered = true;
-        K().toast(`${item.icon} Discovered: ${item.name}!`, 3800);
-        narrate(`${item.name}! ${item.fact}`);
-        if (res.new_achievements && res.new_achievements.length) {
-          for (const a of res.new_achievements) K().toast(`🏆 Achievement Unlocked: ${a.title}! (+${a.bonus_stars} ★)`, 4200);
-        }
-        if (res.award?.is_new) {
-          const m = res.award.mission;
-          K().toast(`🎯 Mission Complete: ${m.title}! (+${res.award.stars_awarded} ★)`, 4200);
-        }
-        K().loadUniverse().catch(() => {});
-        if (onCollected) onCollected(item);
-      } catch (_) {
-        item.retryAt = performance.now() + 5000;
-        if (active) K().toast("Progress could not be saved. Please try again.");
-      } finally { item.pending = false; }
+    const guide = {
+      galactic: ["Star voyage", "Tap a planet, then tap Land. Drive the rover to the glowing rock.", "Star map"],
+      jurassic: ["Dino valley", "Rub a golden dig site to uncover a fossil.", "Fossil pairs"],
+      deep_sea: ["Ocean rescue", "Tap Sonar, then guide your sub to a glowing animal.", "Bubble rescue"],
+      extreme_terrain: ["Canyon rally", "Hold Drive to reach the beacons. Jump for the high ones!", "Ramp jump"],
+      crystal_caverns: ["Crystal caves", "Sweep the light with your finger. Tap a gem twice.", "Crystal music"]
+    };
+    const tiles = Object.keys(guide);
+    const atlas = new Image();
+    atlas.src = "/kids/adventure.jpg";
+    function landscape(ctx,w,h,slot=tiles.indexOf(activeWorld)) {
+      if (!atlas.naturalWidth) {ctx.fillStyle="#112044"; ctx.fillRect(0,0,w,h);return;}
+      const tw=atlas.naturalWidth/2, th=atlas.naturalHeight/3;
+      const scale=Math.max(w/(tw-8),h/(th-8)), sw=w/scale, sh=h/scale;
+      ctx.drawImage(atlas,(slot%2+.5)*tw-sw/2,(Math.floor(slot/2)+.5)*th-sh/2,sw,sh,0,0,w,h);
+      ctx.fillStyle="rgba(5,12,30,.22)";ctx.fillRect(0,0,w,h);
     }
-
-    function renderHub() {
-      stopLoop();
-      stage.textContent = "";
-      const u = uniState();
-      const worlds = u.worlds || [];
-      const panel = el("div", { class: "kids-panel" });
-      panel.appendChild(el("div", { class: "panel-head" },
-        el("h2", { class: "panel-title", style: "color:#93C5FD" }, "🧭 EXPLORE — ADVENTURE WORLDS"),
-        el("div", { style: "flex:1" }),
-        el("span", { class: "pill-btn active", style: "min-height:38px;font-size:13px" }, `🏛️ ${u.stats?.total_discoveries || 0} / ${u.stats?.total_catalog_discoveries || 40} Discoveries`),
-        el("button", { type: "button", class: "pill-btn purple active", style: "min-height:38px;font-size:13px", onClick: () => K().launchExperience({ type: "open_universe", tab: "discoveries" }) }, "🏛️ My Museum")
-      ));
-
-      if (!worlds.length) {
-        panel.appendChild(el("div", { style: "flex:1;display:grid;place-items:center;text-align:center;color:#CBD5F5;font-size:18px" }, "Explore worlds are paused."));
-        stage.appendChild(panel);
-        return;
+    function enamel(ctx,color,y=-28,height=46){
+      const g=ctx.createLinearGradient(0,y,0,y+height);
+      g.addColorStop(0,"#edffff");g.addColorStop(.28,color);g.addColorStop(.65,color);g.addColorStop(1,"#112240");
+      return g;
+    }
+    function shape(ctx,path,fill,edge="#111c38",width=2){
+      const outline=new Path2D(path);
+      ctx.fillStyle=fill;ctx.fill(outline);
+      if(edge){ctx.strokeStyle=edge;ctx.lineWidth=width;ctx.stroke(outline);}
+    }
+    function port(ctx,x,y,r){
+      ctx.save();ctx.translate(x,y);
+      ctx.fillStyle=enamel(ctx,"#29bdff",-r,2*r);
+      ctx.beginPath();ctx.arc(0,0,r,0,Math.PI*2);ctx.fill();
+      ctx.lineWidth=3;ctx.strokeStyle="#132040";ctx.stroke();
+      ctx.fillStyle="white";ctx.beginPath();ctx.arc(-r*.28,-r*.3,r*.22,0,Math.PI*2);ctx.fill();
+      ctx.restore();
+    }
+    function marker(ctx,x,y,tick,r=33) {
+      ctx.save();
+      ctx.translate(x,y);
+      ctx.strokeStyle="#ffe17b";ctx.lineWidth=3;
+      ctx.shadowColor="#ffae15";ctx.shadowBlur=9;
+      ctx.beginPath();ctx.arc(0,0,r+(cfg().reduced_motion?0:3*Math.sin(tick*.07)),0,2*Math.PI);ctx.stroke();
+      ctx.fillStyle="#fff5b6";ctx.beginPath();ctx.moveTo(-9,-r-16);ctx.lineTo(9,-r-16);ctx.lineTo(0,-r-5);ctx.fill();
+      ctx.restore();
+    }
+    const shuffled = list => {
+      const out=list.slice();
+      for(let i=out.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[out[i],out[j]]=[out[j],out[i]];}
+      return out;
+    };
+    const button=(label,fn,cls="")=>el("button",{type:"button",class:"pill-btn "+cls,onClick:fn},label);
+    let practice=false, run=null, round=0, gameLayer, goal, counter, busy=false;
+    const found=()=>run.discoveries.filter(x=>x.discovered).length;
+    function startWorld(w,preview=false) {
+      activeWorld=w.id;
+      practice=preview;
+      run=JSON.parse(JSON.stringify(w));
+      if (preview) {
+        run.discoveries=shuffled(run.discoveries);
+        run.discoveries.forEach(d=>d.discovered=false);
+      } else {
+        K().api("/kids-api/universe/progress",{method:"POST",body:{world:w.id}}).catch(()=>{});
       }
-
-      panel.appendChild(el("div", { class: "scroll-grid", style: "grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px" },
-        ...worlds.map((w) => {
-          const pct = Math.round(((w.discovered_count || 0) / Math.max(1, (w.discoveries || []).length)) * 100);
-          return el("button", {
-            type: "button", class: "media-card",
-            style: `min-height:200px;background:linear-gradient(155deg,${w.color1},${w.color2});border:2.2px solid ${w.rim};align-items:center;justify-content:center;text-align:center;gap:6px;padding:16px`,
-            onClick: () => {
-              activeWorld = w.id;
-              activeMissionId = (w.missions || []).find((m) => !m.completed)?.id || "";
-              paused = false;
-              K().api("/kids-api/universe/progress", { method: "POST", body: { world: w.id } }).catch(() => {});
-              renderWorld();
-            },
-          },
-            el("div", { style: "font-size:52px;line-height:1" }, w.icon),
-            el("div", { style: "font-size:20px;font-weight:900" }, w.title),
-            el("div", { style: "font-size:12px;color:#E2E8F0;line-height:1.35" }, w.subtitle),
-            el("div", { style: "margin-top:4px;font-size:12px;font-weight:900;color:#FEF08A" }, `★ ${w.discovered_count || 0}/${(w.discoveries || []).length} Found (${pct}%) · 🎯 ${w.completed_missions_count || 0}/${(w.missions || []).length} Missions`)
-          );
-        })
-      ));
-      stage.appendChild(panel);
+      renderWorld();
+    }
+    function renderHub(){
+      stopLoop();
+      activeWorld=null;
+      const worlds=uniState().worlds;
+      const panel=el("div",{class:"kids-panel adventure"});
+      const head=el("div",{class:"panel-head"}, el("h2",{class:"panel-title"},"Explore"),
+        button(practice?"Practice on · Exit":"Practice",()=>{practice=!practice;renderHub();},practice?"amber":""),
+        button("Museum",()=>K().launchExperience({type:"open_universe",tab:"discoveries"}),"purple active"));
+      const grid=el("div",{class:"exp-grid"});
+      panel.append(head,el("strong",{class:"exp-tip"},!worlds.length?"Explore is paused.":practice?
+        "Practice starts fresh. No stars or discoveries are saved.":"Choose a world. Follow the gold rings to find all 8 treasures."),grid);
+      for (const w of worlds) {
+        const i=tiles.indexOf(w.id), n=w.discoveries.filter(d=>d.discovered).length;
+        const replay=n===w.discoveries.length;
+        const card=el("button",{class:"exp-card",type:"button",onClick:()=>{
+          selectedCreationId="";startWorld(w,practice||replay);
+        }},el("small",{},practice?"Practice":replay?"Replay":n?"Continue":"Start"),
+          el("strong",{},guide[w.id][0]),el("span",{},guide[w.id][2]+"   ·   "+(practice?0:n)+"/"+w.discoveries.length));
+        card.style.setProperty("--position", (i%2)*100+"% "+Math.floor(i/2)*50+"%");
+        grid.appendChild(card);
+      }
+      if(worlds.length) grid.appendChild(el("button",{class:"exp-card",type:"button",style:"--position:100% 100%",
+        onClick:()=>startWorld(worlds[Math.floor(Math.random()*worlds.length)],true)},
+        el("small",{},"Practice"),el("strong",{},"Surprise me"),el("span",{},"Random world · Fresh map")));
+      stage.replaceChildren(panel);
     }
 
-    function renderWorld() {
+    function showRound(item,win){
+      paused=true;
+      const level=found(), size=Math.min(6,3+Math.floor(level/2));
+      const title=el("strong",{}), status=el("span",{}), field=el("div",{class:"exp-field"});
+      const layer=gameLayer;
+      layer.replaceChildren(el("div",{class:"exp-task"},title,status),field);
+      layer.hidden=false;
+      function done(){
+        if(!field.isConnected)return;
+        field.replaceChildren();
+        title.textContent="Treasure found!";
+        status.textContent=item.name;
+        win();
+      }
+      function play(label){
+        title.textContent=label;
+        narrate(label);
+      }
+      function pad(label,fn){
+        const b=button(label,fn,"exp-pad");
+        field.appendChild(b);
+        return b;
+      }
+      function progress(n,total){status.textContent=n+" / "+total;}
+      if(activeWorld==="galactic"){
+        play("Join the stars in number order.");
+        const total=size+2, path=shuffled(Array.from({length:total},(_,i)=>i));
+        let step=0;
+        progress(0,total);
+        const links=el("canvas",{width:1000,height:400,style:"position:absolute;inset:0;width:100%;height:100%"});
+        field.appendChild(links);
+        const pen=links.getContext("2d"); pen.strokeStyle="#fff1a8";pen.lineWidth=6;
+        path.forEach((k,i)=>{
+          const x=11+(k%4)*26, y=(k<4?26:74)+Math.random()*10-5;
+          const b=pad(String(i+1),()=>{
+            if(step!==i){title.textContent="Tap star "+(step+1)+" next.";return;}
+            if(step)pen.lineTo(x*10,y*4);else pen.moveTo(x*10,y*4);
+            pen.stroke();b.disabled=true;b.textContent="★";progress(++step,total);
+            if(step===total)done();
+          });
+          b.style.cssText="position:absolute;left:"+x+"%;top:"+y+"%;transform:translate(-50%,-50%);border-radius:100%";
+        });
+      } else if(activeWorld==="jurassic"){
+        play("Flip the stones to match fossil pairs.");
+        const deck=["🐚","🦴","🦕","🥚","🐾","🌿"].slice(0,size);
+        let first=null, lock=false, pairs=0;
+        progress(0,size);
+        field.classList.add("exp-pairs");
+        field.style.gridTemplateColumns="repeat("+(size<4?3:4)+",1fr)";
+        for(const icon of shuffled(deck.concat(deck))){
+          const b=pad("?",()=>{
+            if(lock||b===first)return;
+            b.textContent=icon;
+            if(!first){first=b;return;}
+            if(first.textContent===icon){
+              first.disabled=b.disabled=true;first=null;progress(++pairs,size);
+              if(pairs===size)done();
+            }else{
+              lock=true;
+              setTimeout(()=>{first.textContent=b.textContent="?";first=null;lock=false;},740);
+            }
+          });
+        }
+      } else if(activeWorld==="deep_sea"){
+        play("Free the animals. Tap the bubble I show you.");
+        const animals=shuffled(["🐠","🐢","🐙","🐬","🦀","🐡","🐳"]).slice(0,size);
+        const order=shuffled(animals);let index=0;
+        function next(){ status.textContent=order[index]+"  "+(index+1)+" / "+size; }
+        next();
+        for(const icon of animals){
+          const b=pad(icon,()=>{
+            if(icon!==order[index]){title.textContent="Look for "+order[index];return;}
+            b.disabled=true;b.textContent="✓";title.textContent="Rescued! Find the next one.";
+            if(++index===size)done();else next();
+          });
+          b.classList.add("exp-bubble");
+          if(!cfg().reduced_motion)b.style.animationDelay=(-3*Math.random())+"s";
+        }
+      } else if(activeWorld==="extreme_terrain"){
+        const aim=cfg().reduced_motion;
+        play(aim?"Tap the gold flag.":"Tap Jump when the car reaches gold.");
+        let score=0, fraction=.5, left=.35, width=.36-level*.019;
+        const strip=el("div",{class:"exp-track"});
+        const zone=el("div",{class:"exp-zone"},"⚑"), car=el("div",{class:"exp-car"},"🏎️");
+        function ramp(){
+          left=.07+Math.random()*(.86-width);
+          zone.style.left=left*100+"%";zone.style.width=width*100+"%";
+          progress(score,size);
+        }
+        function jump(){
+          if(!aim&&(fraction<left-.025||fraction>left+width+.025)){title.textContent="Try again when the car is on gold.";return;}
+          if(++score===size){done();return;}
+          title.textContent="Landed!";ramp();
+        }
+        strip.append(zone,car);field.appendChild(strip);ramp();
+        if(aim){zone.onclick=jump;car.hidden=true;}
+        else{
+          const move=t=>{
+            if(!strip.isConnected)return;
+            fraction=.5+.46*Math.sin(t*(.0018+level*.00012));
+            car.style.left=fraction*100+"%";
+            requestAnimationFrame(move);
+          };
+          requestAnimationFrame(move);pad("Jump",jump);
+        }
+      } else {
+        play("Watch the crystals. Repeat the pattern.");
+        const notes=["◆","▲","●","■"];
+        const tune=Array.from({length:size},()=>Math.floor(Math.random()*4));
+        let index=0, listening=false;
+        const pads=notes.map((note,i)=>{
+          const b=pad(note,()=>{
+            if(!listening)return;
+            if(tune[index]!==i){title.textContent="Try that tune again.";show();return;}
+            flash(i);progress(++index,size);
+            if(index===size)done();
+          });
+          b.style.background=["#a22aac","#076ca7","#c36116","#037456"][i];return b;
+        });
+        function flash(i){
+          const b=pads[i];b.classList.add("lit");
+          if(cfg().sfx_enabled)playExploreSfx("note"+i);
+          setTimeout(()=>b.classList.remove("lit"),390);
+        }
+        const repeat=pad("Replay",()=>{if(listening)show();});
+        function show(){
+          listening=false;index=0;repeat.disabled=true;status.textContent="Watch";
+          tune.forEach((note,i)=>setTimeout(()=>{if(field.isConnected)flash(note);},500+i*660));
+          setTimeout(()=>{listening=true;repeat.disabled=false;status.textContent="Your turn";},500+size*660);
+        }
+        show();
+      }
+    }
+
+    function collectDiscovery(worldId,item,onCollected){
+      if(busy || paused || item.discovered)return;
+      busy=true;
+      const session=round;
+      const layer=gameLayer;
+      showRound(item,async function finish(){
+        if(!active || session!==round)return;
+        let reward="";
+        if(!practice){
+          try{
+            const res=await K().api("/kids-api/universe/discover",{method:"POST",body:{world:worldId,item_id:item.id}});
+            if(res.award?.is_new) reward=" · +"+res.award.stars_awarded+" stars";
+            K().loadUniverse().catch(()=>{});
+          }catch(_){
+            if(active && session===round)layer.replaceChildren(el("strong",{},"Couldn’t save this find."),button("Retry",finish,"amber"));
+            return;
+          }
+        }
+        if(!active||session!==round)return;
+        if(!practice){
+          const saved=getWorld(worldId)?.discoveries.find(d=>d.id===item.id);
+          if(saved)saved.discovered=true;
+        }
+        item.discovered=true;
+        run.discoveries.find(d=>d.id===item.id).discovered=true;
+        const count=found(), all=count===run.discoveries.length;
+        counter.textContent=count+" / "+run.discoveries.length;
+        if(onCollected)onCollected(item);
+        playExploreSfx("discover",cfg().sfx_enabled);
+        narrate(item.name+". "+item.fact);
+        const resume=()=>{layer.hidden=true;paused=false;busy=false;goal.textContent=guide[worldId][1];};
+        layer.replaceChildren(el("strong",{style:"color:#ffde83"},(all?"World complete!":counter.textContent+" found")+reward),
+          el("strong",{},item.name),el("span",{style:"max-width:560px;font-size:18px"},item.fact),
+          el("div",{class:"exp-row"},button("Worlds",renderHub),all?
+            button("Play again",()=>startWorld(getWorld(worldId),true),"amber"):
+            button("Keep exploring",resume,"green")));
+      });
+    }
+
+    function renderWorld(){
       stopLoop();
-      stage.textContent = "";
-      const wobj = getWorld(activeWorld);
-      if (!wobj) { activeWorld = null; renderHub(); return; }
-      const panel = el("div", { class: "kids-panel", style: "gap:8px" });
-
-      // Mission banner & creation picker strip
-      const compat = creationsByKinds(wobj.compatible_kinds || []);
-      const curCreation = pickCreation(wobj.compatible_kinds || []);
-      const activeMission = (wobj.missions || []).find((m) => m.id === activeMissionId) || null;
-
-      const missionPill = el("button", {
-        type: "button", class: "pill-btn amber", style: "min-height:38px;padding:4px 14px;font-size:13px",
-        onClick: () => {
-          const ms = wobj.missions || [];
-          if (!ms.length) return;
-          const idx = ms.findIndex((m) => m.id === activeMissionId);
-          const next = idx < 0 ? ms[0] : (idx + 1 < ms.length ? ms[idx + 1] : null);
-          activeMissionId = next ? next.id : "";
-          if (next) narrate(`Mission: ${next.title}. ${next.goal}`);
-          else narrate("Free Explore mode! Go anywhere you like!");
-          renderWorld();
-        },
-      }, activeMission ? `🎯 ${activeMission.title}${activeMission.completed ? " ✓" : ""}` : "🧭 Free Explore (Tap for Mission)");
-
-      const pauseOverlay = el("div", {
-        style: "position:absolute;inset:0;z-index:20;background:rgba(6,10,26,0.86);display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;padding:20px",
-      },
-        el("h2", { style: "margin:0;font-size:28px;color:#FEF08A" }, `⏸ ${wobj.title} Paused`),
-        activeMission ? el("p", { style: "margin:0;max-width:440px;color:#BAE6FD;font-size:16px" }, `Current Mission: ${activeMission.goal}`) : null,
-        el("div", { style: "display:flex;gap:12px;flex-wrap:wrap;justify-content:center" },
-          el("button", { type: "button", class: "pill-btn green", style: "min-height:52px;font-size:18px", onClick: () => { paused = false; pauseOverlay.style.display = "none"; } }, "▶ Resume Adventure"),
-          el("button", { type: "button", class: "pill-btn red active", style: "min-height:52px;font-size:18px", onClick: () => { activeWorld = null; renderHub(); } }, "← Exit to Explore Hub")
-        )
-      );
-
-      const header = el("div", { class: "panel-head", style: "gap:6px" },
-        el("button", { type: "button", class: "pill-btn", style: "min-height:38px;padding:4px 12px;font-size:13px", onClick: () => { activeWorld = null; renderHub(); } }, "← Worlds"),
-        el("h2", { class: "panel-title", style: `color:${wobj.rim};font-size:19px` }, `${wobj.icon} ${wobj.title}`),
-        missionPill,
-        el("div", { style: "flex:1" }),
-        compat.length ? el("button", {
-          type: "button", class: "pill-btn purple active", style: "min-height:38px;padding:4px 12px;font-size:13px",
-          onClick: () => {
-            const idx = compat.findIndex((c) => c.id === (curCreation ? curCreation.id : ""));
-            selectedCreationId = compat[(idx + 1) % compat.length].id;
-            K().toast(`Switched to: ${compat[(idx + 1) % compat.length].name}!`);
-            renderWorld();
-          },
-        }, `✨ ${curCreation ? curCreation.name : "Custom"} ↻`) : null,
-        el("button", { type: "button", class: "pill-btn", style: "min-height:38px;padding:4px 12px;font-size:13px", onClick: () => { paused = !paused; pauseOverlay.style.display = paused ? "flex" : "none"; } }, "⏸ Pause")
-      );
-      panel.appendChild(header);
-
-      const factBar = el("div", { style: "padding:8px 14px;border-radius:14px;background:rgba(14,165,233,0.18);border:1.5px solid rgba(56,189,248,0.45);font-size:14px;font-weight:800;color:#E0F2FE;display:flex;align-items:center;gap:10px;flex-shrink:0" },
-        el("span", { style: "flex:1" }, activeMission ? `🎯 ${activeMission.goal}` : `✨ Tap or drag to explore ${wobj.title}! Discover all ${(wobj.discoveries || []).length} wonders!`)
-      );
-      const setFact = (txt) => { factBar.firstChild.textContent = txt; };
-      panel.appendChild(factBar);
-
-      const wrap = el("div", { class: "canvas-stage", style: "position:relative;flex:1;min-height:0;overflow:hidden" });
-      const canvas = el("canvas", { style: "touch-action:none;width:100%;height:100%;display:block" });
-      wrap.appendChild(canvas);
-      wrap.appendChild(pauseOverlay);
-      panel.appendChild(wrap);
-
-      const controlsBar = el("div", { style: "display:flex;gap:10px;flex-shrink:0;flex-wrap:wrap;align-items:center" });
-      panel.appendChild(controlsBar);
-      stage.appendChild(panel);
-
+      paused=false;busy=false;
+      const wobj=run;
+      const compat=creationsByKinds(wobj.compatible_kinds||[]);
+      const curCreation=pickCreation(wobj.compatible_kinds||[]);
+      const [title,tip]=guide[activeWorld];
+      const panel=el("div",{class:"kids-panel adventure",style:"gap:8px"});
+      counter=el("strong",{},found()+" / "+wobj.discoveries.length);
+      const header=el("div",{class:"panel-head"},
+        button("‹ Worlds",renderHub),el("strong",{class:"exp-title"},title),counter,
+        compat.length>1?button("Switch design",()=>{
+          selectedCreationId=compat[(compat.indexOf(curCreation)+1)%compat.length].id;renderWorld();
+        }):null,
+        button(practice?"Restart practice":"Play from start",()=>startWorld(getWorld(activeWorld),true),"amber"),
+        button("Pause",()=>{
+          if(busy)return;
+          paused=true;gameLayer.hidden=false;
+          gameLayer.replaceChildren(el("strong",{},tip),button("Resume",()=>{paused=false;gameLayer.hidden=true;},"green"));
+        }));
+      goal=el("div",{class:"exp-tip"},tip);
+      const setFact=txt=>{goal.textContent=txt;};
+      gameLayer=el("div",{class:"exp-layer"});
+      gameLayer.hidden=true;
+      const canvas=el("canvas",{style:"touch-action:none;width:100%;height:100%;display:block"});
+      const controlsBar=el("div",{class:"exp-controls"});
+      for(const event of ["touchstart","mousedown","click"])controlsBar.addEventListener(event,e=>{
+        if(busy||paused){e.preventDefault();e.stopPropagation();}
+      },{capture:true,passive:false});
+      panel.append(header,goal,el("div",{class:"canvas-stage"},canvas,gameLayer),controlsBar);
+      stage.replaceChildren(panel);
+      if(found()===wobj.discoveries.length){startWorld(getWorld(activeWorld),true);return;}
+      narrate(tip);
       // Mount the specific playable world engine!
       if (activeWorld === "galactic") mountGalactic(wobj, curCreation, canvas, controlsBar, setFact);
       else if (activeWorld === "jurassic") mountJurassic(wobj, curCreation, canvas, controlsBar, setFact);
@@ -222,8 +386,8 @@
       const rp = (rocketCreation && rocketCreation.params) || { nose: "pointed", boosters: "twin", body: "#E2E8F0", accent: "#EF4444", flame: "cyan" };
       const nodes = (wobj.discoveries || []).map((d, i) => ({
         ...d,
-        nx: 0.14 + ((i * 0.23 + 0.08) % 0.76),
-        ny: 0.20 + (i % 3) * 0.27,
+        nx: .125+(i%4)*.25,
+        ny: .28+Math.floor(i/4)*.42,
         r: 28 + (i % 3) * 8,
         col: ["#EF4444", "#FDE047", "#38BDF8", "#F97316", "#FBBF24", "#67E8F9", "#CBD5E1", "#C084FC"][i % 8],
       }));
@@ -236,7 +400,7 @@
         type: "button", class: "pill-btn green", style: "flex:1;min-height:50px;font-size:17px",
         onClick: () => {
           if (mode === "surface") {
-            mode = "space"; landedNode = null; playExploreSfx("boost", cfg().sfx_enabled !== false);
+            mode = "space"; landedNode = null; setFact(guide.galactic[1]); playExploreSfx("boost", cfg().sfx_enabled !== false);
             narrate("Blasting back into deep space!");
             landBtn.textContent = "🛬 Fly Near a Planet to Land";
             return;
@@ -278,7 +442,7 @@
       cleanupFns.push(() => window.removeEventListener("mouseup", onUp));
 
       const loop = () => {
-        if (!paused) {
+        if (!paused && !busy) {
           const w = Math.max(320, canvas.clientWidth || 760), h = Math.max(240, canvas.clientHeight || 380);
           if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
           const ctx = canvas.getContext("2d");
@@ -287,9 +451,7 @@
 
           if (mode === "surface" && landedNode) {
             // Planetary Surface Exploration!
-            const sky = ctx.createLinearGradient(0, 0, 0, h);
-            sky.addColorStop(0, "#040718"); sky.addColorStop(0.62, landedNode.col); sky.addColorStop(1, "#1E293B");
-            ctx.fillStyle = sky; ctx.fillRect(0, 0, w, h);
+            landscape(ctx,w,h,5);
             const gY = h * 0.72;
             ctx.fillStyle = "rgba(15,23,42,0.75)";
             ctx.beginPath(); ctx.moveTo(0, gY);
@@ -318,11 +480,11 @@
             ctx.restore();
 
             if (!landedNode.discovered && Math.abs(roverX - beaconX) < 52) {
-              collectDiscovery("galactic", landedNode, (it) => setFact(`✨ ${it.icon} ${it.name}: ${it.fact}`));
+              collectDiscovery("galactic",landedNode,()=>{mode="space";landedNode=null;});
             }
           } else {
             // Deep Space Flight
-            ctx.fillStyle = "#05091D"; ctx.fillRect(0, 0, w, h);
+            landscape(ctx,w,h);
             ctx.fillStyle = "#FFFFFF";
             for (let s = 0; s < 55; s++) {
               ctx.globalAlpha = 0.35 + 0.65 * Math.abs(Math.sin(tick * 0.04 + s));
@@ -334,14 +496,17 @@
             let nearNode = null;
             for (const n of nodes) {
               const px = n.nx * w, py = n.ny * h;
-              ctx.fillStyle = n.col; ctx.beginPath(); ctx.arc(px, py, n.r, 0, Math.PI * 2); ctx.fill();
+              const planet=ctx.createRadialGradient(px-n.r*.4,py-n.r*.5,1,px,py,n.r);
+              planet.addColorStop(0,"#fff");planet.addColorStop(.39,n.col);planet.addColorStop(1,"#151139");
+              if(!n.discovered)marker(ctx,px,py,tick,n.r+4);
+              ctx.fillStyle=planet;ctx.beginPath(); ctx.arc(px, py, n.r, 0, Math.PI * 2); ctx.fill();
               if (n.id === "gal_saturn_rings") {
                 ctx.strokeStyle = "#FEF08A"; ctx.lineWidth = 4; ctx.beginPath(); ctx.ellipse(px, py, n.r * 1.85, n.r * 0.45, -0.3, 0, Math.PI * 2); ctx.stroke();
               }
               ctx.strokeStyle = n.discovered ? "#4ADE80" : "#FFFFFF"; ctx.lineWidth = n.discovered ? 3.5 : 1.8; ctx.stroke();
               ctx.fillStyle = "#FFFFFF"; ctx.font = "900 12px system-ui"; ctx.textAlign = "center";
-              ctx.fillText((n.discovered ? "✓ " : "") + n.name.split(" ")[0], px, py + n.r + 14);
-              if (Math.hypot(px - rx, py - ry) < n.r + 64) nearNode = n;
+              ctx.shadowBlur=4;ctx.shadowColor="black";ctx.fillText((n.discovered ? "✓ " : "") + n.name.split(" ")[0], px, py + n.r + 14);
+              ctx.shadowBlur=0;if (Math.hypot(px-rx,py-ry)<n.r+64 && (!nearNode||Math.hypot(px-rx,py-ry)<Math.hypot(nearNode.nx*w-rx,nearNode.ny*h-ry)))nearNode=n;
             }
             landBtn.textContent = nearNode ? `🛬 LAND ON ${nearNode.name.toUpperCase()}!` : "🛬 Fly Near a Planet to Land";
 
@@ -353,9 +518,11 @@
             if (rp.boosters && rp.boosters !== "none") {
               ctx.fillStyle = "#CBD5E1"; ctx.fillRect(-24, 0, 9, 26); ctx.fillRect(15, 0, 9, 26);
             }
-            ctx.fillStyle = rp.body || "#E2E8F0"; ctx.fillRect(-14, -18, 28, 42);
-            ctx.fillStyle = rp.accent || "#EF4444"; ctx.beginPath(); ctx.moveTo(-14, -18); ctx.lineTo(0, -40); ctx.lineTo(14, -18); ctx.closePath(); ctx.fill();
-            ctx.fillStyle = "#38BDF8"; ctx.beginPath(); ctx.arc(0, -2, 7, 0, Math.PI * 2); ctx.fill();
+            shape(ctx,"M-10 -4 L-30 13 L-31 30 L0 17 L31 30 L30 13 L10 -4Z",rp.accent);
+            shape(ctx,"M0 -42 Q-22 -19 -12 24 L12 24 Q22 -19 0 -42Z",enamel(ctx,rp.body,-32,60));
+            shape(ctx,"M0 -42 Q-10 -30 -12 -19 Q0 -15 12 -19 Q10 -30 0 -42Z",rp.accent);
+            port(ctx,0,-4,9);
+            ctx.fillStyle=rp.accent;ctx.fillRect(-12,13,24,5);
             ctx.restore();
           }
 
@@ -371,8 +538,8 @@
       const dp = (dinoCreation && dinoCreation.params) || { color: "#22C55E", accent: "#FACC15", backMod: "wings", gear: "shades" };
       const sites = (wobj.discoveries || []).map((d, i) => ({
         ...d,
-        nx: 0.12 + (i * 0.115) % 0.80,
-        ny: 0.56 + (i % 2) * 0.20,
+        nx: 0.1 + i * 0.114,
+        ny: 0.49 + (i % 2) * 0.29,
         digLeft: d.discovered ? 0 : 100,
       }));
       let px = 140, py = 260, tx = 140, ty = 260, digSite = null, roarT = 0, tick = 0, dust = [], dragging = false;
@@ -411,27 +578,21 @@
       cleanupFns.push(() => window.removeEventListener("mouseup", onUp));
 
       const loop = () => {
-        if (!paused) {
+        if (!paused && !busy) {
           const w = Math.max(320, canvas.clientWidth || 760), h = Math.max(240, canvas.clientHeight || 380);
           if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
           const ctx = canvas.getContext("2d");
           tick++; if (roarT > 0) roarT--;
           px += (tx - px) * 0.14; py += (ty - py) * 0.14;
 
-          const sky = ctx.createLinearGradient(0, 0, 0, h);
-          sky.addColorStop(0, "#0B1120"); sky.addColorStop(0.45, "#1E1B4B"); sky.addColorStop(0.55, "#166534"); sky.addColorStop(1, "#052E16");
-          ctx.fillStyle = sky; ctx.fillRect(0, 0, w, h);
-          // Erupting volcano silhouette
-          ctx.fillStyle = "#1E1B4B"; ctx.beginPath(); ctx.moveTo(w * 0.62, h * 0.52); ctx.lineTo(w * 0.78, h * 0.12); ctx.lineTo(w * 0.84, h * 0.12); ctx.lineTo(w, h * 0.52); ctx.closePath(); ctx.fill();
-          ctx.fillStyle = "#F97316"; ctx.beginPath(); ctx.arc(w * 0.81, h * 0.12, 16 + Math.sin(tick * 0.15) * 4, 0, Math.PI * 2); ctx.fill();
-
+          landscape(ctx,w,h);
           // Fossil dig mounds & wild dinos
           for (const s of sites) {
             const sx = s.nx * w, sy = s.ny * h;
             ctx.fillStyle = s.discovered ? "rgba(74,222,128,0.28)" : "rgba(250,204,21,0.26)";
             ctx.beginPath(); ctx.arc(sx, sy, 30, 0, Math.PI * 2); ctx.fill();
             if (!s.discovered) {
-              ctx.fillStyle = "#92400E"; ctx.beginPath(); ctx.ellipse(sx, sy + 6, 26, 16, 0, 0, Math.PI * 2); ctx.fill();
+              marker(ctx,sx,sy,tick);ctx.fillStyle = "#92400E"; ctx.beginPath(); ctx.ellipse(sx, sy + 6, 26, 16, 0, 0, Math.PI * 2); ctx.fill();
               ctx.strokeStyle = "#FDE047"; ctx.lineWidth = 2; ctx.stroke();
               ctx.fillStyle = "#FEF08A"; ctx.font = "900 11px system-ui"; ctx.textAlign = "center";
               ctx.fillText(s.digLeft < 100 ? `⛏️ ${100 - s.digLeft}%` : "⛏️ DIG!", sx, sy - 14);
@@ -444,13 +605,22 @@
           // Jensen's Custom Cyber Dino Companion!
           ctx.save(); ctx.translate(px, py);
           if (tx < px - 4) ctx.scale(-1, 1);
-          if (dp.backMod === "wings") {
-            ctx.fillStyle = dp.accent || "#FACC15"; ctx.beginPath(); ctx.moveTo(-10, -10); ctx.lineTo(-42, -40 + Math.sin(tick * 0.2) * 8); ctx.lineTo(2, -24); ctx.closePath(); ctx.fill();
+          const hide=enamel(ctx,dp.color||"#24c57c",-34,60);
+          const stride=Math.min(1,Math.hypot(px-tx,py-ty)/25)*Math.sin(tick*.34)*8;
+          ctx.fillStyle="#0a15285c";ctx.beginPath();ctx.ellipse(0,25,40,6,0,0,Math.PI*2);ctx.fill();
+          shape(ctx,"M-22 -5 L-34 -21 L-17 -17 L-16 -32 L-2 -20 L8 -34 L12 -13Z",dp.accent||"#f6b13e");
+          for(const side of [-1,1]){
+            ctx.save();ctx.translate(side*(14+stride),0);
+            shape(ctx,"M-8 6 L6 6 L6 17 Q17 17 13 25 L-7 25Z",hide);
+            ctx.restore();
           }
-          ctx.fillStyle = dp.color || "#22C55E"; ctx.strokeStyle = "#FFFFFF"; ctx.lineWidth = 2;
-          ctx.beginPath(); ctx.ellipse(0, 0, 28, 18, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-          ctx.beginPath(); ctx.roundRect(14, -30, 28, 22, 8); ctx.fill(); ctx.stroke();
-          if (dp.gear === "shades") { ctx.fillStyle = "#38BDF8"; ctx.fillRect(24, -24, 14, 6); }
+          shape(ctx,"M-15 -16 Q-32 -2 -58 -13 Q-48 7 -23 9 Q4 31 21 4 L30 -11 L14 -26 Q6 -18 -15 -16Z",hide);
+          shape(ctx,"M-13 4 Q8 9 16 -7 L23 -4 Q14 20 -8 13Z","#f9df91",null);
+          if(dp.backMod==="wings")shape(ctx,"M0 -6 Q-15 -40 -44 -34 L-31 -22 L-39 -18 Q-20 -6 0 -6Z",dp.accent);
+          shape(ctx,"M10 -14 Q0 -44 24 -44 Q38 -44 40 -32 Q57 -33 53 -17 Q49 -4 24 -7 Q17 -5 10 -14Z",hide);
+          port(ctx,24,-29,8);
+          shape(ctx,"M29 -17 Q38 -13 52 -19 Q39 -6 29 -17Z","#fff");
+          if(dp.gear==="shades")shape(ctx,"M11 -35 L37 -34 L33 -23 L18 -23Z","#153252","#8af4ff");
           if (roarT > 0) {
             ctx.fillStyle = "#F97316"; ctx.beginPath(); ctx.moveTo(42, -18); ctx.lineTo(110, -34); ctx.lineTo(110, -2); ctx.closePath(); ctx.fill();
           }
@@ -468,8 +638,8 @@
       const subCfg = Object.assign({ hull: "#FACC15", light: "#38BDF8" }, wobj.progress?.sub_config || {});
       const targets = (wobj.discoveries || []).map((d, i) => ({
         ...d,
-        nx: 0.14 + ((i * 0.21 + 0.05) % 0.76),
-        ny: 0.18 + Math.floor(i / 2) * 0.21,
+        nx: 0.13 + (i%4)*0.245,
+        ny: 0.3 + Math.floor(i/4)*0.4,
         revealed: d.discovered,
       }));
       let sx = 140, sy = 140, tx = 140, ty = 140, sonarR = 0, tick = 0, dragging = false;
@@ -492,7 +662,7 @@
           type: "button", class: `swatch-dot${subCfg.hull === c ? " active" : ""}`, style: `background:${c}`,
           onClick: () => {
             subCfg.hull = c;
-            K().api("/kids-api/universe/progress", { method: "POST", body: { world: "deep_sea", sub_config: subCfg } }).catch(() => {});
+            if (!practice) K().api("/kids-api/universe/progress", { method: "POST", body: { world: "deep_sea", sub_config: subCfg } }).catch(() => {});
           },
         }));
       });
@@ -507,17 +677,14 @@
       cleanupFns.push(() => window.removeEventListener("mouseup", onUp));
 
       const loop = () => {
-        if (!paused) {
+        if (!paused && !busy) {
           const w = Math.max(320, canvas.clientWidth || 760), h = Math.max(240, canvas.clientHeight || 380);
           if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
           const ctx = canvas.getContext("2d");
           tick++;
           sx += (tx - sx) * 0.13; sy += (ty - sy) * 0.13;
 
-          const sea = ctx.createLinearGradient(0, 0, 0, h);
-          sea.addColorStop(0, "#0284C7"); sea.addColorStop(0.45, "#0C4A6E"); sea.addColorStop(0.75, "#082F49"); sea.addColorStop(1, "#020617");
-          ctx.fillStyle = sea; ctx.fillRect(0, 0, w, h);
-
+          landscape(ctx,w,h);
           // Bubbles
           ctx.strokeStyle = "rgba(186,230,253,0.45)"; ctx.lineWidth = 1.5;
           for (const b of bubbles) {
@@ -543,13 +710,14 @@
           for (const t of targets) {
             const x = t.nx * w, y = t.ny * h;
             const dist = Math.hypot(x - sx, y - sy);
-            if (dist < 130) t.revealed = true;
+            if (dist < 85 && !t.revealed) setFact("Tap Sonar to reveal the hidden animal.");
+            if(!t.discovered)marker(ctx,x,y,tick,26);
             if (t.revealed || t.discovered) {
               ctx.fillStyle = t.discovered ? "rgba(74,222,128,0.26)" : "rgba(56,189,248,0.28)";
               ctx.beginPath(); ctx.arc(x, y, 26, 0, Math.PI * 2); ctx.fill();
               ctx.font = "30px system-ui"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
               ctx.fillText(t.icon, x, y);
-              if (!t.discovered && dist < 48) {
+              if (!t.discovered && dist < 44) {
                 collectDiscovery("deep_sea", t, (it) => setFact(`🤿 ${it.icon} ${it.name}: ${it.fact}`));
               }
             } else {
@@ -560,11 +728,12 @@
 
           // Customizable Submarine
           ctx.save(); ctx.translate(sx, sy); ctx.scale(dir, 1);
-          ctx.fillStyle = subCfg.hull; ctx.strokeStyle = "#FFFFFF"; ctx.lineWidth = 2.2;
-          ctx.fillRect(-10, -28, 16, 14);
-          ctx.beginPath(); ctx.ellipse(0, 0, 36, 20, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-          ctx.fillStyle = "#38BDF8"; ctx.beginPath(); ctx.arc(10, -2, 10, 0, Math.PI * 2); ctx.fill();
-          ctx.fillStyle = "#FEF08A"; ctx.fillRect(32, -5, 8, 10);
+          shape(ctx,"M-18 -10 L-16 -25 L3 -25 L11 -12 M-22 1 L-47 -14 L-47 14Z",subCfg.hull);
+          shape(ctx,"M-9 -25 L-9 -34 L4 -34 L4 -30 L-4 -30 L-4 -25Z","#d0eeff");
+          shape(ctx,"M-39 0 Q-29 -25 12 -22 Q40 -21 40 0 Q39 22 11 22 Q-29 23 -39 0Z",enamel(ctx,subCfg.hull,-22,44));
+          port(ctx,13,-1,14);port(ctx,-15,-1,7);
+          ctx.fillStyle="#fff7a5";ctx.fillRect(36,-5,8,10);
+          ctx.fillStyle="#aecde9";ctx.fillRect(-46,-14*Math.cos(tick*.3),5,28*Math.cos(tick*.3));
           ctx.restore();
         }
         rafId = requestAnimationFrame(loop);
@@ -583,7 +752,7 @@
         { k: "canyon", l: "🪨 Canyon", sky1: "#3B0764", sky2: "#EA580C", ground: "#7C2D12", part: "#FDBA74" },
       ];
       let biomeIdx = 0, worldX = 0, speed = 0, carY = 0, carVy = 0, gasDir = 0, tick = 0;
-      const relics = (wobj.discoveries || []).map((d, i) => ({ ...d, wx: 360 + i * 320 }));
+      const relics = (wobj.discoveries || []).map((d, i) => ({ ...d, wx: 360 + i * 710, high: i%2===1 }));
 
       const mkHold = (lbl, cls, onDown, onUpFn) => {
         const b = el("button", { type: "button", class: `pill-btn ${cls}`, style: "flex:1;min-height:52px;font-size:16px" }, lbl);
@@ -607,21 +776,21 @@
       }, "🌍 Biome ↻"));
 
       const loop = () => {
-        if (!paused) {
+        if (!paused && !busy) {
           const w = Math.max(320, canvas.clientWidth || 760), h = Math.max(240, canvas.clientHeight || 380);
           if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
           const ctx = canvas.getContext("2d");
           tick++;
           const b = biomes[biomeIdx];
-          speed = speed * 0.92 + gasDir * 1.15;
-          worldX = Math.max(0, worldX + speed * 4.5);
+          speed = speed * 0.88 + gasDir * .55;
+          worldX = Math.min(relics[relics.length-1].wx+100,Math.max(0,worldX+speed*1.65));
           carY += carVy;
           if (carY > 0 || carVy > 0) carVy -= 0.78;
           if (carY < 0) { carY = 0; carVy = 0; }
 
           const sky = ctx.createLinearGradient(0, 0, 0, h);
           sky.addColorStop(0, b.sky1); sky.addColorStop(0.68, b.sky2); sky.addColorStop(1, b.ground);
-          ctx.fillStyle = sky; ctx.fillRect(0, 0, w, h);
+          landscape(ctx,w,h);ctx.globalAlpha=.21;ctx.fillStyle=sky;ctx.fillRect(0,0,w,h);ctx.globalAlpha=1;
 
           // Weather particles
           if (!cfg().reduced_motion) {
@@ -645,12 +814,17 @@
           for (const r of relics) {
             const sx = r.wx - worldX + carScreenX;
             if (sx < -60 || sx > w + 60) continue;
-            const sy = hillAt(r.wx) - 28;
+            const sy = hillAt(r.wx) - (r.high?108:28);
+            if(!r.discovered)marker(ctx,sx,sy,tick,31);
             ctx.fillStyle = r.discovered ? "rgba(74,222,128,0.28)" : "rgba(250,204,21,0.34)";
             ctx.beginPath(); ctx.arc(sx, sy, 28, 0, Math.PI * 2); ctx.fill();
             ctx.font = "30px system-ui"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
             ctx.fillText(r.icon, sx, sy);
-            if (!r.discovered && Math.abs(sx - carScreenX) < 48) {
+            if(!r.discovered && r.high && carY<18 && sx < carScreenX+45 && sx>carScreenX-20){
+              worldX=r.wx-44;speed=0;setFact("Tap Jump to grab the high beacon!");
+            }
+            if (!r.discovered && Math.abs(sx - carScreenX) < 52 && (!r.high||carY>18)) {
+              speed=0;gasDir=0;
               collectDiscovery("extreme_terrain", r, (it) => setFact(`🏔️ ${it.icon} ${it.name}: ${it.fact}`));
             }
           }
@@ -661,12 +835,19 @@
           const isBig = vp.model === "monster" || vp.wheelStyle === "monster" || (vehCreation && vehCreation.kind === "monster_truck");
           const wr = isBig ? 22 : 14;
           ctx.save(); ctx.translate(carScreenX, gY - wr - carY - 8); ctx.rotate(carY > 4 ? -0.14 : slope);
-          ctx.fillStyle = vp.paint || "#2563EB"; ctx.strokeStyle = "#FFFFFF"; ctx.lineWidth = 2.2;
-          ctx.beginPath(); ctx.roundRect(-48, -26, 96, 26, 10); ctx.fill(); ctx.stroke();
-          ctx.fillStyle = "#0F172A"; ctx.beginPath(); ctx.roundRect(-22, -40, 44, 18, 6); ctx.fill();
-          for (const wx of [-28, 28]) {
-            ctx.fillStyle = "#090D16"; ctx.beginPath(); ctx.arc(wx, 6, wr, 0, Math.PI * 2); ctx.fill();
-            ctx.strokeStyle = vp.glow && vp.glow !== "none" ? vp.glow : "#38BDF8"; ctx.lineWidth = 3; ctx.stroke();
+          const trim=vp.glow && vp.glow!=="none"?vp.glow:"#88edff";
+          shape(ctx,"M-56 -9 L-52 -26 L-25 -28 L-13 -40 L11 -40 L32 -25 L53 -19 L58 -3 L44 4 L-49 4Z",enamel(ctx,vp.paint,-40,44));
+          shape(ctx,"M-19 -28 L-10 -37 L8 -37 L25 -25Z","#173253","#bcf4ff",1);
+          shape(ctx,"M-13 -20 L41 -22 L10 -14 L-5 0Z",vp.accent||"#233050",null);
+          shape(ctx,"M-51 -26 L-55 -35 L-62 -35 L-62 -40 L-37 -40 L-37 -35 L-48 -35 L-44 -26Z","#132547");
+          ctx.fillStyle="#fff8b2";ctx.fillRect(43,-17,11,5);
+          ctx.fillStyle=trim;ctx.fillRect(-25,0,47,3);
+          for (const wx of [-33,34]) {
+            ctx.save();ctx.translate(wx,6);ctx.rotate(worldX/wr);
+            ctx.fillStyle="#070d1b"; ctx.beginPath();ctx.arc(0,0,wr,0,Math.PI*2);ctx.fill();
+            ctx.strokeStyle=trim;ctx.lineWidth=2;ctx.beginPath();ctx.arc(0,0,wr*.68,0,Math.PI*2);ctx.stroke();
+            for(let j=0;j<5;j++){ctx.rotate(Math.PI*.4);ctx.fillStyle="#abc8e8";ctx.fillRect(-1.6,0,3.2,wr*.6);}
+            ctx.restore();
           }
           ctx.restore();
         }
@@ -679,8 +860,8 @@
     function mountCrystalCaverns(wobj, helperCreation, canvas, bar, setFact) {
       const gems = (wobj.discoveries || []).map((d, i) => ({
         ...d,
-        nx: 0.14 + ((i * 0.23 + 0.06) % 0.74),
-        ny: 0.22 + (i % 3) * 0.26,
+        nx: .125+(i%4)*.25,
+        ny: .28+Math.floor(i/4)*.42,
         col: ["#67E8F9", "#4ADE80", "#F87171", "#C084FC", "#FACC15", "#E0F2FE", "#CBD5E1", "#F472B6"][i % 8],
         hits: d.discovered ? 3 : 0,
       }));
@@ -715,20 +896,13 @@
       cleanupFns.push(() => window.removeEventListener("mouseup", onUp));
 
       const loop = () => {
-        if (!paused) {
+        if (!paused && !busy) {
           const w = Math.max(320, canvas.clientWidth || 760), h = Math.max(240, canvas.clientHeight || 380);
           if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
           const ctx = canvas.getContext("2d");
           tick++;
 
-          // Dark cavern rock
-          ctx.fillStyle = "#090616"; ctx.fillRect(0, 0, w, h);
-          // Stalactites
-          ctx.fillStyle = "#1E1B4B";
-          for (let x = 20; x < w; x += 88) {
-            ctx.beginPath(); ctx.moveTo(x - 24, 0); ctx.lineTo(x, 42 + (x % 35)); ctx.lineTo(x + 24, 0); ctx.closePath(); ctx.fill();
-          }
-
+          landscape(ctx,w,h);
           // Flashlight beam radial illumination!
           const beam = ctx.createRadialGradient(lx, ly, 12, lx, ly, 185);
           beam.addColorStop(0, "rgba(254,249,195,0.34)"); beam.addColorStop(0.55, "rgba(168,85,247,0.16)"); beam.addColorStop(1, "rgba(9,6,22,0)");
@@ -739,7 +913,10 @@
             const gx = g.nx * w, gy = g.ny * h;
             const lit = Math.hypot(gx - lx, gy - ly) < 175 || g.discovered;
             ctx.globalAlpha = lit ? 1 : 0.22;
-            ctx.fillStyle = g.col;
+            if(!g.discovered)marker(ctx,gx,gy,tick,27);
+            const facet=ctx.createLinearGradient(gx-18,gy-22,gx+17,gy+24);
+            facet.addColorStop(0,"white");facet.addColorStop(.5,g.col);facet.addColorStop(.51,"white");facet.addColorStop(1,g.col);
+            ctx.fillStyle = facet;
             ctx.beginPath(); ctx.moveTo(gx, gy - 24); ctx.lineTo(gx + 18, gy); ctx.lineTo(gx, gy + 24); ctx.lineTo(gx - 18, gy); ctx.closePath(); ctx.fill();
             ctx.strokeStyle = "#FFFFFF"; ctx.lineWidth = 2; ctx.stroke();
             if (lit) {
@@ -769,15 +946,11 @@
     K().loadUniverse().then(() => {
       if (!active) return;
       const world = getWorld(activeWorld);
-      if (world) {
-        activeMissionId = world.missions.find(m => !m.completed)?.id || "";
-        K().api("/kids-api/universe/progress", {method:"POST", body:{world:world.id}}).catch(()=>{});
-      }
-      if (activeWorld) renderWorld();
+      if (world) startWorld(world);
       else renderHub();
     }).catch(() => { if (active) K().toast("Explore is unavailable."); });
 
-    return () => { active = false; stopLoop(); };
+    return () => { active = false; stopLoop(); stage.textContent=""; };
   }
 
   window.KidsWeb.register("explore", renderExplore);

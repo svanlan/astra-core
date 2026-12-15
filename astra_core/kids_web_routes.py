@@ -42,6 +42,7 @@ KIDS_WEB_ASSETS = {
     "kids_bedtime_bg.jpg": "image/jpeg",
     "kids_garage_bg.jpg": "image/jpeg",
     "kids_launchpad_bg.jpg": "image/jpeg",
+    "adventure.jpg": "image/jpeg",
     "kids_space_bg.jpg": "image/jpeg",
 }
 

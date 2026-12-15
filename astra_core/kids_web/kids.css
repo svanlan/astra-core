@@ -912,3 +912,48 @@ button:active {
   .kids-ask-bar { padding: 0 8px; }
   .bedtime-grid { grid-template-columns: 1fr; }
 }
+
+/* Explore */
+.adventure .panel-head,.exp-controls,.exp-row,.exp-task {
+  display:flex; align-items:center; justify-content:space-between; gap:8px;
+}
+.adventure .panel-head { flex-wrap:wrap }
+.adventure .pill-btn { font-size:15px; min-height:44px; padding:6px 14px; justify-content:center }
+.exp-title { font-size:20px; color:#bfeaff }
+.exp-tip { font-weight:700; font-size:clamp(14px,1.65vw,19px); text-align:center; color:#ffeaad }
+.exp-controls { flex-wrap:wrap }
+.exp-grid {
+  flex:1; min-height:0; display:grid; grid-template-columns:repeat(3,minmax(0,1fr));
+  grid-auto-rows:minmax(145px,1fr); gap:12px; overflow:auto;
+}
+.exp-card {
+  position:relative; isolation:isolate; border:2px solid #8acaff75; border-radius:21px;
+  display:flex;flex-direction:column; gap:5px; padding:14px; align-items:flex-start;
+  background:#081329;overflow:hidden;text-align:left;font:inherit;color:white;
+}
+.exp-card::before,.exp-card::after { content:""; position:absolute; inset:0; z-index:-1 }
+.exp-card::before { background:url(/kids/adventure.jpg) var(--position)/202% 304%; }
+.exp-card::after { background:linear-gradient(transparent 20%,#040f2350 49%,#02081a 100%) }
+.exp-card:active { border-color:#ffcf60; transform:scale(.98) }
+.exp-card strong {font-size:clamp(18px,2.25vw,26px);line-height:1.05;text-shadow:0 2px 6px #000}
+.exp-card span {font-size:13px;color:#daeaff;font-weight:700}
+.exp-card small {margin-bottom:auto; color:#15152c; background:#ffdc80; padding:5px 12px; border-radius:16px; font-weight:900}
+.exp-layer:not([hidden]) {
+  position:absolute;inset:0;z-index:4;display:flex;flex-direction:column;justify-content:center;
+  align-items:center;gap:13px;text-align:center;padding:15px;background:#05122ae3;color:white;
+  font-size:clamp(18px,2.3vw,28px);overflow:auto;
+}
+.exp-task {width:100%;color:#ffe59b;text-align:left}
+.exp-task span {white-space:nowrap}
+.exp-field {position:relative;flex:1;min-height:145px;width:100%;display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap}
+.exp-pairs {display:grid;max-width:540px;gap:7px}
+.exp-field .exp-pad {background:linear-gradient(#435594,#152853);border:2px solid #a5dfff;box-shadow:0 3px 0 #071133,0 0 15px #26bafe55;font-size:clamp(20px,3vw,34px);min-width:56px;min-height:54px;padding:4px 9px;touch-action:manipulation}
+.exp-field .exp-pad:disabled {opacity:.75;background:#06544c;color:#bafce9}
+.exp-field .exp-pad.lit {color:#192034;background:#ffeca3!important;box-shadow:0 0 24px #ffe47d}
+.exp-field .exp-bubble {border-radius:100%;width:72px;height:72px;background:radial-gradient(circle at 30% 20%,#dbfbff,#35bfff33 34%,#00688ab3 66%,#82fff2)}
+@media(prefers-reduced-motion:no-preference){.exp-field .exp-bubble[style]{animation:bob 3s ease-in-out infinite alternate}}
+@keyframes bob {from{transform:translateY(-32%)}to{transform:translateY(32%)}}
+.exp-track {width:94%;height:58px;position:relative;border-radius:15px;background:#203759;border-bottom:4px solid #caeaff}
+.exp-zone {position:absolute;background:#ffcf60;color:#121830;height:100%;border-radius:12px;line-height:52px}
+.exp-car {position:absolute;font-size:44px;transform:translateX(-50%) scaleX(-1)}
+@media(max-width:780px){.exp-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.adventure .pill-btn{font-size:13px;padding:5px 9px}}
