@@ -3,6 +3,58 @@
   "use strict";
   const K = () => window.KidsWeb;
 
+  // Both the sculpted studio and the lightweight garage use the same touch controls.
+  window.mountGarageDrive = function(panel, wrap, ctrl, camBar) {
+    const el=K().el, head=panel.querySelector(".panel-head");
+    const hud=el("strong",{style:"color:#fef08a;font-size:clamp(13px,2vw,19px);margin:auto"});
+    const controls=el("div",{style:"position:absolute;bottom:7px;left:7px;right:7px;display:flex;gap:7px;touch-action:none;user-select:none;-webkit-touch-callout:none"});
+    const state={drive:null};
+    function reset(){if(state.drive)releaseDrive(state.drive);}
+    function park(){
+      reset(); state.drive=null;
+      controls.remove(); raceHead.remove();
+      ctrl.style.display=""; head.style.display="";
+      if(camBar)camBar.style.display="";
+      window.removeEventListener("blur",reset);
+      document.removeEventListener("visibilitychange",reset);
+    }
+    const raceHead=el("div",{class:"panel-head"},
+      el("button",{type:"button",class:"pill-btn",onClick:park},"← Garage"),hud);
+    for(const [key,label,color] of [["left","◀ Left","#075985"],["right","Right ▶","#075985"],["brake","Brake","#b91c45"],["turbo","Turbo","#6d28d9"]]){
+      const button=el("button",{type:"button",class:"pill-btn",style:"flex:0 1 18%;min-width:0;justify-content:center;height:clamp(48px,8vh,68px);border:2px solid #ffffff99;touch-action:none;font-size:clamp(14px,2vw,21px);padding:0;background:"+color+(key==="brake"?";margin-left:auto":"")},label);
+      button.onpointerdown=e=>{
+        e.preventDefault();
+        if(!state.drive)return;
+        button.setPointerCapture(e.pointerId);
+        state.drive[key]=true;button.style.filter="brightness(1.6)";
+      };
+      button.onlostpointercapture=button.onpointerup=button.onpointercancel=()=>{
+        if(state.drive)state.drive[key]=false;
+        button.style.filter="";
+      };
+      button.oncontextmenu=e=>e.preventDefault();
+      controls.appendChild(button);
+    }
+    head.insertBefore(el("button",{type:"button",class:"pill-btn amber",onClick:()=>{
+      state.drive=newDrive();
+      ctrl.style.display="none"; head.style.display="none";
+      if(camBar)camBar.style.display="none";
+      panel.insertBefore(raceHead,head);
+      wrap.appendChild(controls);
+      window.addEventListener("blur",reset);
+      document.addEventListener("visibilitychange",reset);
+    }},"🏁 Drive car"),head.lastElementChild);
+    state.frame=(ctx,w,h)=>{
+      const d=state.drive;
+      advanceDrive(d,performance.now());
+      const text="★ "+d.stars+"   ·   "+Math.round(d.speed*2.237)+" mph   ·   "+Math.floor(d.distance)+" m";
+      if(hud.textContent!==text)hud.textContent=text;
+      return road(ctx,w,h,d);
+    };
+    state.close=park;
+    return state;
+  };
+
   // ==================== 1. LEARN STUDIO ====================
   function renderLearn(stage) {
     const el = K().el;
@@ -146,7 +198,7 @@
         panel.appendChild(el("div", { class: "panel-head" }, el("h2", { class: "panel-title", style: "color:#DDD6FE" }, "🧱 ASTRA-KIDS EXTREME BUILD WORKSHOPS")));
         panel.appendChild(el("div", { class: "scroll-grid", style: "grid-template-columns:repeat(3,1fr);gap:12px" },
           ...[
-            { k: "car",    i: "💎", t: "360° Hypercar Studio", s: "Spin Bugattis, Lambos & Bat-Jets 360° with extreme mods!", bg: "url('/kids/kids_garage_bg.jpg') center/cover" },
+            { k: "car",    i: "💎", t: "Supercar Garage", s: "Customize a car in 360° and drive it to collect stars!", bg: "url('/kids/kids_garage_bg.jpg') center/cover" },
             { k: "rocket", i: "🚀", t: "Rocket Spaceport",     s: "Assemble starships with smoke-cloud liftoff!",             bg: "url('/kids/kids_launchpad_bg.jpg') center/cover" },
             { k: "blocks", i: "🧱", t: "3D Neon Block City",   s: "3D LEGO bricks, castles, laser turrets & TNT BLASTS!",     bg: "linear-gradient(155deg,#7C3AED,#1E1B4B)" },
             { k: "mech",   i: "🤖", t: "Mega Mech Robot Lab",  s: "Build giant battle robots with lasers, jetpacks & dance!", bg: "linear-gradient(155deg,#0284C7,#172554)" },
@@ -185,7 +237,7 @@
 
     function mountCarGarage(panel) {
       let model = "lambo", paint = "#FACC15", spoiler = "gt", decal = "stripe", glow = "#38BDF8", rim = "#F8FAFC";
-      let zooming = false, offset = 0, wheelAng = 0, tick = 0;
+      let wheelAng = 0, tick = 0;
       const bgImg = new Image(); bgImg.src = "/kids/kids_garage_bg.jpg";
       const wrap = el("div", { class: "canvas-stage" });
       const canvas = el("canvas"); wrap.appendChild(canvas);
@@ -212,11 +264,6 @@
         )));
         row("ALLOY RIMS", [{k:"#F8FAFC",l:"Silver"},{k:"#FACC15",l:"Gold"},{k:"#38BDF8",l:"Neon"},{k:"#EF4444",l:"Red"}], rim, "purple", (v) => rim = v);
         ctrl.appendChild(el("div", { style: "flex:1" }));
-        ctrl.appendChild(el("button", {
-          type: "button", class: `pill-btn ${zooming ? "red active" : "amber"}`,
-          style: "height:48px;justify-content:center;font-size:17px;border-radius:16px",
-          onClick: () => { zooming = !zooming; if (!zooming) offset = 0; buildCtrl(); },
-        }, zooming ? "⏹ PARK CAR" : "⚡ TEST DRIVE!"));
       };
       buildCtrl();
 
@@ -229,20 +276,23 @@
       panel.appendChild(el("div", { class: "workshop-split" }, ctrl, wrap));
       stage.appendChild(panel);
 
+      const race = window.mountGarageDrive(panel,wrap,ctrl);
+      subCleanup = race.close;
       const loop = () => {
         const w = canvas.clientWidth || 620, h = canvas.clientHeight || 440;
         if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
         const ctx = canvas.getContext("2d");
-        if (bgImg.complete && bgImg.naturalWidth) {
+        const car = race.drive && race.frame(ctx,w,h);
+        if (!car && bgImg.complete && bgImg.naturalWidth) {
           const sc = Math.max(w / bgImg.naturalWidth, h / bgImg.naturalHeight);
           const dw = bgImg.naturalWidth * sc, dh = bgImg.naturalHeight * sc;
           ctx.drawImage(bgImg, (w - dw) / 2, (h - dh) / 2, dw, dh);
-        } else { ctx.fillStyle = "#090D18"; ctx.fillRect(0, 0, w, h); }
+        } else if (!car) { ctx.fillStyle = "#090D18"; ctx.fillRect(0, 0, w, h); }
 
-        if (zooming) { tick++; wheelAng += 0.34; offset += 13; if (offset > w + 240) offset = -w * 0.85; }
-        const isM = model === "monster", scale = Math.min(1, w / 660);
-        const cx = w * 0.50 + offset, cy = h * (isM ? 0.65 : 0.73) + (zooming ? Math.sin(tick * 0.9) * 2 : 0);
-
+        const zooming = car && race.drive.turbo && !race.drive.brake;
+        if (car) { tick++; wheelAng += race.drive.speed*0.014; }
+        const isM = model === "monster", scale = car ? car.scale*0.47 : Math.min(1, w / 660);
+        const cx = car ? car.x : w*0.5, cy = car ? car.y-45*scale : h*(isM ? 0.65 : 0.73);
         ctx.save(); ctx.translate(cx, cy); ctx.scale(scale, scale);
         const floorY = isM ? 80 : 46;
         if (glow !== "none") {

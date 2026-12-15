@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import Astra
+import "../astra_core/kids_web/garage_drive.js" as Drive
 
 Item {
     id: studio
@@ -33,6 +34,23 @@ Item {
     property int animTick: 0
     property var smokes: []
     property bool dragging: false
+
+    property var drive: null
+    property string stats: ""
+    onVisibleChanged: if (!visible) drive = null
+    onDriveChanged: {
+        dragging = false
+        smokes = []
+        revFlame = 0
+        hyperCanvas.requestPaint()
+    }
+    Connections {
+        target: Qt.application
+        function onStateChanged() {
+            if (studio.drive && Qt.application.state !== Qt.ApplicationActive)
+                Drive.releaseDrive(studio.drive)
+        }
+    }
 
     function resetCamera() {
         yaw = -0.62; pitch = 0.24; autoSpin = true; revFlame = 0; burnout = false; smokes = []
@@ -74,16 +92,22 @@ Item {
 
     Timer {
         interval: 33
-        running: studio.visible
+        running: studio.visible && Qt.application.state === Qt.ApplicationActive
         repeat: true
         onTriggered: {
             studio.animTick++
-            if (studio.autoSpin && !studio.dragging) studio.yaw += 0.018
-            const targetDoor = studio.doorsOpen ? 1.0 : 0.0
+            if (studio.drive) {
+                const d = studio.drive
+                Drive.advanceDrive(d, Date.now())
+                studio.wheelSpin += d.speed * 0.028
+                studio.stats = "★ " + d.stars + "   ·   " + Math.round(d.speed * 2.237) + " mph   ·   " + Math.floor(d.distance) + " m"
+            }
+            if (!studio.drive && studio.autoSpin && !studio.dragging) studio.yaw += 0.018
+            const targetDoor = !studio.drive && studio.doorsOpen ? 1.0 : 0.0
             if (Math.abs(targetDoor - studio.doorAnim) > 0.005) studio.doorAnim += (targetDoor - studio.doorAnim) * 0.18
             if (studio.revFlame > 0) studio.revFlame--
             if (studio.burnout || studio.revFlame > 8) studio.wheelSpin += studio.burnout ? 0.52 : 0.30
-            if (studio.autoSpin || studio.burnout || studio.revFlame > 0 || studio.roofMod === "police" || studio.glowColor === "rainbow"
+            if (studio.drive || studio.autoSpin || studio.burnout || studio.revFlame > 0 || studio.roofMod === "police" || studio.glowColor === "rainbow"
                 || studio.paintFinish === "chameleon" || studio.paintFinish === "magma" || Math.abs(targetDoor - studio.doorAnim) > 0.005
                 || studio.smokes.length > 0) {
                 hyperCanvas.requestPaint()
@@ -112,14 +136,20 @@ Item {
             Layout.fillWidth: true; spacing: 10
             Rectangle {
                 implicitHeight: 42; implicitWidth: 142; radius: 21
-                color: Qt.rgba(1, 1, 1, 0.14); border.width: 1.5; border.color: "#FDE68A"
-                Text { anchors.centerIn: parent; text: "← Workshops"; color: "#FFFFFF"; font.pixelSize: 14; font.bold: true }
-                KidsTapFeedback { onTapped: studio.backRequested() }
+                color: studio.drive ? "#19345D" : Qt.rgba(1, 1, 1, 0.14); border.width: 1.5; border.color: "#FDE68A"
+                Text { anchors.centerIn: parent; text: studio.drive ? "← Garage" : "← Workshops"; color: "#FFFFFF"; font.pixelSize: 14; font.bold: true }
+                KidsTapFeedback { onTapped: { if (studio.drive) studio.drive = null; else studio.backRequested() } }
             }
-            Text { text: "💎 EXTREME 360° HYPERCAR STUDIO"; color: "#FDE047"; font.family: Theme.display; font.pixelSize: 22; font.bold: true }
-            Item { Layout.fillWidth: true }
-            Text { visible: studio.saveBanner.length > 0; text: studio.saveBanner; color: "#4ADE80"; font.bold: true; font.pixelSize: 14 }
+            Text { Layout.fillWidth: true; elide: Text.ElideRight; text: studio.drive ? studio.stats : "Supercar Garage"; color: "#FDE047"; font.family: Theme.display; font.pixelSize: 22; font.bold: true }
             Rectangle {
+                visible: !studio.drive
+                implicitWidth: 144; implicitHeight: 44; radius: 22; color: "#FBBF24"
+                Text { anchors.centerIn: parent; text: "🏁 Drive car"; color: "#10162C"; font.bold: true; font.pixelSize: 17 }
+                KidsTapFeedback { onTapped: studio.drive = Drive.newDrive() }
+            }
+            Text { visible: !studio.drive && studio.saveBanner.length > 0; Layout.maximumWidth: 140; elide: Text.ElideRight; text: studio.saveBanner; color: "#4ADE80"; font.bold: true; font.pixelSize: 14 }
+            Rectangle {
+                visible: !studio.drive
                 implicitHeight: 40; implicitWidth: 148; radius: 20; color: "#22C55E"
                 Text { anchors.centerIn: parent; text: "💾 Save Hypercar"; color: "#06101F"; font.bold: true; font.pixelSize: 14 }
                 KidsTapFeedback { onTapped: studio.savePoster() }
@@ -131,6 +161,7 @@ Item {
             Layout.fillWidth: true; Layout.fillHeight: true; spacing: 12
 
             Flickable {
+                visible: !studio.drive
                 Layout.fillWidth: false; Layout.preferredWidth: 320; Layout.minimumWidth: 320; Layout.maximumWidth: 320
                 Layout.fillHeight: true
                 contentWidth: 320; contentHeight: ctrlCol.implicitHeight + 24; clip: true
@@ -368,13 +399,14 @@ Item {
                         if (w <= 10 || h <= 10) return
                         ctx.clearRect(0, 0, w, h)
 
-                        if (studio.showroom === "tokyo") {
+                        const car = studio.drive ? Drive.road(ctx,w,h,studio.drive) : null
+                        if (!car && studio.showroom === "tokyo") {
                             const g = ctx.createLinearGradient(0, 0, 0, h)
                             g.addColorStop(0, "#09041A"); g.addColorStop(0.55, "#2E1065"); g.addColorStop(0.66, "#EC4899"); g.addColorStop(1, "#090D1F")
                             ctx.fillStyle = g; ctx.fillRect(0, 0, w, h)
                             ctx.strokeStyle = "rgba(56,189,248,0.28)"; ctx.lineWidth = 1.2
                             for (let gy = h * 0.64; gy < h; gy += 20) { ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(w, gy); ctx.stroke() }
-                        } else if (studio.showroom === "volcano") {
+                        } else if (!car && studio.showroom === "volcano") {
                             const g = ctx.createLinearGradient(0, 0, 0, h)
                             g.addColorStop(0, "#1C0806"); g.addColorStop(0.58, "#7C2D12"); g.addColorStop(0.68, "#F97316"); g.addColorStop(1, "#180A08")
                             ctx.fillStyle = g; ctx.fillRect(0, 0, w, h)
@@ -382,10 +414,12 @@ Item {
 
                         const shX = studio.revFlame > 0 ? (Math.random() - 0.5) * 5 : 0
                         const shY = studio.revFlame > 0 ? (Math.random() - 0.5) * 3.5 : 0
-                        const cx = w * 0.5 + shX, cy = h * 0.64 + shY
-                        const fov = Math.min(w, h) * 1.48, camDist = 610
-                        const cosY = Math.cos(studio.yaw), sinY = Math.sin(studio.yaw)
-                        const cosP = Math.cos(studio.pitch), sinP = Math.sin(studio.pitch)
+                        const cx = car ? car.x : w * 0.5 + shX, cy = car ? car.y - 56*car.scale : h * 0.64 + shY
+                        const fov = car ? car.scale*610 : Math.min(w,h)*1.48, camDist = 610
+                        const viewYaw = car ? Math.PI/2 - studio.drive.velocity*0.08 : studio.yaw
+                        const viewPitch = car ? 0.32 : studio.pitch
+                        const cosY = Math.cos(viewYaw), sinY = Math.sin(viewYaw)
+                        const cosP = Math.cos(viewPitch), sinP = Math.sin(viewPitch)
 
                         function project(x, y, z) {
                             const x1 = x * cosY - z * sinY
@@ -409,7 +443,7 @@ Item {
                             const a = (i / 36) * Math.PI * 2, p = project(Math.cos(a) * 195, floorY, Math.sin(a) * 195)
                             if (i === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y)
                         }
-                        ctx.strokeStyle = "rgba(125,211,252,0.48)"; ctx.lineWidth = 3; ctx.stroke()
+                        ctx.strokeStyle = "rgba(125,211,252,0.48)"; ctx.lineWidth = 3; if (!car) ctx.stroke()
                         if (glowCol !== "none") {
                             ctx.save(); ctx.globalAlpha = 0.42; ctx.fillStyle = glowCol; ctx.beginPath()
                             for (let i = 0; i <= 28; i++) {
@@ -595,6 +629,7 @@ Item {
 
                 // Touch-drag to spin 360° & tilt pitch!
                 MouseArea {
+                    enabled: !studio.drive
                     anchors.fill: parent
                     property real lastX: 0
                     property real lastY: 0
@@ -609,8 +644,41 @@ Item {
                     onReleased: studio.dragging = false
                 }
 
+                Row {
+                    visible: !!studio.drive
+                    anchors.bottom: parent.bottom; anchors.bottomMargin: 8
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    spacing: 10
+                    Repeater {
+                        model: ["left", "right", "brake", "turbo"]
+                        delegate: Rectangle {
+                            required property int index
+                            required property string modelData
+                            width: (showroomRoot.width-48)/4
+                            height: Math.min(70,Math.max(46,showroomRoot.height*0.16))
+                            radius: 18
+                            color: pad.pressed ? "#E0F2FE" : ["#075985","#075985","#B91C45","#6D28D9"][index]
+                            border.color: "#AFD9FF"; border.width: 2
+                            Accessible.name: caption.text
+                            Accessible.role: Accessible.Button
+                            Text {
+                                id: caption; anchors.centerIn: parent
+                                text: ["◀ Left","Right ▶","Brake","Turbo"][index]
+                                color: pad.pressed ? "#091126" : "#FFFFFF"
+                                font.pixelSize: 20; font.bold: true
+                            }
+                            TapHandler {
+                                id: pad
+                                gesturePolicy: TapHandler.ReleaseWithinBounds
+                                onPressedChanged: if (studio.drive) studio.drive[modelData] = pressed
+                            }
+                        }
+                    }
+                }
+
                 // Floating 360° Camera Presets Overlay
                 Row {
+                    visible: !studio.drive
                     anchors.top: parent.top; anchors.left: parent.left; anchors.margins: 10; spacing: 6
                     Repeater {
                         model: [
@@ -641,6 +709,7 @@ Item {
 
                 // Bottom-left Model Badge
                 Rectangle {
+                    visible: !studio.drive
                     anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.margins: 12
                     height: 32; width: modTag.implicitWidth + 24; radius: 16
                     color: Qt.rgba(0.04, 0.07, 0.16, 0.82); border.width: 1.5; border.color: "#FACC15"

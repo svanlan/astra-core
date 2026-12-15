@@ -158,7 +158,7 @@
     wrap.appendChild(camBar);
 
     let dragging = false, lastX = 0, lastY = 0;
-    const startDrag = (cx, cy) => { dragging = true; autoSpin = false; lastX = cx; lastY = cy; renderCamBar(); };
+    const startDrag = (cx, cy) => { if(race.drive)return; dragging = true; autoSpin = false; lastX = cx; lastY = cy; renderCamBar(); };
     const moveDrag = (cx, cy) => {
       if (!dragging) return;
       yaw += (cx - lastX) * 0.011;
@@ -247,13 +247,14 @@
 
     panel.appendChild(el("div", { class: "panel-head" },
       el("button", { type: "button", class: "pill-btn", onClick: onBack }, "← Workshops"),
-      el("h2", { class: "panel-title", style: "color:#FDE047" }, "💎 EXTREME 360° HYPERCAR STUDIO"),
+      el("h2", { class: "panel-title", style: "color:#FDE047" }, "Supercar Garage"),
       el("div", { style: "flex:1" }),
-      el("button", { type: "button", class: "pill-btn green", onClick: () => K().saveCanvasArtwork(canvas, model === "bugatti" ? "My Custom Bugatti Chiron" : "My Extreme Supercar") }, "💾 Save Hypercar")
+      el("button", { type: "button", class: "pill-btn green", onClick: () => K().saveCanvasArtwork(canvas, model === "bugatti" ? "My Custom Bugatti Chiron" : "My Extreme Supercar") }, "💾 Save")
     ));
     panel.appendChild(el("div", { class: "workshop-split" }, ctrl, wrap));
     stage.appendChild(panel);
 
+    const race = window.mountGarageDrive(panel,wrap,ctrl,camBar);
     // ---- SCULPTED 3D LOFTED HYPERCAR RENDER LOOP ----
     const loop = () => {
       const w = Math.max(320, canvas.clientWidth || 620), h = Math.max(260, canvas.clientHeight || 440);
@@ -261,12 +262,15 @@
       const ctx = canvas.getContext("2d");
 
       tick++;
-      if (autoSpin && !dragging) yaw += 0.010;
-      doorAnim += ((doorsOpen ? 1 : 0) - doorAnim) * 0.14;
+      const car = race.drive && race.frame(ctx,w,h);
+      if (car) wheelSpin += race.drive.speed*0.014;
+      if (!car && autoSpin && !dragging) yaw += 0.010;
+      doorAnim += ((!car && doorsOpen ? 1 : 0) - doorAnim) * 0.14;
       if (revFlame > 0) revFlame--;
       if (burnout || revFlame > 10) wheelSpin += burnout ? 0.45 : 0.25;
 
       // 1. SHOWROOM BACKGROUND
+      if (!car) {
       if (showroom === "garage" && bgImgs.garage.complete && bgImgs.garage.naturalWidth) {
         const im = bgImgs.garage, sc = Math.max(w / im.naturalWidth, h / im.naturalHeight);
         ctx.drawImage(im, (w - im.naturalWidth * sc) / 2, (h - im.naturalHeight * sc) / 2, im.naturalWidth * sc, im.naturalHeight * sc);
@@ -291,14 +295,17 @@
         ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
       }
 
+      }
       // CORRECT 50mm PHOTOGRAPHIC PERSPECTIVE (camera ABOVE looking DOWN by pitch!)
       const shakeX = revFlame > 0 ? (Math.random() - 0.5) * 5 : 0;
       const shakeY = revFlame > 0 ? (Math.random() - 0.5) * 3.5 : 0;
-      const cx = w * 0.5 + shakeX, cy = h * 0.64 + shakeY;
-      const fov = Math.min(w, h) * 1.48;
+      const cx = car ? car.x : w*0.5+shakeX, cy = car ? car.y-56*car.scale : h*0.64+shakeY;
+      const fov = car ? car.scale*610 : Math.min(w,h)*1.48;
       const camDist = 610;
-      const cosY = Math.cos(yaw), sinY = Math.sin(yaw);
-      const cosP = Math.cos(pitch), sinP = Math.sin(pitch);
+      const angle = car ? Math.PI/2 - race.drive.velocity*0.08 : yaw;
+      const tilt = car ? 0.32 : pitch;
+      const cosY = Math.cos(angle), sinY = Math.sin(angle);
+      const cosP = Math.cos(tilt), sinP = Math.sin(tilt);
 
       const project = (x, y, z) => {
         const x1 = x * cosY - z * sinY;
@@ -323,7 +330,7 @@
         const p = project(Math.cos(a) * 195, floorY, Math.sin(a) * 195);
         i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y);
       }
-      ctx.strokeStyle = "rgba(125,211,252,0.48)"; ctx.lineWidth = 3; ctx.stroke();
+      ctx.strokeStyle = "rgba(125,211,252,0.48)"; ctx.lineWidth = 3; if(!car)ctx.stroke();
       if (glowCol !== "none") {
         const fc = project(0, floorY, 0);
         const ug = ctx.createRadialGradient(fc.x, fc.y, 10, fc.x, fc.y, 190 * fc.sc);
@@ -575,7 +582,7 @@
       }
 
       // Dyno Burnout Tire Smoke!
-      if (burnout && tick % 2 === 0) {
+      if (!car && burnout && tick % 2 === 0) {
         const rearP = project(-92, floorY + 8, (Math.random() - 0.5) * 90);
         smokes.push({ x: rearP.x, y: rearP.y, vx: (Math.random() - 0.5) * 3.5, vy: -1.4 - Math.random() * 1.6, r: 12, life: 34 });
       }
@@ -586,6 +593,7 @@
         ctx.restore();
       }
 
+      if (!car) {
       const modelLabels = { bugatti: "💎 BUGATTI CHIRON W16", lambo: "⚡ LAMBORGHINI AVENTADOR", ferrari: "🏎️ FERRARI CYBER GT", monster: "🛻 MEGA MONSTER TRUCK", batjet: "🛸 HYPER BAT-JET" };
       ctx.fillStyle = "rgba(9,14,32,0.78)";
       ctx.beginPath(); ctx.roundRect(12, h - 42, 260, 30, 15); ctx.fill();
@@ -593,11 +601,13 @@
       ctx.fillStyle = "#FEF08A"; ctx.font = "900 13px system-ui"; ctx.textAlign = "left"; ctx.textBaseline = "middle";
       ctx.fillText(modelLabels[model] || "HYPERCAR", 24, h - 27);
 
+      }
       rafId = requestAnimationFrame(loop);
     };
     rafId = requestAnimationFrame(loop);
 
     return () => {
+      race.close();
       cancelAnimationFrame(rafId);
       window.removeEventListener("mousemove", onMouseMove);
       window.removeEventListener("mouseup", endDrag);

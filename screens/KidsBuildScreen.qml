@@ -54,7 +54,7 @@ Rectangle {
             Layout.fillWidth: true; Layout.fillHeight: true; columns: 3; rowSpacing: 12; columnSpacing: 12
             Repeater {
                 model: [
-                    { key: "car",    icon: "💎", title: "360° Hypercar Studio", sub: "Spin Bugattis, Lambos & Bat-Jets 360° with extreme mods!", c1: "#2563EB", c2: "#1E1B4B", rim: "#FDE68A", bg: "../assets/kids/kids_garage_bg.jpg" },
+                    { key: "car",    icon: "💎", title: "Supercar Garage", sub: "Customize a car in 360° and drive it to collect stars!", c1: "#2563EB", c2: "#1E1B4B", rim: "#FDE68A", bg: "../assets/kids/kids_garage_bg.jpg" },
                     { key: "rocket", icon: "🚀", title: "Rocket Spaceport",     sub: "Assemble multi-stage starships with smoke-cloud liftoffs!", c1: "#2563EB", c2: "#1E3A8A", rim: "#93C5FD", bg: "../assets/kids/kids_launchpad_bg.jpg" },
                     { key: "blocks", icon: "🧱", title: "3D Neon Block City",   sub: "3D LEGO bricks, castles, laser turrets & TNT BLASTS!", c1: "#7C3AED", c2: "#4C1D95", rim: "#DDD6FE", bg: "" },
                     { key: "mech",   icon: "🤖", title: "Mega Mech Robot Lab",  sub: "Build giant battle robots with lasers, jetpacks & dance!", c1: "#0284C7", c2: "#172554", rim: "#67E8F9", bg: "" },
