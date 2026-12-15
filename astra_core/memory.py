@@ -172,7 +172,7 @@ class Memory:
             if turn.get("lighting"):
                 db.execute("INSERT INTO lighting_context VALUES (?, ?, ?)",
                            (session, turn["id"], json.dumps(turn["lighting"])))
-            metadata = {key:turn[key] for key in ("tool","route_reason","duration_ms","local_only","timings") if key in turn}
+            metadata = {key:turn[key] for key in ("context_profile","tool","route_reason","duration_ms","local_only","timings") if key in turn}
             if metadata:
                 db.execute("INSERT INTO turn_meta VALUES (?,?,?)", (session,turn["id"],json.dumps(metadata)))
             return turn

@@ -38,7 +38,7 @@ REMEMBER_RE = re.compile(
 
 FORGET_RE = re.compile(
     r"^(?:hey\s+astra[, ]+|astra[, ]+)?(?:please\s+)?"
-    r"(?:forget\s+(?:that\s+|about\s+|my\s+)?|remove\s+(?:from\s+memory|that\s+preference)\s*|i\s+don'?t\s+like\s+)(.+)$",
+    r"(?:forget\s+(?:what\s+i\s+told\s+you\s+about\s+|that\s+|about\s+|my\s+)?|remove\s+(?:from\s+memory|that\s+preference)\s*)(.+)$",
     re.I,
 )
 
@@ -139,17 +139,28 @@ class MemoryJobEngine:
 
         Returns {"ack": "<natural spoken reply>", "job_id": ..., "kind": ...} or None if ordinary turn.
         """
-        clean = (text or "").strip()
+        clean = (text or "").strip().replace("’", "'")
         if not clean or TIMER_GUARD_RE.search(clean):
             return None
         cfg = self.get_config()
 
         # 1. Explicit Forgetting — takes effect IMMEDIATELY so subsequent turns never retrieve it
+        correction = re.fullmatch(r"actually[, ]+(my (?:favorite|favourite) [\w -]{1,40} is (?:now )?.+)", clean, re.I)
+        if correction:
+            clean = "Remember that " + correction[1]
+        if re.fullmatch(r"(?:actually[, ]+)?that(?:'s| is) (?:changed|not true anymore)[.!]?", clean, re.I):
+            return {"ack":"Which saved fact should I change, and what should it say?", "kind":"clarify", "job_id":""}
         mf = FORGET_RE.match(clean)
+        if (mf or REMEMBER_RE.match(clean)) and (profile not in ("adult","family") or not cfg.get("explicit_enabled", True)):
+            return {"ack":"Memory changes are unavailable here.", "kind":"rejected", "job_id":""}
+        if mf and re.fullmatch(r"(?:it|this|that|everything|all|all of it|that stuff)[.!]?", mf[1].strip(), re.I):
+            return {"ack":"Which specific saved fact should I forget?", "kind":"clarify", "job_id":""}
         if mf:
             target = mf.group(1).strip().rstrip(".!?")
             if len(target) >= 3:
-                removed = self._forget_immediately(target)
+                removed = self._forget_immediately(target, profile)
+                if removed is None:
+                    return {"ack":"Which specific saved fact should I forget?", "kind":"clarify", "job_id":""}
                 jid = f"mjob_{uuid4().hex[:10]}"
                 now = _now_iso()
                 with self._connect() as db:
@@ -166,20 +177,21 @@ class MemoryJobEngine:
 
         # 2. Explicit Memory Instruction — durable non-blocking enqueue
         mr = REMEMBER_RE.match(clean)
-        if not mr or not cfg.get("explicit_enabled", True):
+        if not mr:
             return None
         body = (mr.group(1) or "").strip().rstrip(".")
         resolved = body
-        is_recipe_ref = bool(re.search(r"\b(?:this|that)\s+recipe\b", clean, re.I)) or (len(body) < 8 and re.search(r"\b(?:that|this)\b", clean, re.I))
-        if is_recipe_ref and recent_turns:
+        is_recipe_ref = bool(re.fullmatch(r"(?:(?:hey )?astra[, ]+)?(?:please )?(?:save|remember) (?:this|that) recipe[.!]?", clean, re.I))
+        if is_recipe_ref:
+            resolved = ""
             # Resolve reference to the most recent substantive assistant/user turn
-            for prev in reversed(recent_turns[-4:]):
+            for prev in reversed((recent_turns or [])[-4:]):
                 cand = (prev.get("response") or prev.get("heard") or "").strip()
-                if len(cand) > 30:
+                if len(cand) > 30 and re.search(r"\b(?:recipe|ingredients|tablespoons?)\b", cand, re.I):
                     resolved = cand[:4000]
                     break
-        if len(resolved) < 4:
-            return None
+        if len(resolved) < 2 or resolved.casefold() in {"that","this","it"}:
+            return {"ack":"What exactly should I remember?", "kind":"clarify", "job_id":""}
         if SECRET_RE.search(resolved):
             return {"ack": "I can't save passwords, API keys, or tokens in Knowledge Center — please store credentials in Credential Vault.", "job_id": "", "kind": "rejected"}
 
@@ -205,19 +217,22 @@ class MemoryJobEngine:
         )
         return {"ack": ack, "job_id": jid, "kind": kind}
 
-    def _forget_immediately(self, target: str) -> list[str]:
-        toks = {w for w in re.findall(r"[a-z0-9]{3,}", target.lower()) if w not in {"that", "this", "preference", "anymore", "about", "like"}}
-        if not toks:
+    def _forget_immediately(self, target, profile):
+        scope = "adult" if profile == "adult" else "household"
+        def terms(value):
+            return set(re.findall(r"[\w]+", value.casefold())) - {"my","the","that","this","about","i","a","is","like","preference"}
+        wanted = terms(target)
+        if not wanted:
+            return None
+        matches = [e for e in self.ks.list_entries(include_archived=False)
+                   if e.get("source") == "conversation-async" and e["access_scope"] == scope
+                   and wanted <= terms(e["title"] + " " + e["content"])]
+        if len(matches) > 1:
+            return None
+        if not matches:
             return []
-        removed = []
-        for entry in self.ks.list_entries(include_archived=False):
-            if entry.get("legacy"):
-                continue
-            hay = f"{entry['title']} {entry['tags']} {entry['content']}".lower()
-            if all(t in hay for t in toks) or target.lower() in hay:
-                self.ks.delete_entry(entry["id"])
-                removed.append(entry["id"])
-        return removed
+        entry = matches[0]
+        return [entry["id"]] if self.ks.archive_memory(entry) else []
 
     def _extract_structured(self, job: dict[str, Any]) -> dict[str, Any]:
         text = job["resolved_text"].strip()
@@ -259,6 +274,10 @@ class MemoryJobEngine:
             cleaned = re.sub(r"^(?:that\s+)?(?:i\s+(?:really\s+)?(?:like|love|enjoy|prefer|hate|dislike)\s+)", "", first_line, flags=re.I)
             title = (cleaned[:56].strip().title() or first_line[:56])
 
+        slot = re.fullmatch(r"my favou?rite ([\w -]{1,40}?) is .+", text, re.I)
+        if slot:
+            title = "My Favorite " + slot[1].strip().title()
+
         # Extract meaningful tags
         for kw in ("western", "horror", "chili", "chicken", "pasta", "coffee", "onions", "movies", "synology", "plex"):
             if kw in low and kw not in tags:
@@ -282,7 +301,7 @@ class MemoryJobEngine:
             if job_id:
                 row = db.execute("SELECT * FROM memory_jobs WHERE id=?", (job_id,)).fetchone()
             else:
-                row = db.execute("SELECT * FROM memory_jobs WHERE status IN ('pending','retrying') ORDER BY created_at ASC LIMIT 1").fetchone()
+                row = db.execute("SELECT * FROM memory_jobs WHERE status IN ('pending','retrying') ORDER BY created_at ASC, rowid ASC LIMIT 1").fetchone()
             if not row:
                 return None
             job = dict(row)
@@ -295,18 +314,14 @@ class MemoryJobEngine:
             # Duplicate / conflict detection against existing non-legacy entries
             existing_match = None
             p_title_low = proposed["title"].lower()
-            p_toks = set(re.findall(r"[a-z0-9]{4,}", proposed["title"].lower()))
             for en in self.ks.list_entries(include_archived=False):
-                if en.get("legacy"):
-                    continue
-                if en["title"].lower() == p_title_low:
+                if (en.get("source") == "conversation-async" and en["access_scope"] == proposed["access_scope"]
+                        and en["title"].lower() == p_title_low
+                        and (en["content"].casefold() == proposed["content"].casefold()
+                             or (p_title_low.startswith("my favorite ") and
+                                 re.match(r"my favou?rite [\w -]{1,40}? is ", proposed["content"], re.I)))):
                     existing_match = en
                     break
-                e_toks = set(re.findall(r"[a-z0-9]{4,}", en["title"].lower()))
-                if p_toks and e_toks and len(p_toks & e_toks) >= max(1, min(len(p_toks), len(e_toks))):
-                    if en["category"] == proposed["category"]:
-                        existing_match = en
-                        break
 
             final_status = "saved"
             if existing_match:

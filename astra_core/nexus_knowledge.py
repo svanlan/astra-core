@@ -273,6 +273,12 @@ class KnowledgeStore:
                 )
         return {**form.model_dump(), "id": eid, "revision": rev, "created_at": created, "updated_at": now}
 
+    def archive_memory(self, entry):
+        with self._connect() as db:
+            return db.execute("""UPDATE knowledge_entries SET archived=1, updated_at=?
+                WHERE id=? AND revision=? AND source='conversation-async' AND access_scope=? AND archived=0""",
+                (_now_iso(), entry["id"], entry["revision"], entry["access_scope"])).rowcount == 1
+
     def delete_entry(self, entry_id: str) -> bool:
         with self._connect() as db:
             cur = db.execute("DELETE FROM knowledge_entries WHERE id = ?", (entry_id,))
@@ -370,7 +376,9 @@ class KnowledgeStore:
     def retrieve_for_turn(self, query: str, *, profile: str = "family", allow_cloud: bool = False, budget_chars: int = 1200) -> dict[str, Any]:
         """Relevance-ranked, privacy-scoped knowledge retrieval for ASTRA conversations."""
         t0 = time.perf_counter()
-        q_tokens = _tokenize(query)
+        q_tokens = _tokenize(query) - {"is","do","in","it","me","of","to","on","remember","favorite","favourite"}
+        def mentioned(name):
+            return bool(name and re.search(r"(?<!\w)" + re.escape(name.casefold()) + r"(?!\w)", query.casefold()))
         q_low = query.lower()
         allowed_scopes = {"household", "personal", "adult"} if profile == "adult" else {"household", "personal"}
         candidates: list[dict[str, Any]] = []
@@ -413,9 +421,9 @@ class KnowledgeStore:
                 continue
             blob = f"{per['name']} {per['relationship']} {per['interests']} {per['preferences']} {per['notes']}"
             overlap = len(q_tokens & _tokenize(blob))
-            name_hit = per["name"].lower() in q_low or (per["relationship"] and per["relationship"].lower() in q_low)
+            name_hit = mentioned(per["name"]) or mentioned(per["relationship"])
             score = overlap * 2.0 + (5.0 if name_hit else 0.0)
-            if score >= 2.0:
+            if name_hit or overlap >= 2:
                 candidates.append({
                     "id": per["id"], "title": f"{per['name']} ({per['relationship'] or 'Person'})",
                     "category": "Family", "entry_type": "person", "score": round(score, 2),
@@ -431,7 +439,7 @@ class KnowledgeStore:
             title_toks = _tokenize(f"{entry['title']} {entry['category']} {entry['tags']} {entry['person_name']}")
             body_toks = _tokenize(entry["content"])
             score = len(q_tokens & title_toks) * 3.0 + len(q_tokens & body_toks) * 1.2
-            if entry["title"].lower() in q_low:
+            if mentioned(entry["title"]):
                 score += 6.0
             if score >= 2.0:
                 candidates.append({
@@ -439,8 +447,11 @@ class KnowledgeStore:
                     "entry_type": entry["entry_type"], "score": round(score, 2),
                     "text": f"[{entry['category']} / {entry['title']}] {entry['content'][:420]}",
                     "source": entry["source"],
+                    "private_slot": entry["access_scope"]=="adult" and entry["source"]=="conversation-async" and entry["title"].startswith("My Favorite "),
                 })
 
+        private_slots = {c["title"].casefold() for c in candidates if c.get("private_slot")}
+        candidates = [c for c in candidates if c.get("private_slot") or c["title"].casefold() not in private_slots]
         candidates.sort(key=lambda x: x["score"], reverse=True)
         selected = []
         used = 0
@@ -450,6 +461,7 @@ class KnowledgeStore:
             cost = len(c["text"]) + 2
             if used + cost > budget_chars and selected:
                 continue
+            c.pop("private_slot",None)
             selected.append(c)
             used += cost
 

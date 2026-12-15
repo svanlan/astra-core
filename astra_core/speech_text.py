@@ -73,7 +73,7 @@ def normalize_wake_prefix(text):
 
 def sentence_budget(request):
     # Detailed tasks and explicitly requested longer responses remain available.
-    if re.search(r"\b(?:detail(?:ed)?|in depth|step.by.step|steps|recipe|instructions|troubleshoot|plan|routine|story|long|list|compare|how (?:do|can|should|to))\b", request, re.I):
+    if re.search(r"\b(?:details?|detailed|thoroughly|elaborate|in depth|step.by.step|steps|recipe|instructions|troubleshoot|plan|routine|story|long|list|compare|how (?:do|can|should|to))\b", request, re.I):
         return None
     return 3 if JOKE_REQUEST.search(request) else 2
 
@@ -105,7 +105,7 @@ class SpokenStream:
         # Opt-in terminals can synthesize a substantial first clause while the
         # rest of the sentence is generated. Keep every character and existing
         # sanitization; never cut words, decimals or a tiny introductory phrase.
-        if self.early_clause and not self.emitted and not final:
+        if self.early_clause and not self.emitted and not final and not ends and not JOKE_REQUEST.search(self.request):
             for boundary in re.finditer(r'[,;:](?=\s|$)|\s[—–](?=\s|$)', cleaned):
                 prefix = cleaned[:boundary.end()]
                 if len(prefix) >= 40 and len(prefix.split()) >= 6:

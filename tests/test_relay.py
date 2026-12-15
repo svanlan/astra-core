@@ -40,7 +40,7 @@ def control(client,headers,sid,action):
 
 def test_intercom_requires_consent_push_to_talk_and_participant_auth(clients):
     client,app,a,b,_=clients
-    response=offer(client,a);assert response.status_code==200
+    response=offer(client,a,instant=False);assert response.status_code==200
     sid=response.json()['id'];url='/v1/relay/session/'+sid+'/audio'
     assert client.post(url,headers=a,content=b'\0'*3200).status_code==409
     assert control(client,a,sid,'accept').status_code==409

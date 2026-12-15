@@ -21,7 +21,7 @@ from .memory_ext import fingerprint
 
 class ToolCall(BaseModel):
     model_config=ConfigDict(extra='forbid')
-    name: Literal['health','clock','date','timezone','identity','lighting','scene','observatory','media','timer','remember','unavailable']
+    name: Literal['health','clock','date','timezone','identity','lighting','scene','observatory','media','timer','remember','unavailable','clarify_room','clarify_remaining']
     arguments: dict=Field(default_factory=dict)
 
 
@@ -77,11 +77,12 @@ Please pause the radio -> {"action":"media_pause","target":"","seconds":0}
 What is a timer? -> {"action":"chat","target":"","seconds":0}
 Return only the schema."""
 
-def parse_command(text, previous=None):
+def parse_command(text, previous=None, *, room=''):
     raw=command_text(text)
     value=re.sub(r'^actually[,\s]+','',raw,flags=re.I).casefold()
     value=re.sub(r'^(?:please|could you|would you|can you)\s+','',value)
     value=re.sub(r'\s+for me$','',value)
+    if re.search(r"\b(?:don['’]t|shouldn['’]t|wouldn['’]t|can['’]t)\b",value):return None
     if re.search(r'\b(?:do not|dont|never|what if|how (?:do|would|to)|for example)\b',value) or '"' in value:
         return None
     # Common wake-word mistranscriptions are accepted only for these read-only requests.
@@ -99,12 +100,17 @@ def parse_command(text, previous=None):
         return ToolCall(name='health')
     if re.fullmatch(r"(?:what(?:'s| is) the weather|weather)(?: today)?",value):
         return ToolCall(name='unavailable',arguments={'feature':'Weather'})
+    if re.fullmatch(r"(?:how (?:long|much time) (?:is left|remains)(?: on (?:my|the) timer)?|how much time is on (?:my|the) timer)",value):
+        if 'timer' in value or (previous or {}).get('timer_focus'):
+            return ToolCall(name='timer',arguments={'action':'list'})
+        return ToolCall(name='clarify_remaining')
     if value in {'list timers','show timers','what timers are running','timers'}:
         return ToolCall(name='timer',arguments={'action':'list'})
     timer_control=re.fullmatch(r'(pause|resume|cancel) (?:the )?(?:(.+?) )?timer',value)
     if timer_control:return ToolCall(name='timer',arguments={'action':timer_control[1],'label':timer_control[2] or ''})
     timer_add=re.fullmatch(r'add (\d+) (seconds?|minutes?|hours?) to (?:the )?(?:(.+?) )?timer',value)
     if timer_add:return ToolCall(name='timer',arguments={'action':'add','label':timer_add[3] or '', 'seconds':int(timer_add[1])*{'second':1,'minute':60,'hour':3600}[timer_add[2].rstrip('s')]})
+    value=re.sub(r'^(set|start) (?:a )?timer for (\w+(?:[- ]\w+)?) (seconds?|minutes?|hours?)$',r'\1 a \2 \3 timer',value)
     match=re.fullmatch(r'(?:set|start) (?:a |an )?(\d+)\s*[- ]?(seconds?|minutes?|hours?) timer(?: (?:called|for) (.{1,120}))?',value)
     reminder=re.fullmatch(r'remind me in (\d+) (seconds?|minutes?|hours?) to (.{1,120})',raw,re.I)
     if match or reminder:
@@ -144,6 +150,19 @@ def parse_command(text, previous=None):
         return ToolCall(name='lighting',arguments=intent.model_dump(exclude_none=True))
     if value in {'which lights are on','what lights are on','list lighting areas','list rooms','light status'}:
         intent=Intent(request='areas' if value in ('list lighting areas','list rooms') else 'status',scope='all',only_on=' on' in value)
+        return ToolCall(name='lighting',arguments=intent.model_dump(exclude_none=True))
+    bare=re.fullmatch(r'(?:turn|switch) (?:the lights (on|off)|(on|off) (?:the )?lights)', value)
+    if bare:
+        if not room.strip() or room.strip().casefold() in {'all','everywhere','all lights','previous'}:
+            return ToolCall(name='clarify_room')
+        intent=Intent(request='change',targets=[room.strip()],change=Change(action=bare[1] or bare[2]))
+        return ToolCall(name='lighting',arguments={**intent.model_dump(exclude_none=True),'assigned_room':True})
+    status=re.fullmatch(r"(?:is|are) (?:the )?([\w '’-]{1,100}?) (?:lights?|lamps?) (?:on|off)",value)
+    if status:
+        return ToolCall(name='lighting',arguments=Intent(request='status',targets=[status[1]]).model_dump(exclude_none=True))
+    adjust=re.fullmatch(r'make (?:it|them) (?:a (?:little|bit) )?(brighter|dimmer)',value)
+    if adjust:
+        intent=Intent(request='change',scope='previous',change=Change(action='adjust',delta=10 if adjust[1]=='brighter' else -10))
         return ToolCall(name='lighting',arguments=intent.model_dump(exclude_none=True))
     match=re.fullmatch(r'(?:turn|switch) (them|it|those|the lights) (?:back )?(on|off)',value)
     if match:
@@ -257,16 +276,19 @@ class AssistantTools:
             if call.name == "timezone":
                 return self.result(f"The household time zone is {self.household_zone.key} ({now:%Z}, UTC{now:%z}).", "timezone")
             return self.result(f"Today is {now:%A, %B} {now.day}, {now.year}.", "date")
+        if call.name=='clarify_room':return self.result('Which room?', 'lighting','clarification_required')
+        if call.name=='clarify_remaining':return self.result('Do you mean a timer or media playback?', 'context','clarification_required')
         if call.name=='identity':
             return self.result("I’m ASTRA.", "identity")
         if call.name=='unavailable':return self.result(f"{args.get('feature','This integration')} is not configured or implemented on this Core.",call.name,'unavailable')
         if call.name=='health':
             return self.result(f'ASTRA Core is reachable. Terminal {terminal}. Mode: {preferences["mode"]}. This reply used a local tool; no GPT request was made.','health',capabilities=self.capabilities())
         if call.name=='lighting':
-            intent=Intent.model_validate(args)
+            assigned=args.get('assigned_room',False)
+            intent=Intent.model_validate({k:v for k,v in args.items() if k!='assigned_room'})
             if self.lighting is None:return self.result('Home Assistant lighting is not enabled.','lighting','unavailable')
             await self.begin(terminal,request_id,digest)
-            answer=await self.lighting.execute(intent,text,previous,terminal,request_id,Answer('','local_tool','astra-tools'))
+            answer=await self.lighting.execute(intent,text,previous,terminal,request_id,Answer('','local_tool','astra-tools'), **({'assigned_room':True} if assigned else {}))
             if answer is None:return self.result('Specify the light or room to change.','lighting','clarification_required')
             if answer.tool is None:answer.tool={'name':'lighting','status':'reported'}
             answer.route_reason='Matched a validated local lighting command; model inference bypassed.'
@@ -297,13 +319,22 @@ class AssistantTools:
                 before=await asyncio.to_thread(self.store.timers,terminal)
                 matches=[t for t in before if (t['id']==arg.id if arg.id else not arg.label or t['label'].casefold()==arg.label.casefold())]
                 if len(matches)!=1:return self.result('Specify one named active or paused timer.','timer','clarification_required')
+                current=matches[0]
+                required={'pause':'active','resume':'paused'}.get(arg.action)
+                if required and current['state']!=required:
+                    return self.result('That timer is already '+current['state']+'.','timer','unchanged',timers=before)
                 await self.begin(terminal,request_id,digest)
                 change={arg.action:matches[0]['id']}
                 if arg.action=='add':change['extra_seconds']=arg.seconds
                 after=await asyncio.to_thread(self.store.timers,terminal,**change)
+                updated=next((t for t in after if t['id']==current['id']),None)
+                verified=(updated is None if arg.action=='cancel' else updated is not None and
+                          (updated['state']=={'pause':'paused','resume':'active'}[arg.action] if required else
+                           updated['due']>=current['due']+arg.seconds))
+                if not verified:return self.result('I could not verify the timer change.','timer','unconfirmed',timers=after)
                 return self.result('Timer '+{'cancel':'cancelled','pause':'paused','resume':'resumed','add':'extended'}[arg.action]+'.','timer',timers=after)
             timers=await asyncio.to_thread(self.store.timers,terminal)
-            return self.result('No active timers.' if not timers else '\n'.join(f"{item['label']}: {max(0,round(item['due']-time.time()))} seconds remaining / {item['id']}" for item in timers),'timer',timers=timers)
+            return self.result('No active timers.' if not timers else '\n'.join(f"{item['label']}: {max(0,round(item['remaining'] if item['state']=='paused' else item['due']-time.time()))} seconds remaining{', paused' if item['state']=='paused' else ''}" for item in timers),'timer',timers=timers)
         if call.name=='observatory':
             arg=ObservationArgs.model_validate(args)
             catalog=await self.observatory.catalog('all')

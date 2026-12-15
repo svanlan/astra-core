@@ -1365,12 +1365,12 @@
     ]));
 
     const stages = [
-      { num: "01", name: "Wake Word", detail: "Terminal OpenWakeWord", active: false },
+      { num: "01", name: "Wake Word", detail: "Terminal keyword detection", active: false },
       { num: "02", name: "STT (Whisper)", detail: "Avg " + avgStage("Recognition"), active: false },
       { num: "03", name: "Reasoning", detail: `TTFT ${timings.first_token_ms ? Math.round(timings.first_token_ms) + "ms" : "—"} · ${intel.model || "Ollama"}`, active: st && st.activity === "inference" },
       { num: "04", name: "Response", detail: "Avg " + avgStage("Inference"), active: false },
       { num: "05", name: "TTS (Kokoro)", detail: "Avg " + avgStage("Synthesis"), active: st && st.activity === "speech" },
-      { num: "06", name: "Playback", detail: "Terminal Audio", active: false },
+      { num: "06", name: "Playback", detail: "Onset unmeasured", active: false },
     ];
 
     container.appendChild(el("section", { class: "glass-card" }, [
@@ -1392,6 +1392,9 @@
               el("th", { text: "Stage" }),
               el("th", { text: "Host" }),
               el("th", { text: "Duration" }),
+              el("th", { text: "Terminal / profile" }),
+              el("th", { text: "Core timings (ms)" }),
+              el("th", { text: "Knowledge selected / policy exclusions" }),
               el("th", { text: "Tokens (In / Out)" }),
               el("th", { text: "When" }),
             ])),
@@ -1400,7 +1403,10 @@
                 el("td", { text: p.stage }),
                 el("td", { class: "mono", text: p.host || "—" }),
                 el("td", { class: "mono", text: p.ms + " ms" }),
-                el("td", { class: "mono-muted", text: p.input_tokens !== undefined ? `${p.input_tokens} / ${p.output_tokens}` : "—" }),
+                el("td", { text: [p.terminal,p.profile].filter(Boolean).join(" / ") || "—" }),
+                el("td", { text: Object.entries(p.timings || {}).filter(([key]) => key.endsWith("_ms")).map(([key,value]) => key.slice(0,-3).replaceAll("_"," ") + " " + value).join(" · ") || "—" }),
+                el("td", { text: [p.timings?.knowledge_selected ?? "—",p.timings?.knowledge_excluded_policy ?? "—"].join(" / ") }),
+                el("td", { class: "mono-muted", text: [p.input_tokens ?? "—",p.output_tokens ?? "—"].join(" / ") }),
                 el("td", { class: "mono-muted", text: fmtRelative(p.at) }),
               ])
             )),

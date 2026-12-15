@@ -90,7 +90,7 @@ def select_knowledge(text, result):
 
 def select_history(text, messages):
     """Keep references/corrections intact; don't teach a new topic old tangents."""
-    if re.search(r"\b(?:this|that|it|these|those|them|again|earlier|previous|said|say|told|mention\w*|remember|recall|instead|correction|continue)\b", text, re.I):
+    if re.search(r"\b(?:this|that|it|these|those|them|again|earlier|previous|said|say|told|mention\w*|remember|recall|instead|actually|correction|continue|the other one|another one)\b", text, re.I):
         return messages
     selected=[]
     for index in range(0,len(messages)-1,2):

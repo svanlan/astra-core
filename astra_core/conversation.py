@@ -195,13 +195,20 @@ def install_routes(app, router, authenticate, read_json, ApiError, lighting_tool
         ephemeral.move_to_end(terminal)
         return ephemeral[terminal]
 
+    async def profile_for(terminal):
+        return (await asyncio.to_thread(admin.effective, terminal))[1].profile if admin else "family"
+
     async def relay_export(terminal):
         prefs = await preferences(terminal)
         _, turns = await history(terminal, prefs)
+        profile = await profile_for(terminal)
+        turns = [item for item in turns if item.get("context_profile")==profile]
         return [{k: item[k] for k in ('id','heard','response','provider','model','timestamp') if k in item} for item in turns[-10:]]
 
     async def relay_import(terminal, incoming):
         async with exclusive(terminal):
+            profile = await profile_for(terminal)
+            incoming = [{**item, "context_profile":profile} for item in incoming]
             prefs = await preferences(terminal)
             if prefs['memory_enabled']:
                 session = await asyncio.to_thread(db.session, terminal, reset=True)
@@ -216,8 +223,9 @@ def install_routes(app, router, authenticate, read_json, ApiError, lighting_tool
     async def snapshot(terminal):
         prefs = await preferences(terminal)
         session, turns = await history(terminal, prefs)
+        profile = await profile_for(terminal)
         return {
-            "session": session, "history": turns, "preferences": prefs,
+            "session": session, "history": [item for item in turns if item.get("context_profile")==profile], "preferences": prefs,
             "ollama_url": router.config.ollama_url, "local_model": router.config.ollama_model,
             "local_inference": router.local.diagnostics() if hasattr(router.local, "diagnostics") else {},
             "cloud_provider": "OpenAI", "cloud_models": router.cloud_models,
@@ -276,8 +284,11 @@ def install_routes(app, router, authenticate, read_json, ApiError, lighting_tool
             prefs = await preferences(terminal)
             _, personality = await asyncio.to_thread(admin.effective, terminal) if admin else (0, None)
             adult = bool(personality and personality.profile == "adult")
+            active_profile = personality.profile if personality else "family"
             receipt = await asyncio.to_thread(db.receipt, terminal, request_id, digest)
             if receipt is not None:
+                if receipt.get("context_profile") != active_profile:
+                    raise ApiError(409,"reused_turn","Start a new turn in the current profile.")
                 return JSONResponse(receipt, headers={"Cache-Control": "no-store"})
             session, turns = await history(terminal, prefs)
             timings["context_retrieval_ms"] = round((time.monotonic()-started)*1000,3)
@@ -285,9 +296,13 @@ def install_routes(app, router, authenticate, read_json, ApiError, lighting_tool
                         if prefs["memory_enabled"] else [item for item in turns if item["id"] == request_id])
             if existing:
                 stored = existing[0]
+                if stored.get("context_profile") != active_profile:
+                    raise ApiError(409,"reused_turn","Start a new turn in the current profile.")
                 if stored["heard"] != turn.text or bool(stored["cloud_consent"]) != turn.allow_cloud:
                     raise ApiError(409, "reused_turn", "This request ID already belongs to a different turn.")
                 return JSONResponse(stored, headers={"Cache-Control": "no-store"})
+            session_turns = turns
+            turns = [t for t in turns if t.get("context_profile") == active_profile]
             previous = next((item["lighting"] for item in reversed(turns[-6:]) if item.get("lighting")), {})
             spoken = bool(turn.language or turn.wake_claim)
             visual_payload = {}
@@ -295,6 +310,7 @@ def install_routes(app, router, authenticate, read_json, ApiError, lighting_tool
             async def emit_response(text, provider):
                 safe = speech_stream.push(text) if speech_stream else text
                 if safe and on_chunk:
+                    timings.setdefault("first_usable_ms",round((time.monotonic()-started)*1000,3))
                     await on_chunk(safe, provider)
                 return not speech_stream.complete if speech_stream else True
             async def respond():
@@ -314,9 +330,11 @@ def install_routes(app, router, authenticate, read_json, ApiError, lighting_tool
                 if turn.confirmation:
                     return await tools.confirm(terminal, request_id, digest, str(turn.confirmation), turn.confirmed)
                 classified = time.monotonic()
-                fast_call = parse_command(turn.text, previous)
+                room = relay.permission(terminal).room if relay and hasattr(relay, "permission") else ""
+                last_tool = (turns[-1].get("tool") or {}) if turns else {}
+                fast_call = parse_command(turn.text, {**previous, "timer_focus": last_tool.get("name") == "timer"}, room=room)
                 timings["classification_ms"] = round((time.monotonic()-classified)*1000,3)
-                if fast_call is not None and (fast_call.name in {"clock", "date", "timezone", "identity", "health", "timer", "media", "lighting"}
+                if fast_call is not None and (fast_call.name in {"clock", "date", "timezone", "identity", "health", "clarify_room", "clarify_remaining", "timer", "media", "lighting"}
                                               or cortex_step and fast_call.name in {"scene", "observatory"}):
                     dispatched = time.monotonic()
                     answer = await tools.run(fast_call, turn.text, previous, terminal, request_id, prefs, digest)
@@ -337,6 +355,21 @@ def install_routes(app, router, authenticate, read_json, ApiError, lighting_tool
                     taught = await asyncio.to_thread(ks.try_conversational_teach, turn.text)
                     if taught:
                         return Answer(taught, "core", "knowledge library")
+                recall = re.fullmatch(r"(?:what do you remember about|what have you saved about) (?:my )?([\w '’-]{2,80})[?.!]*",turn.text.strip(),re.I)
+                if recall and ks is not None:
+                    lookup = await asyncio.to_thread(ks.retrieve_for_turn, recall[1], profile=prof_name, allow_cloud=False, budget_chars=800)
+                    timings["knowledge_lookup_ms"] = lookup.get("latency_ms",0)
+                    timings["knowledge_excluded_policy"] = lookup.get("excluded_by_policy",0)
+                    selected = select_knowledge(turn.text,lookup)
+                    timings["knowledge_selected"] = len(lookup.get("retrieved",[]))
+                    if not selected:
+                        return Answer("I couldn't find a matching entry in Knowledge Center.", "core","knowledge library")
+                    # Use the normal local answer path for documents and longer results.
+                    hits = lookup.get("retrieved",[])
+                    if len(hits)==1 and hits[0].get("source")=="conversation-async" and len(selected)<=300:
+                        fact = selected.partition("] ")[2].strip()
+                        if fact:
+                            return Answer("You told me: " + fact, "core","knowledge library")
                 # 2. Contextual Visual Responses: Saved Recipes, Calendar/AGENDA, School Intelligence, Daily Briefing
                 from .nexus_visual import try_saved_recipe_response
                 rec_hit = await asyncio.to_thread(try_saved_recipe_response, turn.text, ks, profile=prof_name, terminal_id=terminal, conversation_id=session)
@@ -353,9 +386,22 @@ def install_routes(app, router, authenticate, read_json, ApiError, lighting_tool
                         if vis:
                             visual_payload = vis
                         return Answer(spoken_txt, "core", "daily briefing")
+                lookup_text = turn.text
+                day = re.fullmatch(r"(?:actually[, ]+|what about )?(today|tomorrow)(?: instead)?[.?!]*",turn.text.strip(),re.I)
+                if day:
+                    for recent in reversed(turns[-4:]):
+                        if recent.get("model") in {"school intelligence","astra agenda"}:
+                            original = recent["heard"].strip().rstrip(".?!")
+                            lookup_text = re.sub(r"\b(?:today|tomorrow)\b","",original,flags=re.I).strip()+" "+day[1]
+                            break
+                        if (recent.get("tool") or {}).get("name") not in {"clock","date","timezone"}:
+                            break
                 sch = getattr(app.state, "school_service", None)
                 if sch is not None:
-                    sch_hit = await asyncio.to_thread(sch.try_conversational_query, turn.text, terminal_id=terminal, conversation_id=session)
+                    try:
+                        sch_hit = await asyncio.wait_for(asyncio.to_thread(sch.try_conversational_query, lookup_text, terminal_id=terminal, conversation_id=session), timeout=5)
+                    except (TimeoutError, OSError):
+                        return Answer("I couldn’t verify school information right now.", "core","unavailable",tool={"name":"sch","status":"unavailable"})
                     if sch_hit is not None:
                         spoken_txt, vis = sch_hit
                         if vis:
@@ -363,7 +409,10 @@ def install_routes(app, router, authenticate, read_json, ApiError, lighting_tool
                         return Answer(spoken_txt, "core", "school intelligence")
                 cal = getattr(app.state, "calendar_service", None)
                 if cal is not None:
-                    cal_hit = await asyncio.to_thread(cal.try_conversational_query, turn.text, school_service=sch, terminal_id=terminal, conversation_id=session)
+                    try:
+                        cal_hit = await asyncio.wait_for(asyncio.to_thread(cal.try_conversational_query, lookup_text, school_service=sch, terminal_id=terminal, conversation_id=session), timeout=5)
+                    except (TimeoutError, OSError):
+                        return Answer("I couldn’t verify calendar information right now.", "core","unavailable",tool={"name":"cal","status":"unavailable"})
                     if cal_hit is not None:
                         spoken_txt, vis = cal_hit
                         if vis:
@@ -426,6 +475,9 @@ def install_routes(app, router, authenticate, read_json, ApiError, lighting_tool
                     prof_name = personality.profile if personality else "family"
                     k_local = await asyncio.to_thread(ks.retrieve_for_turn, turn.text, profile=prof_name, allow_cloud=False, budget_chars=1100)
                     local_block = select_knowledge(turn.text, k_local)
+                    timings["knowledge_selected"] = len(k_local.get("retrieved", []))
+                    timings["knowledge_excluded_policy"] = k_local.get("excluded_by_policy", 0)
+                    timings["knowledge_lookup_ms"] = k_local.get("latency_ms", 0)
                     timings["context_knowledge_characters"] = len(local_block)
                     if local_block:
                         references.insert(0, {
@@ -461,6 +513,7 @@ def install_routes(app, router, authenticate, read_json, ApiError, lighting_tool
                 if tail:
                     await on_chunk(tail, answer.provider)
             result = {
+                "context_profile": active_profile,
                 "id": request_id, "heard": turn.text, "language": turn.language,
                 "response": response[:6000], "provider": answer.provider, "model": answer.model,
                 "input_tokens": answer.input_tokens, "output_tokens": answer.output_tokens,
@@ -469,19 +522,24 @@ def install_routes(app, router, authenticate, read_json, ApiError, lighting_tool
                 "local_only": prefs["mode"] == "LOCAL_ONLY" or not turn.allow_cloud,
                 "route_reason": answer.route_reason, "duration_ms": round((time.monotonic()-started)*1000),
             }
+            if response:
+                timings.setdefault("first_usable_ms",round((time.monotonic()-started)*1000,3))
             result["timings"] = {**timings, **(answer.metrics or {})}
             performance = getattr(app.state, "performance", None)
             if performance is not None:
                 node = router.local.diagnostics().get("active_node") if hasattr(router.local, "diagnostics") else None
                 cinema_ai = (answer.metrics or {}).get("cinema_ai_calls", 0) > 0
                 performance.append({
-                    "stage": "Inference-assisted tool" if cinema_ai else "Inference" if answer.provider in {"ollama", "openai"} else "Core response",
+                    "profile": active_profile,
+                    "terminal": next((entry[0].name for key,entry in getattr(getattr(app.state,"relay",None),"terminals",{}).items() if str(key)==terminal), "Console"),
+                    "stage": "Inference-assisted tool" if cinema_ai else "Inference" if answer.provider in {"ollama", "openai"} else "Deterministic tool" if answer.provider == "local_tool" else "Core response",
                     "host": {"primary": "ASTRA-2", "fallback": "ASTRA-CORE"}.get(node)
                             if answer.provider == "ollama" or cinema_ai else "External" if answer.provider == "openai" else "ASTRA-CORE",
                     "ms": result["duration_ms"], "at": time.time(), "provider": answer.provider,
                     "input_tokens": answer.input_tokens, "output_tokens": answer.output_tokens,
                     "timings": {key: value for key, value in result["timings"].items()
-                                if key in {"context_retrieval_ms", "context_construction_ms", "first_token_ms",
+                                if key in {"first_usable_ms", "classification_ms", "tool_execution_ms", "knowledge_selected",
+                                           "knowledge_excluded_policy", "knowledge_lookup_ms", "context_retrieval_ms", "context_construction_ms", "first_token_ms",
                                            "load_ms", "prompt_ms", "total_ms", "generation_ms",
                                            "context_fact_candidates", "context_facts_selected",
                                            "context_fact_characters", "context_knowledge_characters", "cinema_ai_calls",
@@ -500,7 +558,7 @@ def install_routes(app, router, authenticate, read_json, ApiError, lighting_tool
             if prefs["memory_enabled"]:
                 result = await asyncio.to_thread(db.append, session, result)
             else:
-                turns[:] = [*turns[-39:], result]
+                session_turns[:] = [*session_turns[-39:], result]
             await asyncio.to_thread(db.finish_action, terminal, request_id, result)
             return JSONResponse(result, headers={"Cache-Control": "no-store"})
 

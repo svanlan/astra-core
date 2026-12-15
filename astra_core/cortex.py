@@ -18,6 +18,10 @@ from .nexus_actions import ActionRequest
 from .providers import Answer
 
 
+def command_parts(text):
+    return re.split(r'\s*(?:;|,\s*(?=(?:turn|switch|set|start|play|pause|show|activate|if)\b)|,?\s+(?:and then|then|and)\s+)\s*',text,flags=re.I)
+
+
 class Step(BaseModel):
     model_config = ConfigDict(extra='forbid')
     kind: Literal['command', 'knowledge', 'recipe', 'relay', 'workflow'] = 'command'
@@ -226,7 +230,7 @@ class Cortex:
             if old is None: raise ValueError('Too many pending tasks. Cancel an unused plan.')
             self.runs.pop(old)
             self.locks.pop(old,None);self.locks.pop('planning:'+old,None)
-        parts=re.split(r'\s*(?:;|,?\s+and then\s+|\s+then\s+|\s+and\s+)\s*',text,flags=re.I)
+        parts=command_parts(text)
         calls=[parse_command(p) for p in parts]
         conditional=self.conditional(text)
         if conditional:
@@ -446,7 +450,9 @@ class Cortex:
         action=None;body=clean;key=''
         match=re.fullmatch(r'(?:plan|create (?:a )?task(?: to)?)\s+(.+)',clean,re.I)
         if match:action='plan';body=match[1]
-        elif re.search(r'\s+(?:and then|then|and (?=turn|set|start|play|pause|show|activate|if))\s*|;',clean,re.I) and parse_command(re.split(r'\s+(?:and then|then|and)\s+|;',clean,flags=re.I)[0]):action='plan'
+        elif (len(parts := command_parts(clean)) > 1 and parse_command(parts[0])
+              and (re.search(r'\bthen\b|;',clean,re.I) or re.match(r'(?:turn|switch|set|start|play|pause|show|activate|if)\b',parts[1],re.I))):
+            action='plan'
         elif re.fullmatch(r'(?:help me )?(?:troubleshoot|diagnose) plex',clean,re.I):action='plan'
         elif re.fullmatch(r'get (?:the )?(?:house ready for movie night|garage ready)',clean,re.I):
             name='movie night' if 'movie night' in clean.lower() else 'garage ready'

@@ -234,7 +234,7 @@ class LightingTools:
             entities.update(next(iter(matches)))
         return entities, ""
 
-    async def execute(self, intent, text, previous, terminal, request_id, planned):
+    async def execute(self, intent, text, previous, terminal, request_id, planned, *, assigned_room=False):
         def answer(message, targets=(), pending=None):
             return Answer(message, planned.provider, planned.model, planned.input_tokens, planned.output_tokens,
                           {"targets": sorted(targets), "pending": pending})
@@ -258,7 +258,13 @@ class LightingTools:
             elif intent.request == "chat":
                 return None
 
-            if intent.scope == "all":
+            if assigned_room:
+                room = intent.targets[0].casefold()
+                matches = [light for light in lights.values() if light.area_name and light.area_name.casefold() == room]
+                if not matches or len({light.area_id for light in matches}) != 1 or not matches[0].area_id:
+                    return answer("Which permitted room should I use?")
+                targets, error = {light.entity_id for light in matches}, ""
+            elif intent.scope == "all":
                 target_phrase = re.split(r"\b(?:except(?: for)?|excluding|but not|apart from)\b", source)[0].strip()
                 explicit_all = re.search(r"\b(?:all (?:of )?(?:the )?|every )(?:light|lights|bulb|bulbs)\b", target_phrase)
                 mentioned_specific = any(mentioned(name, target_phrase) for names, _, _ in candidates
