@@ -1,11 +1,12 @@
 """Focused verification tests for PROJECT JUNIOR — ASTRA-KIDS Challenges."""
+import importlib.util
 import sys
 import tempfile
 import types
 import unittest
 from pathlib import Path
 
-if "fastapi" not in sys.modules:
+if "fastapi" not in sys.modules and importlib.util.find_spec("fastapi") is None:
     fa = types.ModuleType("fastapi")
     fa.Request = object
     fa_resp = types.ModuleType("fastapi.responses")

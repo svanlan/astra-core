@@ -32,6 +32,8 @@ KIDS_WEB_ASSETS = {
     "garage_drive.js": "application/javascript; charset=utf-8",
     "kids_hypercar3d.js": "application/javascript; charset=utf-8",
     "kids_build_extreme.js": "application/javascript; charset=utf-8",
+    "kids_explore.js": "application/javascript; charset=utf-8",
+    "kids_universe.js": "application/javascript; charset=utf-8",
     "kids_lbd.js": "application/javascript; charset=utf-8",
     "kids_challenges.js": "application/javascript; charset=utf-8",
     "icon.svg": "image/svg+xml",

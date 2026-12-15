@@ -35,7 +35,8 @@
       button.oncontextmenu=e=>e.preventDefault();
       controls.appendChild(button);
     }
-    head.insertBefore(el("button",{type:"button",class:"pill-btn amber",onClick:()=>{
+    state.start=()=>{
+      if (!K().state.data.profile?.enabled_apps?.includes("games")) return K().toast("Games are paused.");
       state.drive=newDrive();
       ctrl.style.display="none"; head.style.display="none";
       if(camBar)camBar.style.display="none";
@@ -43,7 +44,8 @@
       wrap.appendChild(controls);
       window.addEventListener("blur",reset);
       document.addEventListener("visibilitychange",reset);
-    }},"🏁 Drive car"),head.lastElementChild);
+    };
+    head.insertBefore(el("button",{type:"button",class:"pill-btn amber",onClick:state.start},"🏁 Drive car"),head.lastElementChild);
     state.frame=(ctx,w,h)=>{
       const d=state.drive;
       advanceDrive(d,performance.now());
@@ -186,7 +188,11 @@
   // ==================== 2. BUILD WORKSHOPS (SUPERCAR GARAGE, ROCKET SPACEPORT & BLOCKS) ====================
   function renderBuild(stage) {
     const el = K().el;
-    let mode = "hub", rafId = 0, subCleanup = null;
+    const item = K().state.pendingBuild;
+    K().state.pendingBuild = null;
+    const studio = { supercar:"car", monster_truck:"car", rocket:"rocket", robot:"mech", dino:"dino", block_city:"blocks", track:"track" };
+    let mode = studio[item?.kind] || "hub", rafId = 0, subCleanup = null;
+    K().state.editingDesign = item;
     const stopAnim = () => { cancelAnimationFrame(rafId); if (typeof subCleanup === "function") { subCleanup(); subCleanup = null; } };
 
     function draw() {
@@ -195,6 +201,7 @@
       const panel = el("div", { class: "kids-panel" });
 
       if (mode === "hub") {
+        K().state.editingDesign = null;
         panel.appendChild(el("div", { class: "panel-head" }, el("h2", { class: "panel-title", style: "color:#DDD6FE" }, "🧱 ASTRA-KIDS EXTREME BUILD WORKSHOPS")));
         panel.appendChild(el("div", { class: "scroll-grid", style: "grid-template-columns:repeat(3,1fr);gap:12px" },
           ...[
@@ -367,6 +374,8 @@
 
     function mountRocketPort(panel) {
       let nose = "pointed", boosters = "twin", body = "#E2E8F0", accent = "#EF4444", emblem = "star", flame = "fire";
+      const design = K().designSession();
+      [nose, boosters, body, accent, emblem, flame] = design.restore([["nose", nose], ["boosters", boosters], ["body", body], ["accent", accent], ["emblem", emblem], ["flame", flame]]);
       let launching = false, liftY = 0, tick = 0, smokes = [];
       const bgImg = new Image(); bgImg.src = "/kids/kids_launchpad_bg.jpg";
       const wrap = el("div", { class: "canvas-stage" });
@@ -406,7 +415,7 @@
         el("button", { type: "button", class: "pill-btn", onClick: () => { mode = "hub"; draw(); } }, "← Workshops"),
         el("h2", { class: "panel-title", style: "color:#93C5FD" }, "🚀 ROCKET SPACEPORT"),
         el("div", { style: "flex:1" }),
-        el("button", { type: "button", class: "pill-btn green", onClick: () => K().saveCanvasArtwork(canvas, "My Starship Rocket") }, "💾 Save")
+        el("button", { type: "button", class: "pill-btn green", onClick: () => design.save(canvas, "rocket", "My Starship Rocket", { nose, boosters, body, accent, emblem, flame }) }, "💾 Save")
       ));
       panel.appendChild(el("div", { class: "workshop-split" }, ctrl, wrap));
       stage.appendChild(panel);

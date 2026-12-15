@@ -163,6 +163,49 @@
       return form;
     }
 
+    async function drawUniverse(panel) {
+      const base = "/nexus-api/junior/universe";
+      const {worlds, settings, stats, creations} = await N().api(base + "/overview");
+      panel.textContent = "";
+      panel.appendChild(el("h3", {}, "Explore worlds"));
+      const checks = new Map();
+      function toggle(key, text, enabled) {
+        const box = el("input", {type:"checkbox"});
+        box.checked = enabled;
+        checks.set(key, box);
+        panel.appendChild(el("label", {style:"display:flex;align-items:center;gap:10px"}, box, text));
+      }
+      for (const w of worlds) toggle(w.id, w.title + " · " + w.discovered_count + "/" + w.discoveries.length + " discovered", settings.enabled_worlds.includes(w.id));
+      toggle("narration_enabled", "Explore narration", settings.narration_enabled);
+      toggle("sfx_enabled", "Explore sound effects", settings.sfx_enabled);
+      toggle("reduced_motion", "Reduce terrain motion", settings.reduced_motion);
+      const save = el("button", {type:"button", class:"btn-primary btn-sm", onClick:async () => {
+        save.disabled = true;
+        try {
+          const body = {enabled_worlds: worlds.filter(w => checks.get(w.id).checked).map(w => w.id)};
+          for (const k of ["narration_enabled","sfx_enabled","reduced_motion"]) body[k] = checks.get(k).checked;
+          await N().api(base + "/settings", {method:"POST", body});
+          N().toast("Explore settings saved.");
+        } catch (err) { N().toast(err.message, true); }
+        finally { save.disabled = false; }
+      }}, "Save Explore settings");
+      panel.appendChild(save);
+      panel.appendChild(el("h3", {}, stats.total_creations + " designs · " + stats.completed_missions + " missions completed"));
+      for (const item of creations) {
+        const row = el("div", {style:"display:flex;align-items:center;gap:12px"});
+        if (item.nexus_thumb_url) row.appendChild(el("img", {src:item.nexus_thumb_url, alt:"", width:"110", loading:"lazy"}));
+        row.appendChild(el("span", {}, item.name));
+        row.appendChild(el("button", {type:"button", class:"btn-ghost btn-sm", onClick:async () => {
+          if (!window.confirm("Delete this saved design permanently? " + item.name)) return;
+          try {
+            await N().api(base + "/creations/" + encodeURIComponent(item.id), {method:"DELETE"});
+            await drawUniverse(panel);
+          } catch (err) { N().toast(err.message, true); }
+        }}, "Delete design"));
+        panel.appendChild(row);
+      }
+    }
+
     function draw() {
       root.textContent = "";
       if (!data) return;
@@ -202,6 +245,7 @@
         { k: "approvals", l: `Approvals & Activity (${(sum.pending_approvals_count || 0) + (sum.pending_fulfillments_count || 0)})` },
         { k: "catalog",   l: `Challenges & Dad Quests (${sum.total_challenges || 0})` },
         { k: "schedule",  l: "Daily Schedule & Categories" },
+        { k: "universe", l: "Kids Universe" },
         { k: "rewards",   l: "Achievements, Rewards & Stars" },
       ].map((t) => el("button", {
         type: "button",
@@ -211,7 +255,11 @@
 
       if (editingChallenge) root.appendChild(drawChallengeEditor(editingChallenge));
 
-      if (activeTab === "approvals") {
+      if (activeTab === "universe") {
+        const panel = el("div", {class:"card", style:"padding:18px;display:grid;gap:14px"}, "Loading worlds…");
+        root.appendChild(panel);
+        drawUniverse(panel).catch(err => { panel.textContent = err.message || "Universe unavailable."; });
+      } else if (activeTab === "approvals") {
         // Pending Parent Approvals
         const pend = data.pending_approvals || [];
         root.appendChild(el("section", { class: "glass-card" },

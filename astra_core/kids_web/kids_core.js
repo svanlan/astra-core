@@ -195,9 +195,14 @@
     try {
       const d = await api(`/kids-api/state${force ? "?force=1" : ""}`);
       state.data = d;
+      if (["mystuff","saved","build","games","create","explore","challenges"].includes(state.view) &&
+          (d.entertainment_locked || d.profile?.entertainment_locked ||
+           (!["mystuff","saved"].includes(state.view) && !d.profile?.enabled_apps?.includes(state.view)))) {
+        navigate("home");
+      }
       state.online = true;
       updateChrome();
-      if (state.view === "home" || state.view === "listen" || state.view === "mystuff" || state.view === "routines" || (state.view === "watch" && !state.selectedShow)) {
+      if (state.view === "home" || state.view === "listen" || state.view === "routines" || (state.view === "watch" && !state.selectedShow)) {
         renderView();
       }
       if (state.view === "bedtime") renderBedtime();
@@ -256,6 +261,13 @@
 
   // ==================== NAVIGATION ====================
   function navigate(view) {
+    const profile = state.data.profile || {};
+    if (["mystuff","saved","build","games","create","explore","challenges"].includes(view) &&
+        (state.data.entertainment_locked || profile.entertainment_locked ||
+         (!["mystuff","saved"].includes(view) && !profile.enabled_apps?.includes(view)))) {
+      toast("This activity is paused.");
+      return;
+    }
     if (typeof state.activeCleanup === "function") {
       try { state.activeCleanup(); } catch (_) {}
       state.activeCleanup = null;
@@ -296,7 +308,7 @@
     if (state.view === "watch") return renderWatch(stage);
     if (state.view === "listen") return renderListen(stage);
     if (state.view === "chat") return renderChat(stage);
-    if (state.view === "mystuff") return renderMyStuff(stage);
+    if (state.view === "saved") return renderMyStuff(stage);
     if (state.view === "routines") return renderRoutines(stage);
     if (modules[state.view]) {
       const cleanup = modules[state.view](stage);
@@ -991,6 +1003,10 @@
       state.chatHistory.push({ who: "astra", text: reply });
       state.bannerMsg = reply;
       speak(reply);
+      if (["launch_game","open_universe","launch_explore"].includes(res.action?.type)) {
+        await launchExperience(res.action);
+        return;
+      }
       if (res.action && res.action.type === "play_bedtime_story" && res.action.story) {
         const s = res.action.story;
         if (s.media_type === "music") { navigate("listen"); playListenTrack(s, musicItems()); }
@@ -1407,7 +1423,82 @@
     window.addEventListener("focus", () => { pollDadMessages(); });
   }
 
+  let universeRequest = 0;
+  async function loadUniverse() {
+    const request = ++universeRequest;
+    const data = await api("/kids-api/universe/state");
+    if (request === universeRequest) state.universe = data;
+    return data;
+  }
+
+  async function launchExperience(action) {
+    const { type, creation_id, world, game } = action;
+    let item = action.creation;
+    if (creation_id) {
+      const data = await loadUniverse().catch(() => null);
+      item = data?.creations.find(c => c.id === creation_id);
+      if (!item) return toast("That design is unavailable.");
+    }
+    if (type === "open_universe") {
+      state.pendingUniverse = action;
+      navigate("mystuff");
+    } else if (type === "launch_explore") {
+      if (state.universe && !state.universe.worlds.some(w => w.id === world))
+        return toast("That world is paused.");
+      state.pendingExplore = action;
+      navigate("explore");
+    } else if (type === "edit_creation" || (type === "launch_game" && item && game !== "rocket")) {
+      if (type === "launch_game" && !state.data.profile?.enabled_apps?.includes("games"))
+        return toast("Games are paused.");
+      state.pendingBuild = { ...item, drive: type === "launch_game" };
+      navigate("build");
+    } else if (type === "launch_game") {
+      state.pendingGame = { game, item };
+      navigate("games");
+    }
+  }
+
+  function openArtViewer(a) {
+    openModal(el("div", {},
+      el("h2", {}, a.title),
+      el("img", { src:a.image_url, alt:a.title, style:"width:100%;max-height:62vh;object-fit:contain" }),
+      el("button", { type:"button", class:"pill-btn active", onClick:closeModal }, "Close")));
+  }
+
+  // Each mounted studio owns its save ID. Opening another studio starts a new design.
+  function designSession() {
+    const item = state.editingDesign || {};
+    const params = item.params || {};
+    let id = item.id, saving = false;
+    return {
+      drive: item.drive,
+      restore(defaults) {
+        return defaults.map(([key, fallback]) => {
+          const value = params[key];
+          if (Array.isArray(fallback)) return Array.isArray(value) ? value : fallback;
+          return typeof value === typeof fallback ? value : fallback;
+        });
+      },
+      async save(canvas, kind, title, values) {
+        if (saving) return;
+        saving = true;
+        try {
+          const thumb = document.createElement("canvas");
+          thumb.width = 360;
+          thumb.height = Math.round(360 * canvas.height / Math.max(1, canvas.width));
+          thumb.getContext("2d").drawImage(canvas, 0, 0, thumb.width, thumb.height);
+          const result = await api("/kids-api/universe/creations", { method:"POST",
+            body:{ id, kind, name:item.name || title, params:values, thumb_b64:thumb.toDataURL("image/png") } });
+          id = result.item.id;
+          toast("Saved to My Stuff! " + result.new_achievements.map(a => a.title).join(" · "));
+        } catch (err) { toast(err.message || "Could not save design."); }
+        finally { saving = false; }
+      }
+    };
+  }
+
   window.KidsWeb = {
+    loadUniverse, launchExperience, designSession, openArtViewer,
     state,
     el,
     api,

@@ -733,6 +733,13 @@ def install_junior_routes(
             ch_res = ch_store.handle_voice_command(raw)
             if ch_res:
                 return ch_res
+
+        # 4. Deterministic Connected Universe voice commands (creations, Explore worlds, discoveries, gallery)
+        uni_store = getattr(app.state, "junior_universe", None)
+        if uni_store is not None and caller_tid == "IPAD-KIDS":
+            uni_res = uni_store.handle_voice_command(raw)
+            if uni_res:
+                return uni_res
         return None
 
     app.state.junior_voice_handler = handle_voice_command
@@ -1568,8 +1575,10 @@ def install_junior_routes(
             pass
         raise ApiError(403, "lan_only", "ASTRA-KIDS Web is only available on the local home network.")
 
-    install_challenge_routes(app, junior, identity, require_admin, _require_lan, ApiError, tz_name=tz_name)
+    ch_store = install_challenge_routes(app, junior, identity, require_admin, _require_lan, ApiError, tz_name=tz_name)
     from .junior_messages import install_junior_message_routes
     install_junior_message_routes(app, junior, terminals, identity, _require_lan, ApiError)
+    from .junior_universe import install_junior_universe_routes
+    install_junior_universe_routes(app, junior, ch_store, terminals, identity, require_admin, _require_lan, ApiError)
 
     return junior

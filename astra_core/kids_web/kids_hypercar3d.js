@@ -127,6 +127,8 @@
     let model = "bugatti", paint = "#2563EB", accent = "#0F172A", finish = "gloss", livery = "stripe";
     let spoiler = "gt", wheelStyle = "neon", glow = "#38BDF8", roofMod = "none", showroom = "garage";
     let doorsOpen = false, doorAnim = 0, burnout = false, headlights = true, autoSpin = true;
+    const design = K().designSession();
+    [model, paint, accent, finish, livery, spoiler, wheelStyle, glow, roofMod, showroom, headlights] = design.restore([["model", model], ["paint", paint], ["accent", accent], ["finish", finish], ["livery", livery], ["spoiler", spoiler], ["wheelStyle", wheelStyle], ["glow", glow], ["roofMod", roofMod], ["showroom", showroom], ["headlights", headlights]]);
     let yaw = -0.62, pitch = 0.24, wheelSpin = 0, revFlame = 0, tick = 0, rafId = 0;
     let smokes = [];
 
@@ -249,12 +251,13 @@
       el("button", { type: "button", class: "pill-btn", onClick: onBack }, "← Workshops"),
       el("h2", { class: "panel-title", style: "color:#FDE047" }, "Supercar Garage"),
       el("div", { style: "flex:1" }),
-      el("button", { type: "button", class: "pill-btn green", onClick: () => K().saveCanvasArtwork(canvas, model === "bugatti" ? "My Custom Bugatti Chiron" : "My Extreme Supercar") }, "💾 Save")
+      el("button", { type: "button", class: "pill-btn green", onClick: () => design.save(canvas, model === "monster" ? "monster_truck" : "supercar", model === "bugatti" ? "My Custom Bugatti Chiron" : "My Extreme Supercar", { model, paint, accent, finish, livery, spoiler, wheelStyle, glow, roofMod, showroom, headlights }) }, "💾 Save")
     ));
     panel.appendChild(el("div", { class: "workshop-split" }, ctrl, wrap));
     stage.appendChild(panel);
 
     const race = window.mountGarageDrive(panel,wrap,ctrl,camBar);
+    if (design.drive) race.start();
     // ---- SCULPTED 3D LOFTED HYPERCAR RENDER LOOP ----
     const loop = () => {
       const w = Math.max(320, canvas.clientWidth || 620), h = Math.max(260, canvas.clientHeight || 440);

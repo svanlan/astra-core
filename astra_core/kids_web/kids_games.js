@@ -72,7 +72,10 @@
 
   function renderGames(stage) {
     const el = K().el;
-    let activeGame = "hub";
+    const launch = K().state.pendingGame;
+    K().state.pendingGame = null;
+    const rocket = launch?.item?.params || {};
+    let activeGame = launch?.game || "hub";
     let rafId = 0;
     let timers = [];
     let keyHandler = null;
@@ -733,13 +736,13 @@
         const fg = ctx.createLinearGradient(-s * 0.6, 0, -s * 0.6 - fl * 1.4, 0);
         fg.addColorStop(0, "#FFF"); fg.addColorStop(0.3, "#FDE047"); fg.addColorStop(0.7, "#F97316"); fg.addColorStop(1, "rgba(239,68,68,0)");
         ctx.fillStyle = fg; ctx.beginPath(); ctx.moveTo(-s * 0.6, -s * 0.3); ctx.lineTo(-s * 0.6 - fl * 1.35, 0); ctx.lineTo(-s * 0.6, s * 0.3); ctx.closePath(); ctx.fill();
-        ctx.fillStyle = "#EF4444";
+        ctx.fillStyle = rocket.accent || "#EF4444";
         ctx.beginPath(); ctx.moveTo(-s * 0.25, -s * 0.32); ctx.lineTo(-s * 0.75, -s * 0.78); ctx.lineTo(-s * 0.6, -s * 0.22); ctx.closePath(); ctx.fill();
         ctx.beginPath(); ctx.moveTo(-s * 0.25, s * 0.32); ctx.lineTo(-s * 0.75, s * 0.78); ctx.lineTo(-s * 0.6, s * 0.22); ctx.closePath(); ctx.fill();
         const hg = ctx.createLinearGradient(0, -s * 0.45, 0, s * 0.45);
-        hg.addColorStop(0, "#FFF"); hg.addColorStop(0.35, "#E2E8F0"); hg.addColorStop(0.8, "#94A3B8"); hg.addColorStop(1, "#475569");
+        hg.addColorStop(0, "#FFF"); hg.addColorStop(0.35, rocket.body || "#E2E8F0"); hg.addColorStop(0.8, "#94A3B8"); hg.addColorStop(1, "#475569");
         ctx.fillStyle = hg; ctx.beginPath(); ctx.moveTo(s, 0); ctx.quadraticCurveTo(s * 0.38, -s * 0.5, -s * 0.58, -s * 0.38); ctx.lineTo(-s * 0.58, s * 0.38); ctx.quadraticCurveTo(s * 0.38, s * 0.5, s, 0); ctx.closePath(); ctx.fill();
-        ctx.fillStyle = "#EF4444"; ctx.beginPath(); ctx.moveTo(s, 0); ctx.lineTo(s * 0.4, -s * 0.3); ctx.lineTo(s * 0.4, s * 0.3); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = rocket.accent || "#EF4444"; ctx.beginPath(); ctx.moveTo(s, 0); ctx.lineTo(s * 0.4, -s * 0.3); ctx.lineTo(s * 0.4, s * 0.3); ctx.closePath(); ctx.fill();
         ctx.fillStyle = "#38BDF8"; ctx.strokeStyle = "#CBD5E1"; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(s * 0.05, 0, s * 0.22, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
         ctx.restore();
 

@@ -606,6 +606,39 @@ class ChallengesStore:
         ).fetchone()
         return prev_today is None
 
+    @staticmethod
+    def _universe_metric_counts(db: sqlite3.Connection, child_key: str) -> dict[str, int]:
+        out = {
+            "vehicle_creations": 0, "total_creations": 0,
+            "galactic_discoveries": 0, "jurassic_discoveries": 0,
+            "deep_sea_discoveries": 0, "extreme_terrain_discoveries": 0,
+            "crystal_discoveries": 0, "explore_missions_completed": 0,
+        }
+        try:
+            tables = {r["name"] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
+            if "junior_creations" in tables:
+                out["total_creations"] = int(db.execute("SELECT count(*) FROM junior_creations WHERE child_key=?", (child_key,)).fetchone()[0])
+                out["vehicle_creations"] = int(db.execute("SELECT count(*) FROM junior_creations WHERE child_key=? AND kind IN ('supercar','monster_truck')", (child_key,)).fetchone()[0])
+            if "junior_discoveries" in tables:
+                for r in db.execute("SELECT world, count(*) AS cnt FROM junior_discoveries WHERE child_key=? GROUP BY world", (child_key,)).fetchall():
+                    w = str(r["world"])
+                    if w == "galactic": out["galactic_discoveries"] = int(r["cnt"])
+                    elif w == "jurassic": out["jurassic_discoveries"] = int(r["cnt"])
+                    elif w == "deep_sea": out["deep_sea_discoveries"] = int(r["cnt"])
+                    elif w == "extreme_terrain": out["extreme_terrain_discoveries"] = int(r["cnt"])
+                    elif w == "crystal_caverns": out["crystal_discoveries"] = int(r["cnt"])
+            if "junior_explore_progress" in tables:
+                mcount = 0
+                for r in db.execute("SELECT completed_missions_json FROM junior_explore_progress WHERE child_key=?", (child_key,)).fetchall():
+                    try:
+                        mcount += len(json.loads(r["completed_missions_json"] or "[]"))
+                    except Exception:
+                        pass
+                out["explore_missions_completed"] = mcount
+        except Exception:
+            pass
+        return out
+
     def _evaluate_achievements(self, db: sqlite3.Connection, child_key: str) -> list[dict]:
         rows = db.execute(
             """
@@ -639,6 +672,7 @@ class ChallengesStore:
                 counts["creativity"] += 1
             if r["with_dad"] or "with_dad" in tags:
                 counts["with_dad"] += 1
+        counts.update(self._universe_metric_counts(db, child_key))
 
         unlocked_ids = {
             r["achievement_id"]
@@ -802,6 +836,7 @@ class ChallengesStore:
                     counts["creativity"] += 1
                 if r["with_dad"] or "with_dad" in tags:
                     counts["with_dad"] += 1
+            counts.update(self._universe_metric_counts(db, child_key))
             unlock_map = {
                 r["achievement_id"]: r["unlocked_at"]
                 for r in db.execute("SELECT achievement_id, unlocked_at FROM junior_achievement_unlocks WHERE child_key = ?", (child_key,)).fetchall()
@@ -1365,19 +1400,19 @@ def install_challenge_routes(app, junior_store, identity, require_admin, require
     # ---- NEXUS Admin Endpoints (Authorized Adults ONLY — enforced server-side!) ----
     @app.get("/nexus-api/junior/challenges/overview", include_in_schema=False)
     async def nexus_challenges_overview(request: Request):
-        require_admin(request)
+        await require_admin(request)
         return JSONResponse(store.admin_overview(), headers={"Cache-Control": "no-store"})
 
     @app.post("/nexus-api/junior/challenges/config", include_in_schema=False)
     async def nexus_challenges_config(request: Request):
-        require_admin(request)
+        await require_admin(request)
         body = await request.json()
         cfg = store.update_config(body)
         return JSONResponse({"ok": True, "config": cfg, "overview": store.admin_overview()}, headers={"Cache-Control": "no-store"})
 
     @app.post("/nexus-api/junior/challenges/create", include_in_schema=False)
     async def nexus_challenges_create(request: Request):
-        require_admin(request)
+        await require_admin(request)
         body = await request.json()
         try:
             ch = store.create_challenge(body)
@@ -1387,7 +1422,7 @@ def install_challenge_routes(app, junior_store, identity, require_admin, require
 
     @app.post("/nexus-api/junior/challenges/{challenge_id}/update", include_in_schema=False)
     async def nexus_challenges_update(request: Request, challenge_id: str):
-        require_admin(request)
+        await require_admin(request)
         body = await request.json()
         ch = store.update_challenge(challenge_id, body)
         if not ch:
@@ -1396,7 +1431,7 @@ def install_challenge_routes(app, junior_store, identity, require_admin, require
 
     @app.post("/nexus-api/junior/challenges/{challenge_id}/duplicate", include_in_schema=False)
     async def nexus_challenges_duplicate(request: Request, challenge_id: str):
-        require_admin(request)
+        await require_admin(request)
         ch = store.duplicate_challenge(challenge_id)
         if not ch:
             raise ApiError(404, "not_found", "Challenge not found.")
@@ -1404,14 +1439,14 @@ def install_challenge_routes(app, junior_store, identity, require_admin, require
 
     @app.post("/nexus-api/junior/challenges/{challenge_id}/delete", include_in_schema=False)
     async def nexus_challenges_delete(request: Request, challenge_id: str):
-        require_admin(request)
+        await require_admin(request)
         if not store.delete_challenge(challenge_id):
             raise ApiError(404, "not_found", "Challenge not found.")
         return JSONResponse({"ok": True, "overview": store.admin_overview()}, headers={"Cache-Control": "no-store"})
 
     @app.post("/nexus-api/junior/challenges/{challenge_id}/artwork", include_in_schema=False)
     async def nexus_challenges_artwork_upload(request: Request, challenge_id: str):
-        require_admin(request)
+        await require_admin(request)
         body = await request.json()
         b64 = str(body.get("image_base64") or "").strip()
         if "," in b64:
@@ -1430,7 +1465,7 @@ def install_challenge_routes(app, junior_store, identity, require_admin, require
 
     @app.post("/nexus-api/junior/challenges/submissions/{session_id}/review", include_in_schema=False)
     async def nexus_challenges_review(request: Request, session_id: str):
-        require_admin(request)
+        await require_admin(request)
         body = await request.json()
         try:
             res = store.review_submission(session_id, bool(body.get("approve", True)), actor="nexus-admin")
@@ -1440,7 +1475,7 @@ def install_challenge_routes(app, junior_store, identity, require_admin, require
 
     @app.post("/nexus-api/junior/challenges/stars/adjust", include_in_schema=False)
     async def nexus_challenges_adjust_stars(request: Request):
-        require_admin(request)
+        await require_admin(request)
         body = await request.json()
         child_key, _ = store.current_child_key()
         try:
@@ -1451,7 +1486,7 @@ def install_challenge_routes(app, junior_store, identity, require_admin, require
 
     @app.post("/nexus-api/junior/challenges/achievements/save", include_in_schema=False)
     async def nexus_challenges_save_achievement(request: Request):
-        require_admin(request)
+        await require_admin(request)
         body = await request.json()
         try:
             ach = store.upsert_achievement(body)
@@ -1461,7 +1496,7 @@ def install_challenge_routes(app, junior_store, identity, require_admin, require
 
     @app.post("/nexus-api/junior/challenges/rewards/save", include_in_schema=False)
     async def nexus_challenges_save_reward(request: Request):
-        require_admin(request)
+        await require_admin(request)
         body = await request.json()
         try:
             rew = store.upsert_reward(body)
@@ -1471,14 +1506,14 @@ def install_challenge_routes(app, junior_store, identity, require_admin, require
 
     @app.post("/nexus-api/junior/challenges/rewards/{reward_id}/delete", include_in_schema=False)
     async def nexus_challenges_delete_reward(request: Request, reward_id: str):
-        require_admin(request)
+        await require_admin(request)
         if not store.delete_reward(reward_id):
             raise ApiError(404, "not_found", "Reward not found.")
         return JSONResponse({"ok": True, "overview": store.admin_overview()}, headers={"Cache-Control": "no-store"})
 
     @app.post("/nexus-api/junior/challenges/redemptions/{redemption_id}/fulfill", include_in_schema=False)
     async def nexus_challenges_fulfill_redemption(request: Request, redemption_id: str):
-        require_admin(request)
+        await require_admin(request)
         try:
             red = store.fulfill_redemption(redemption_id, actor="nexus-admin")
         except ValueError as exc:

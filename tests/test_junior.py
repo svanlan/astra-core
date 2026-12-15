@@ -1,5 +1,6 @@
 import io
 import sqlite3
+import importlib.util
 import sys
 import tempfile
 import types
@@ -8,7 +9,7 @@ import wave
 from pathlib import Path
 
 # Allow running unit tests on hosts without fastapi installed
-if "fastapi" not in sys.modules:
+if "fastapi" not in sys.modules and importlib.util.find_spec("fastapi") is None:
     fa = types.ModuleType("fastapi")
     fa.Request = object
     fa_resp = types.ModuleType("fastapi.responses")

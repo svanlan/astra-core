@@ -181,13 +181,15 @@
       ));
     };
     loadBlueprint("castle");
+    const design = K().designSession();
+    [col, btype, world, placed] = design.restore([["col", col], ["btype", btype], ["world", world], ["placed", placed]]);
     buildCtrl();
 
     panel.appendChild(el("div", { class: "panel-head" },
       el("button", { type: "button", class: "pill-btn", onClick: onBack }, "← Workshops"),
       el("h2", { class: "panel-title", style: "color:#DDD6FE" }, "🧱 EXTREME 3D NEON BLOCK CITY"),
       el("div", { style: "flex:1" }),
-      el("button", { type: "button", class: "pill-btn green", onClick: () => K().saveCanvasArtwork(canvas, "My Extreme Block City") }, "💾 Save City")
+      el("button", { type: "button", class: "pill-btn green", onClick: () => design.save(canvas, "block_city", "My Extreme Block City", { col, btype, world, placed }) }, "💾 Save City")
     ));
     panel.appendChild(el("div", { class: "workshop-split" }, ctrl, wrap));
     stage.appendChild(panel);
@@ -336,6 +338,8 @@
   function mountMechLab(panel, stage, onBack) {
     const el = K().el;
     let head = "visor", core = "arc", weapon = "plasma", legs = "titan", paint = "#3B82F6", glow = "#38BDF8";
+    const design = K().designSession();
+    [head, core, weapon, legs, paint, glow] = design.restore([["head", head], ["core", core], ["weapon", weapon], ["legs", legs], ["paint", paint], ["glow", glow]]);
     let laserT = 0, flying = false, dancing = false, flyY = 0, tick = 0, rafId = 0, sparks = [];
 
     const wrap = el("div", { class: "canvas-stage", style: "flex:1;min-height:0" });
@@ -389,7 +393,7 @@
       el("button", { type: "button", class: "pill-btn", onClick: onBack }, "← Workshops"),
       el("h2", { class: "panel-title", style: "color:#38BDF8" }, "🤖 MEGA MECH ROBOT LAB"),
       el("div", { style: "flex:1" }),
-      el("button", { type: "button", class: "pill-btn green", onClick: () => K().saveCanvasArtwork(canvas, "My Mega Mech Robot") }, "💾 Save Mech")
+      el("button", { type: "button", class: "pill-btn green", onClick: () => design.save(canvas, "robot", "My Mega Mech Robot", { head, core, weapon, legs, paint, glow }) }, "💾 Save Mech")
     ));
     panel.appendChild(el("div", { class: "workshop-split" }, ctrl, wrap));
     stage.appendChild(panel);
@@ -556,6 +560,8 @@
   function mountDinoLab(panel, stage, onBack) {
     const el = K().el;
     let species = "trex", backMod = "wings", gear = "shades", tailMod = "laser", pattern = "stripes", color = "#22C55E", accent = "#FACC15";
+    const design = K().designSession();
+    [species, backMod, gear, tailMod, pattern, color, accent] = design.restore([["species", species], ["backMod", backMod], ["gear", gear], ["tailMod", tailMod], ["pattern", pattern], ["color", color], ["accent", accent]]);
     let fireT = 0, stompT = 0, jumpY = 0, jumpVy = 0, tick = 0, rafId = 0, dust = [];
 
     const wrap = el("div", { class: "canvas-stage", style: "flex:1;min-height:0" });
@@ -611,7 +617,7 @@
       el("button", { type: "button", class: "pill-btn", onClick: onBack }, "← Workshops"),
       el("h2", { class: "panel-title", style: "color:#86EFAC" }, "🦖 CYBER DINO CREATOR"),
       el("div", { style: "flex:1" }),
-      el("button", { type: "button", class: "pill-btn green", onClick: () => K().saveCanvasArtwork(canvas, "My Cyber Super-Dino") }, "💾 Save Dino")
+      el("button", { type: "button", class: "pill-btn green", onClick: () => design.save(canvas, "dino", "My Cyber Super-Dino", { species, backMod, gear, tailMod, pattern, color, accent }) }, "💾 Save Dino")
     ));
     panel.appendChild(el("div", { class: "workshop-split" }, ctrl, wrap));
     stage.appendChild(panel);
@@ -748,6 +754,8 @@
   function mountTrackBuilder(panel, stage, onBack) {
     const el = K().el;
     let ride = "bugatti", world = "tokyo", points = [], boosts = [], riding = false, drawing = false;
+    const design = K().designSession();
+    [ride, world, points, boosts] = design.restore([["ride", ride], ["world", world], ["points", points], ["boosts", boosts]]);
     let rideIdx = 0, rideSpeed = 3.2, stuntScore = 0, sparks = [], tick = 0, rafId = 0;
 
     const wrap = el("div", { class: "canvas-stage", style: "flex:1;min-height:0" });
@@ -856,11 +864,11 @@
       el("button", { type: "button", class: "pill-btn", onClick: onBack }, "← Workshops"),
       el("h2", { class: "panel-title", style: "color:#F9A8D4" }, "🎢 EXTREME COASTER & TRACK BUILDER"),
       el("div", { style: "flex:1" }),
-      el("button", { type: "button", class: "pill-btn green", onClick: () => K().saveCanvasArtwork(canvas, "My Extreme Stunt Track") }, "💾 Save Track")
+      el("button", { type: "button", class: "pill-btn green", onClick: () => design.save(canvas, "track", "My Extreme Stunt Track", { ride, world, points, boosts }) }, "💾 Save Track")
     ));
     panel.appendChild(el("div", { class: "workshop-split" }, ctrl, wrap));
     stage.appendChild(panel);
-    requestAnimationFrame(() => makePresetTrack("crazy"));
+    if (!K().state.editingDesign?.id) requestAnimationFrame(() => makePresetTrack("crazy"));
 
     const loop = () => {
       const w = Math.max(320, canvas.clientWidth || 640), h = Math.max(260, canvas.clientHeight || 420);
