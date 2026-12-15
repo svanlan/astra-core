@@ -293,6 +293,7 @@
     });
 
     if (view !== "bedtime") renderView();
+    if (view === "routines") refreshState(false);
   }
 
   function renderView() {
@@ -1026,6 +1027,11 @@
   }
 
   function renderRoutines(stage) {
+    const reset = state.data.profile?.routine_reset_ms;
+    if (reset > Date.now()) {
+      const timer = setTimeout(()=>refreshState(false), reset - Date.now() + 100);
+      state.activeCleanup = ()=>clearTimeout(timer);
+    }
     const routines = (state.data.profile && state.data.profile.routines) || [];
     const doneCount = routines.filter((r) => r.done).length;
     const panel = el("div", { class: "kids-panel" },
@@ -1247,8 +1253,9 @@
           body.duration_ms = audioObj.durationMs || 0;
         }
         const res = await api("/kids-api/talk-to-dad", { method: "POST", body });
-        toast(`🎙 ${res.message || "Sent to ATLAS & VANGUARD!"}`, 4000);
-        speak("Message sent to Dad on Atlas and Vanguard!");
+        if (audioObj && !res.item?.has_audio) throw Error("Missing recording");
+        toast("Message sent to Dad.", 4000);
+        speak("Message sent to Dad.");
         stopRec();
         closeModal();
         pollDadMessages();
@@ -1268,6 +1275,7 @@
             recStream = await navigator.mediaDevices.getUserMedia({ audio: true });
             const AC = window.AudioContext || window.webkitAudioContext;
             recCtx = new AC();
+            await recCtx.resume();
             const src = recCtx.createMediaStreamSource(recStream);
             recNode = recCtx.createScriptProcessor(4096, 1, 1);
             recChunks = [];
@@ -1278,6 +1286,7 @@
             recBtn.textContent = "🔴 RECORDING… Tap to Send Voice to Dad!";
             recBtn.className = "pill-btn red active";
           } catch (_) {
+            stopRec();
             toast("Microphone not available on this connection — tap a message below!");
           }
         } else {
@@ -1285,6 +1294,16 @@
           const chunks = recChunks.slice();
           stopRec();
           recBtn.textContent = "📤 Sending Voice…";
+          recBtn.textContent = "🎙 Record Voice Message for Dad";
+          recBtn.className = "pill-btn green";
+          if (!chunks.some(chunk => chunk.some(sample => sample !== 0))) {
+            toast("No audio captured. Please record again.");
+            return;
+          }
+          if (chunks.reduce((n, chunk) => n + chunk.length, 0) > rate * 60) {
+            toast("Please record a message under one minute.");
+            return;
+          }
           const wav = encodeWav16k(chunks, rate);
           await sendMsg(customIn.value.trim() || "Voice message for Dad!", wav);
         }
@@ -1318,7 +1337,7 @@
         el("h2", { style: "margin:0;color:#FB7185" }, `🎙 ${p.talk_label || "Talk to Dad"}`),
         el("button", { type: "button", class: "pill-btn", onClick: () => { stopRec(); closeModal(); } }, "✕")
       ),
-      el("p", { style: "margin:0;color:#CBD5F5;font-size:14px" }, "Pings Dad immediately on both ATLAS & VANGUARD:"),
+      el("p", { style: "margin:0;color:#CBD5F5;font-size:14px" }, "Choose a message or record your voice."),
       recBtn,
       ...presets.map((txt) => el("button", { type: "button", class: "pill-btn pink active", style: "min-height:48px;justify-content:center;font-size:16px", onClick: () => sendMsg(txt) }, txt)),
       el("div", { style: "display:flex;gap:8px;margin-top:4px" },

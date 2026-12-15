@@ -167,12 +167,7 @@ def install_kids_web_routes(app, store, router, terminals: dict, lighting, ApiEr
         require_lan(request)
         body = await request.json()
         rid = str(body.get("id") or "").strip()
-        prof = junior.get_profile(include_pin=True)
-        routines = list(prof.get("routines") or [])
-        for r in routines:
-            if r.get("id") == rid:
-                r["done"] = not bool(r.get("done"))
-        junior.save_profile({"routines": routines})
+        junior.toggle_routine(rid)
         return JSONResponse(await _full_kids_state(), headers={"Cache-Control": "no-store"})
 
     @app.post("/kids-api/artwork", include_in_schema=False)

@@ -70,8 +70,21 @@ Item {
             listenScreen.stopAudio()
             watchScreen.stopVideo()
         }
-        if (core && core.refreshJuniorState && (activeView === "bedtime" || activeView === "listen" || activeView === "mystuff" || activeView === "watch")) {
+        if (core && core.refreshJuniorState && (activeView === "routines" || activeView === "bedtime" || activeView === "listen" || activeView === "mystuff" || activeView === "watch")) {
             core.refreshJuniorState()
+        }
+    }
+    Timer {
+        running: kids.visible && kids.activeView === "routines"
+        repeat: true
+        interval: 1000
+        property double requested: 0
+        onTriggered: {
+            const reset = Number(kids.profile.routine_reset_ms || 0)
+            if (reset && Date.now() >= reset && Date.now() - requested > 15000 && kids.core.connected) {
+                requested = Date.now()
+                kids.core.refreshJuniorState()
+            }
         }
     }
     onVisibleChanged: {
@@ -529,21 +542,25 @@ Item {
                     ColumnLayout {
                         anchors.fill: parent; anchors.margins: 20; spacing: 14
                         Text { text: kids.childName + "'s Daily Missions"; color: "#FDE047"; font.family: Theme.display; font.pixelSize: 26; font.bold: true }
-                        GridLayout {
-                            Layout.fillWidth: true; Layout.fillHeight: true; columns: 2; rowSpacing: 12; columnSpacing: 12
-                            Repeater {
-                                model: kids.profile.routines || []
-                                delegate: Rectangle {
-                                    required property var modelData
-                                    Layout.fillWidth: true; implicitHeight: 88; radius: 20
-                                    color: modelData.done ? Qt.rgba(0.13, 0.55, 0.32, 0.85) : Qt.rgba(0.12, 0.18, 0.36, 0.85)
-                                    border.width: 2; border.color: modelData.done ? "#86EFAC" : "#93C5FD"
-                                    RowLayout {
-                                        anchors.fill: parent; anchors.margins: 16; spacing: 14
-                                        Text { text: modelData.done ? "✅" : "⭐"; font.pixelSize: 30 }
-                                        Text { text: modelData.title || "Mission"; color: "#FFFFFF"; font.family: Theme.display; font.pixelSize: 22; font.bold: true; Layout.fillWidth: true }
+                        ScrollView {
+                            Layout.fillWidth: true; Layout.fillHeight: true; clip: true
+                            contentWidth: availableWidth
+                            GridLayout {
+                                width: parent.width; columns: 2; rowSpacing: 12; columnSpacing: 12
+                                Repeater {
+                                    model: kids.profile.routines || []
+                                    delegate: Rectangle {
+                                        required property var modelData
+                                        Layout.fillWidth: true; implicitHeight: 88; radius: 20
+                                        color: modelData.done ? Qt.rgba(0.13, 0.55, 0.32, 0.85) : Qt.rgba(0.12, 0.18, 0.36, 0.85)
+                                        border.width: 2; border.color: modelData.done ? "#86EFAC" : "#93C5FD"
+                                        RowLayout {
+                                            anchors.fill: parent; anchors.margins: 16; spacing: 14
+                                            Text { text: modelData.done ? "✅" : "⭐"; font.pixelSize: 30 }
+                                            Text { text: modelData.title || "Mission"; wrapMode: Text.WordWrap; maximumLineCount: 2; elide: Text.ElideRight; color: "#FFFFFF"; font.family: Theme.display; font.pixelSize: 22; font.bold: true; Layout.fillWidth: true }
+                                        }
+                                        KidsTapFeedback { onTapped: if (kids.core) kids.core.toggleJuniorRoutine(modelData.id) }
                                     }
-                                    KidsTapFeedback { onTapped: if (kids.core) kids.core.toggleJuniorRoutine(modelData.id) }
                                 }
                             }
                         }

@@ -156,12 +156,36 @@
         return { key: appKey, cb, node: el("label", { style: "display:inline-flex;align-items:center;gap:6px;margin-right:12px" }, cb, appKey.toUpperCase()) };
       });
 
+      const routines = (p.routines || []).map(r => ({id:r.id, title:r.title}));
+      const routineList = el("div", {style:"display:grid;gap:8px"});
+      function editRoutines() {
+        routineList.replaceChildren();
+        routines.forEach((row, index) => {
+          const move = offset => {
+            routines.splice(index, 1);
+            routines.splice(index + offset, 0, row);
+            editRoutines();
+          };
+          const action = (label, click) => el("button", {type:"button", class:"btn-ghost btn-sm", onClick:click}, label);
+          const input = el("input", {class:"apex-input", style:"flex:1;min-width:100px", maxlength:"80",
+            "aria-label":"Routine "+(index+1), value:row.title, placeholder:"Routine name",
+            onInput:e => { row.title = e.target.value; }});
+          const line = el("div", {style:"display:flex;gap:8px;align-items:center"}, input);
+          if (index) line.appendChild(action("Move up", ()=>move(-1)));
+          if (index+1<routines.length) line.appendChild(action("Move down", ()=>move(1)));
+          line.appendChild(action("Remove", ()=>{routines.splice(index,1);editRoutines();}));
+          routineList.appendChild(line);
+        });
+      }
+      editRoutines();
       const saveProfileBtn = el("button", {
         type: "button",
         class: "btn-primary btn-sm",
         onClick: async () => {
+          if (routines.some(row=>!row.title.trim())) return N().toast("Name or remove blank routines.", true);
           const splitCsv = (s) => String(s || "").split(",").map((x) => x.trim()).filter(Boolean);
           const payload = {
+            routines,
             child_name: childNameIn.value.trim() || "Jensen",
             greeting_subtitle: greetingIn.value.trim() || "What do you want to do tonight?",
             talk_label: talkLabelIn.value.trim() || "Talk to Dad",
@@ -220,6 +244,14 @@
           el("div", { style: "margin-top:10px" },
             el("div", { class: "mono-muted", style: "margin-bottom:6px" }, "Enabled ASTRA-KIDS Applications:"),
             ...appChecks.map((a) => a.node)
+          ),
+          el("div", {style:"margin-top:16px;display:grid;gap:10px"},
+            el("h3", {class:"card-title"}, "Daily routines"),
+            el("div", {class:"mono-muted"}, "Checkmarks reset at midnight at home. Use Save Parental Controls to apply changes."),
+            routineList,
+            el("button", {type:"button", class:"btn-ghost btn-sm", onClick:()=>{
+              routines.push({title:""});editRoutines();routineList.lastChild.firstChild.focus();
+            }}, "+ Add routine")
           )
         )
       );

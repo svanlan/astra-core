@@ -7,7 +7,7 @@ import json
 from pathlib import Path
 import re
 import time
-from uuid import uuid4
+from uuid import uuid4, uuid5, NAMESPACE_DNS
 
 from fastapi import Request
 from fastapi.responses import FileResponse, JSONResponse
@@ -203,6 +203,8 @@ def _queue_terminal_notification(junior, terminals: dict, command: str, payload:
         tname = str(getattr(term, "name", tid) or tid).strip()
         if str(tid) == "mobile-terminal" or tname.upper() == "VANGUARD":
             continue
+        if command == "kids_message" and tname.upper() != "ATLAS":
+            continue
         is_kids = (modes.get(str(tid), {}).get("mode") == "kids")
         if is_kids != target_kids_mode:
             continue
@@ -254,7 +256,7 @@ def dispatch_kid_message(
         "ok": True,
         "item": saved,
         "delivered_to": delivered,
-        "message": f"Sent to {' & '.join(delivered)}!",
+        "message": "Message sent to Dad.",
     }
 
 
@@ -305,17 +307,24 @@ def install_junior_message_routes(app, junior, terminals: dict, identity, requir
     app.state.junior_messages = msg_store
 
     # ---- Parent / Terminal / Vanguard Bridge endpoints (under /v1/relay/ so Vanguard bridge already allows them!) ----
+    def parent_recipient(tid):
+        tid = tid[0] if isinstance(tid, tuple) else tid
+        if str(tid) == str(uuid5(NAMESPACE_DNS, "astra-mobile-terminal.local")):
+            return True
+        term = terminals.get(tid, (None, None))[0]
+        return str(getattr(term, "name", "")).strip().upper() == "ATLAS" and junior.get_mode(tid) != "kids"
+
     @app.get("/v1/relay/kids-messages", include_in_schema=False)
     async def relay_kids_messages(request: Request):
-        await identity(request)
+        parent = parent_recipient(await identity(request))
         unseen_p, unseen_k = msg_store.unseen_counts()
         return JSONResponse({
             "ok": True,
-            "unseen_from_kid": unseen_p,
+            "unseen_from_kid": unseen_p if parent else 0,
             "unseen_from_dad": unseen_k,
-            "latest_unseen": msg_store.latest_unseen_for_parent(),
+            "latest_unseen": msg_store.latest_unseen_for_parent() if parent else None,
             "latest_from_dad": msg_store.latest_unseen_for_kid(),
-            "messages": msg_store.list_messages(25),
+            "messages": [m for m in msg_store.list_messages(25) if parent or m["sender"] == "dad"],
         }, headers={"Cache-Control": "no-store"})
 
     @app.post("/v1/junior/messages/ack", include_in_schema=False)
@@ -330,7 +339,8 @@ def install_junior_message_routes(app, junior, terminals: dict, identity, requir
 
     @app.post("/v1/relay/kids-messages/ack", include_in_schema=False)
     async def relay_kids_messages_ack(request: Request):
-        await identity(request)
+        if not parent_recipient(await identity(request)):
+            raise ApiError(403, "wrong_recipient", "Not a parent inbox.")
         try:
             body = await request.json()
         except Exception:
@@ -366,7 +376,9 @@ def install_junior_message_routes(app, junior, terminals: dict, identity, requir
 
     @app.get("/v1/relay/kids-audio/{msg_id}", include_in_schema=False)
     async def relay_kids_audio(request: Request, msg_id: str):
-        await identity(request)
+        parent = parent_recipient(await identity(request))
+        if not parent and (msg_store.get(msg_id) or {}).get("sender") != "dad":
+            raise ApiError(404, "not_found", "Audio not found.")
         found = msg_store.audio_path(msg_id)
         if not found:
             raise ApiError(404, "not_found", "Audio not found.")

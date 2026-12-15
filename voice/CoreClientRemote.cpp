@@ -988,7 +988,7 @@ void CoreClient::sendKidsMessageToDad(const QString &text)
          QJsonDocument(obj).toJson(QJsonDocument::Compact),
          QByteArray("application/json"), 12000, 65536,
          [this](const QByteArray &, const QString &error) {
-             emit kidsReplySent(error.isEmpty(), error.isEmpty() ? QStringLiteral("Sent to Dad on ATLAS & VANGUARD!") : error);
+             emit kidsReplySent(error.isEmpty(), error.isEmpty() ? QStringLiteral("Message sent to Dad.") : error);
          });
 }
 
@@ -1011,7 +1011,9 @@ void CoreClient::playJuniorAudioUrl(const QString &path)
                  f.close();
 #ifdef Q_OS_ANDROID
                  const auto jpath = QJniObject::fromString(tmp);
-                 QJniObject::callStaticMethod<void>("org/astra/terminal/KidsSpeech", "playWav", "(Ljava/lang/String;)V", jpath.object());
+                 const auto context = QNativeInterface::QAndroidApplication::context();
+                 QJniObject::callStaticMethod<void>("org/astra/terminal/KidsSpeech", "playFile",
+                     "(Landroid/content/Context;Ljava/lang/String;)V", context.object(), jpath.object());
 #endif
              }
          });

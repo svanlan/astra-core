@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import asyncio
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 import hashlib
 import hmac
 import json
@@ -239,17 +239,56 @@ class JuniorStore:
         con.row_factory = sqlite3.Row
         return con
 
+    def _routine_clock(self):
+        return datetime.now(ZoneInfo(self.tz_name))
+
+    def _profile_for_day(self, db):
+        row = db.execute("SELECT config_json, updated_at FROM junior_profiles WHERE id='default'").fetchone()
+        profile = {**DEFAULT_JUNIOR_PROFILE, **(json.loads(row["config_json"]) if row else {})}
+        now = self._routine_clock()
+        today = now.date().isoformat()
+        day = profile.get("_routine_day")
+        if day is None and row:
+            day = datetime.fromisoformat(row["updated_at"]).astimezone(now.tzinfo).date().isoformat()
+        if day != today:
+            profile["routines"] = [dict(r, done=False) for r in profile["routines"]]
+        profile["_routine_day"] = today
+        return profile, now
+
     def get_profile(self, include_pin: bool = False) -> dict:
         with self._db() as db:
-            row = db.execute("SELECT config_json FROM junior_profiles WHERE id='default'").fetchone()
-        stored = json.loads(row["config_json"]) if row else {}
-        merged = {**DEFAULT_JUNIOR_PROFILE, **stored}
+            profile, now = self._profile_for_day(db)
+        profile.pop("_routine_day")
         if not include_pin:
-            merged = {k: v for k, v in merged.items() if k != "parent_pin"}
-        return merged
+            profile.pop("parent_pin", None)
+        tomorrow = (now + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+        profile["routine_reset_ms"] = int(tomorrow.timestamp() * 1000)
+        return profile
+
+    def toggle_routine(self, rid):
+        self._write_profile({}, toggle=rid)
 
     def save_profile(self, updates: dict) -> dict:
-        current = self.get_profile(include_pin=True)
+        self._write_profile(updates)
+        return self.get_profile()
+
+    def _write_profile(self, updates, toggle=None):
+        with self._db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            current, _ = self._profile_for_day(db)
+            if toggle is not None:
+                for routine in current["routines"]:
+                    if routine["id"] == toggle:
+                        routine["done"] = not routine.get("done", False)
+                        break
+            self._apply_profile(current, updates)
+            db.execute(
+                "INSERT OR REPLACE INTO junior_profiles(id, config_json, updated_at) VALUES('default', ?, ?)",
+                (json.dumps(current), _now_iso()),
+            )
+
+    @staticmethod
+    def _apply_profile(current, updates):
         allowed_keys = set(DEFAULT_JUNIOR_PROFILE.keys())
         for k, v in (updates or {}).items():
             if k not in allowed_keys:
@@ -264,18 +303,27 @@ class JuniorStore:
                 cleaned = [str(x).strip()[:120] for x in v if str(x).strip()][:12]
                 if cleaned:
                     current[k] = cleaned
+            elif k == "routines":
+                if not isinstance(v, list):
+                    continue
+                existing = {r["id"]: r for r in current[k]}
+                rows = []
+                for entry in v:
+                    if not isinstance(entry, dict):
+                        continue
+                    title = str(entry.get("title") or "").strip()[:80]
+                    if not title:
+                        continue
+                    old = existing.pop(str(entry.get("id") or ""), None)
+                    rows.append({**(old or {"id": "rtn_" + uuid4().hex[:12], "icon": "star", "done": False}),
+                                 "title": title})
+                current[k] = rows
             elif k == "night_brightness":
                 current[k] = max(5, min(100, int(v)))
             elif k == "screen_time_limit_min":
                 current[k] = max(0, min(720, int(v)))
             else:
                 current[k] = v
-        with self._db() as db:
-            db.execute(
-                "INSERT OR REPLACE INTO junior_profiles(id, config_json, updated_at) VALUES('default', ?, ?)",
-                (json.dumps(current), _now_iso()),
-            )
-        return self.get_profile(include_pin=False)
 
     def verify_pin(self, pin: str) -> bool:
         expected = str(self.get_profile(include_pin=True).get("parent_pin") or "1234")
@@ -918,12 +966,7 @@ def install_junior_routes(
     @app.post("/v1/junior/routine/{rid}/toggle", include_in_schema=False)
     async def junior_toggle_routine(request: Request, rid: str):
         tid = await identity(request)
-        prof = junior.get_profile(include_pin=True)
-        routines = list(prof.get("routines") or [])
-        for r in routines:
-            if r.get("id") == rid:
-                r["done"] = not bool(r.get("done"))
-        junior.save_profile({"routines": routines})
+        junior.toggle_routine(rid)
         return JSONResponse(junior.terminal_payload(tid), headers={"Cache-Control": "no-store"})
 
     @app.post("/v1/junior/artwork", include_in_schema=False)
