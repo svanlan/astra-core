@@ -170,3 +170,262 @@ def test_lost_release_expires_floor_without_reopening_microphone(clients):
     assert control(client,b,sid,'talk_start').status_code==200
     control(client,b,sid,'disconnect')
     assert sid not in app.state.relay.audio
+
+
+def test_targeted_audio_uses_one_endpoint_and_pins_delivery(clients):
+    client, app, a, b, model = clients
+
+    def announce(target):
+        return offer(client, a, 'announcement', target=target, text='Dinner is ready.')
+
+    assert announce({}).status_code == 409
+    register_room(client, a, 'Office')
+    register_room(client, b, 'Living Room', False)
+    assert announce({'room': 'Living Room'}).status_code == 409
+    assert announce({'source': b['X-Astra-Terminal']}).status_code == 422
+    assert not app.state.relay.sessions
+
+    local = announce({}).json()
+    assert local['target'] == a['X-Astra-Terminal']
+    assert client.get('/v1/relay/session/'+local['id']+'/payload', headers=a).json()['text'] == 'Dinner is ready.'
+    assert control(client, a, local['id'], 'completed').status_code == 200
+
+    register_room(client, b, 'Living Room')
+    remote = announce({'room': ' living   ROOM '}).json()
+    assert remote['target'] == b['X-Astra-Terminal'] and remote['recipient_count'] == 1
+    url = '/v1/relay/session/'+remote['id']+'/payload'
+    assert client.get(url, headers=a).status_code == 409
+    register_room(client, b, 'Office')
+    assert client.get(url, headers=b).status_code == 409
+    assert app.state.relay.sessions[remote['id']]['status'] == 'failed'
+
+    register_room(client, a, 'Office', False)
+    response = client.post('/v1/ai/turn', headers=a, json={'id': str(uuid4()), 'text': 'Announce here: Hello'})
+    assert response.json()['model'] == 'RELAY' and not model.calls
+    session = list(app.state.relay.sessions.values())[-1]
+    assert session['target'] == b['X-Astra-Terminal'] and session['text'] == 'Hello'
+
+
+def register_room(client, headers, room, available=True):
+    payload = dict(id=headers['X-Astra-Terminal'], name='Speaker', profile='Command',
+                   audio=dict(room=room, available=available))
+    assert client.post('/v1/terminals', headers=headers, json=payload).status_code == 200
+
+
+def test_group_announcement_is_explicit_pinned_and_idempotent(clients):
+    client, app, a, b, _ = clients
+    register_room(client, a, 'Office')
+    register_room(client, b, 'Living Room')
+    rooms = ['Office', ' office ', 'Living   Room', 'Missing']
+    request_id = str(uuid4())
+
+    def announce():
+        return offer(client, a, 'announcement', {'rooms': rooms}, request_id, text='Dinner')
+
+    first = announce().json()
+    assert first['recipient_count'] == 2 and 'Missing' in first['skipped'][0]
+    assert announce().json()['id'] == first['id']
+    sessions = list(app.state.relay.sessions.values())
+    assert [s['audio_room'] for s in sessions] == ['Office', 'Living Room']
+    register_room(client, b, 'Hall')
+    assert client.get('/v1/relay/session/'+sessions[1]['id']+'/payload', headers=b).status_code == 409
+    assert client.get('/v1/relay/session/'+first['id']+'/payload', headers=a).json()['text'] == 'Dinner'
+    for invalid in ([], ['Office', 'office'], ['Office', ' '], ['Room'] * 17):
+        assert offer(client, a, 'announcement', {'rooms': invalid}, text='Dinner').status_code == 422
+    assert offer(client, a, 'intercom', {'rooms': rooms}).status_code == 409
+
+
+def test_room_music_exact_group_and_policy_fallback(clients, monkeypatch):
+    from astra_core import music
+    client, app, a, b, _ = clients
+    register_room(client, a, 'Office')
+    register_room(client, b, 'Hall')
+    players = [dict(player_id='a', name='Office', available=True),
+               dict(player_id='b', name='Hall', available=True),
+               dict(player_id='both', type='group', group_members=['a', 'b'], available=True)]
+    played = []
+
+    async def config(vault):
+        return 'http://fixture', '', None
+
+    async def command(client, url, token, name, args=None):
+        if name == 'players/all':
+            return players
+        if name == 'player_queues/shuffle':
+            app.state.relay.settings[b['X-Astra-Terminal']] = Permissions(playback=False)
+            return
+        assert name == 'player_queues/play_media'
+        played.append(args['queue_id'])
+        if args['queue_id'] == 'b':
+            raise ValueError('unreachable')
+
+    monkeypatch.setattr(music, '_ma_config', config)
+    monkeypatch.setattr(music, '_ma_command', command)
+
+    def play(**target):
+        played.clear()
+        return client.post('/v1/music/play', headers=a, json=dict(uri='test://track/123', **target))
+
+    rooms = ['office', 'Hall', 'Offline']
+    result = play(rooms=rooms).json()
+    assert result['grouped'] and played == ['both'] and 'Offline' in result['skipped'][0]
+    assert play(player_id='both').json()['grouped'] and played == ['both']
+    players[1]['synced_to'] = 'a'
+    assert play(rooms=rooms).json()['grouped'] and played == ['a']
+    assert play(rooms=['Office', 'Offline']).status_code == 409 and not played
+    players[1].pop('synced_to')
+    settings = app.state.relay.settings
+    target = b['X-Astra-Terminal']
+    assert play(rooms=rooms, shuffle=True).json()['ok'] is False and not played
+    for policy in (Permissions(quiet_start=0, quiet_end=0), Permissions(playback=False)):
+        settings[target] = policy
+        assert play(player_id='both').json()['rooms'] == ['Office'] and played == ['a']
+    settings[target] = Permissions(quiet_enabled=False)
+    register_room(client, b, 'Hall', False)
+    assert play(rooms=rooms).json()['rooms'] == ['Office'] and played == ['a']
+    register_room(client, b, 'Hall')
+    players[2]['group_members'].append('extra')
+    result = play(rooms=rooms).json()
+    assert not result['grouped'] and result['rooms'] == ['Office'] and played == ['a', 'b']
+    players[0]['active_group'] = 'both'
+    players[1]['available'] = False
+    assert play(rooms=rooms).status_code == 409 and not played
+    players[0].pop('active_group')
+    assert play(player_id='a').json()['ok'] and played == ['a']
+    settings[a['X-Astra-Terminal']] = Permissions(playback=False)
+    assert play(rooms=rooms).status_code == 409 and not played
+
+
+def test_group_voice_announcement_respects_quiet_hours_and_revocation(clients):
+    client, app, a, b, model = clients
+    register_room(client, a, 'Office')
+    register_room(client, b, 'Hall')
+    relay = app.state.relay
+    relay.settings[b['X-Astra-Terminal']] = Permissions(quiet_start=0, quiet_end=0)
+    result = client.post('/v1/ai/turn', headers=a, json={
+        'id': str(uuid4()), 'text': 'Announce in Office, Hall: Dinner'})
+    assert result.json()['model'] == 'RELAY' and not model.calls
+    session, = relay.sessions.values()
+    assert session['audio_room'] == 'Office' and 'quiet hours' in session['skipped'][0]
+    relay.settings[a['X-Astra-Terminal']] = Permissions(announcements=False, quiet_enabled=False)
+    assert client.get('/v1/relay/session/'+session['id']+'/payload', headers=a).status_code == 409
+
+
+@pytest.fixture
+def duck_players(clients, monkeypatch):
+    from astra_core import music
+
+    client, app, a, b, _ = clients
+    players = {'a': dict(name='Office', volume_level=80), 'b': dict(name='Hall', volume_level=60),
+               'group': dict(type='group', group_members=['a', 'b'], playback_state='playing', volume_level=70)}
+    writes = []
+
+    async def config(vault):
+        return 'http://fixture', '', None
+
+    async def command(client, url, token, name, args=None):
+        if name == 'players/all':
+            return [dict(player_id=pid, available=True, **row) for pid, row in players.items()]
+        assert name == 'players/cmd/volume_set'
+        pid, level = args['player_id'], args['volume_level']
+        writes.append((pid, level))
+        players[pid]['volume_level'] = level
+
+    monkeypatch.setattr(music, '_ma_config', config)
+    monkeypatch.setattr(music, '_ma_command', command)
+    for headers, room in ((a, 'Office'), (b, 'Hall')):
+        register_room(client, headers, room)
+        app.state.relay.settings[headers['X-Astra-Terminal']].duck_music = True
+    return players, writes
+
+
+def test_duck_group_only_during_targeted_speech(clients, duck_players):
+    client, app, a, b, _ = clients
+    players, writes = duck_players
+    sid = offer(client, a, 'announcement', {'rooms': ['Office', 'Hall']}, text='Hello').json()['id']
+    other = sid + ':1'
+    assert client.get('/v1/relay/session/'+other+'/payload', headers=b).json()['duck_music']
+    assert control(client, a, other, 'speaking').status_code == 409
+    assert not writes
+    assert control(client, a, sid, 'speaking').status_code == 200
+    assert control(client, b, other, 'speaking').status_code == 200
+    assert writes == [('a', 20), ('b', 15)]
+    players['b']['volume_level'] = 51  # Physical control during speech
+    assert control(client, b, other, 'completed').status_code == 200
+    assert control(client, a, sid, 'failed').status_code == 200
+    assert writes == [('a', 20), ('b', 15), ('a', 80)]
+    assert not app.state.speech_ducking.outputs
+
+
+def test_duck_overlap_disconnect_and_explicit_volume(clients, duck_players):
+    client, app, a, b, _ = clients
+    players, writes = duck_players
+
+    def start():
+        sid = offer(client, a, 'announcement', {'room': 'Hall'}, text='Hello').json()['id']
+        assert control(client, b, sid, 'speaking').status_code == 200
+        return sid
+
+    first, second = start(), start()
+    control(client, a, first, 'disconnect')
+    assert writes == [('b', 15)]
+    control(client, b, second, 'completed')
+    assert writes[-1] == ('b', 60)
+    third = start()
+    assert client.post('/v1/music/control', headers=b, json={
+        'player_id': 'b', 'command': 'volume_set', 'volume_level': 15}).status_code == 200
+    control(client, b, third, 'failed')
+    assert players['b']['volume_level'] == 15
+
+
+def test_duck_sentinel_expiry_and_opt_in(clients, duck_players):
+    client, app, a, b, _ = clients
+    players, writes = duck_players
+    tid = b['X-Astra-Terminal']
+    sid = offer(client, a, 'announcement', {'room': 'Hall'}, text='Hello').json()['id']
+    app.state.relay.settings[tid].duck_music = False
+    assert control(client, b, sid, 'speaking').status_code == 409
+    app.state.relay.settings[tid].duck_music = True
+    legacy = offer(client, a, 'announcement', tid, text='Hello').json()['id']
+    assert control(client, b, legacy, 'speaking').status_code == 409
+    assert not writes
+    assert control(client, b, sid, 'speaking').status_code == 200
+    client.post('/v1/relay/state', headers=b, json={'build': 95, 'sentinel': True})
+    assert control(client, b, sid, 'speaking').status_code == 409
+    assert writes == [('b', 15), ('b', 60)]
+    client.post('/v1/relay/state', headers=b, json={'build': 95, 'sentinel': False, 'busy': False})
+    sid = offer(client, a, 'announcement', {'room': 'Hall'}, text='Hello').json()['id']
+    app.state.relay.sessions[sid]['expires'] = time.monotonic() + 0.25
+    assert control(client, b, sid, 'speaking').status_code == 200
+    for _ in range(50):
+        if len(writes) == 4:
+            break
+        time.sleep(0.02)
+    assert writes[2:] == [('b', 15), ('b', 60)]
+
+
+def test_duck_lost_volume_ack_and_transient_restore_failure(clients, duck_players, monkeypatch):
+    from astra_core import music
+
+    client, app, a, b, _ = clients
+    players, writes = duck_players
+    original = music._ma_command
+    failed_read = False
+
+    async def unreliable(client, url, token, name, args=None):
+        nonlocal failed_read
+        if name == 'players/all' and writes and not failed_read:
+            failed_read = True
+            raise music.httpx.ReadTimeout('Transient status failure')
+        result = await original(client, url, token, name, args)
+        if name == 'players/cmd/volume_set' and len(writes) == 1:
+            raise music.httpx.ReadTimeout('Volume applied but reply lost')
+        return result
+
+    monkeypatch.setattr(music, '_ma_command', unreliable)
+    sid = offer(client, a, 'announcement', {'room': 'Hall'}, text='Hello').json()['id']
+    assert control(client, b, sid, 'speaking').status_code == 200
+    assert writes == [('b', 15), ('b', 60)] and failed_read
+    assert app.state.speech_ducking.failures == 1
+    assert control(client, b, sid, 'completed').status_code == 200
+    assert players['b']['volume_level'] == 60

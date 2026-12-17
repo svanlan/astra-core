@@ -2,11 +2,78 @@ import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import Astra
+import QtMultimedia
+import QtCore as Core
+import "../astra_core/kids_web/retro.js" as Retro
+import "../astra_core/kids_web/jw_view.js" as WorldView
+import "../astra_core/kids_web/jw_font.js" as WorldFont
+import "../astra_core/kids_web/jw_art.js" as WorldArt
+import "../astra_core/kids_web/twin_arcade.js" as Twin
 
 Rectangle {
     id: arcade
     property string activeGame: "hub" // hub | racer | rocket | memory | simon | bubbles
     signal backRequested()
+    property var core
+    property var forge: core && core.juniorState ? core.juniorState.forge || ({}) : ({})
+    property bool retroPage: false
+    property var session: null
+    property int seconds: 0
+    property int peak: 0
+    property string playing: ""
+    Core.Settings { id: ledger; category: "ForgeArcade" }
+    Core.Settings { id: original; category: "JensensWorld" }
+    function gameKey(key) { return key==="bubbles" ? "bubble" : key }
+    function config(key) { return (forge.games || {})[gameKey(key)] || {} }
+    function cards(existing) {
+        const retro = Retro.retroList().map(r => ({key:r[0],title:r[1],sub:r[2],rim:r[3],c1:r[4],c2:"#100e28",retro:true}))
+        return (retroPage?retro:existing).filter(c => config(c.key).enabled!==false).map(c => {
+            const item=config(c.key)
+            const image=((core && core.juniorState.artworks)||[]).find(a=>a.id===item.art)
+            return Object.assign({},c,{title:item.title||c.title,sub:item.description||c.sub,
+                score:item.score||0,badges:(item.badges||[]).length,image:image?core.juniorFullUrl(image.image_url):""})
+        })
+    }
+    function flush() {
+        if (!session) return
+        session.save(peak,1,seconds)
+        seconds=0
+    }
+    function launch(key) {
+        if(config(key).enabled===false)return
+        playing=key
+        peak=seconds=0
+        session=Retro.forgeSession(forge,gameKey(key),k=>ledger.value(k,""),
+            (k,v)=>{ledger.setValue(k,v);ledger.sync()},body=>core.reportForge(body),
+            ()=>original.value("data",""))
+        activeGame=key
+    }
+    onActiveGameChanged: if(activeGame==="hub" && session) { flush(); playing=""; session=null }
+    onForgeChanged: {
+        if(!session)return
+        const updated=config(playing)
+        if(forge.child!==session.data.child || updated.enabled===false || updated.epoch!==session.data.epoch)
+            activeGame="hub"
+    }
+    onVisibleChanged: {
+        if(!visible && session)flush()
+        if(visible && core)core.refreshJuniorState()
+    }
+    Timer {
+        interval: 1000; repeat: true
+        running: arcade.visible && !!arcade.session && Qt.application.state===Qt.ApplicationActive
+        onTriggered: {
+            const item=retroLoader.item || worldLoader.item
+            if(item && item.game && (item.game.state||item.game).mode!=="play")return
+            const twin=twinLoader.item ? twinLoader.item.game.state() : {}
+            const scores={racer:racerGame.score,rocket:rocketGame.score,monster:monsterGame.score,
+                memory:memoryGame.matchedPairs*10,simon:(simonGame.sequence.length-1)*10,bubbles:bubbleGame.popped,
+                bugatti:twin.stars,crusher:twin.score}
+            arcade.peak=Math.max(arcade.peak,Number(scores[arcade.playing])||0,retroLoader.item && retroLoader.item.game ? retroLoader.item.game.state.score : 0)
+            if(++arcade.seconds>=15)arcade.flush()
+        }
+    }
+
 
     radius: 24
     color: Qt.rgba(0.05, 0.08, 0.20, 0.90)
@@ -154,7 +221,10 @@ Rectangle {
                 color: "#FDE68A"; font.family: Theme.display; font.pixelSize: 24; font.letterSpacing: 1.6; font.bold: true
             }
             Item { Layout.fillWidth: true }
-            Text { text: "Tap any game to play!"; color: "#A9C4E4"; font.pixelSize: 15 }
+            Button {
+                text: arcade.retroPage ? "All Games" : "Retro Arcade  ▶"
+                onClicked: arcade.retroPage = !arcade.retroPage
+            }
         }
 
         GridLayout {
@@ -165,14 +235,17 @@ Rectangle {
             columnSpacing: 14
 
             Repeater {
-                model: [
+                model: arcade.cards([
+                    { key: "jensen", title: "Jensen's World", sub: "Nine adventures with Digger!", c1: "#276fa1", c2: "#21184d", rim: "#ffe361" },
+                    { key: "bugatti", title: "Bugatti Rainbow", sub: "Drift, jump and race for stars!", c1: "#146cbe", c2: "#151652", rim: "#63efff" },
+                    { key: "crusher", title: "Cardboard Crusher", sub: "Smash towers with three tools!", c1: "#bf5724", c2: "#411835", rim: "#ffcf77" },
                     { key: "monster", icon: "🛻", title: "Monster Truck Volcano!", sub: "Mega jumps, backflips & crush junk cars!", c1: "#EF4444", c2: "#7C2D12", rim: "#FEF08A" },
                     { key: "racer",   icon: "🏎️", title: "Supercar Turbo Dash", sub: "Zoom your yellow Lambo & grab stars!", c1: "#F59E0B", c2: "#B45309", rim: "#FDE68A" },
                     { key: "rocket",  icon: "🚀", title: "Rocket Star Collector", sub: "Fly through space & catch rainbow stars!", c1: "#3B82F6", c2: "#1E3A8A", rim: "#93C5FD" },
                     { key: "memory",  icon: "🃏", title: "Cosmic Memory Match", sub: "Flip cards to find matching pairs!", c1: "#8B5CF6", c2: "#4C1D95", rim: "#DDD6FE" },
                     { key: "simon",   icon: "✨", title: "ASTRA Glow Simon", sub: "Repeat the glowing light pattern!", c1: "#EC4899", c2: "#9D174D", rim: "#F9A8D4" },
                     { key: "bubbles", icon: "🎈", title: "Neon Bubble Pop", sub: "Pop glowing planets & rainbow bubbles!", c1: "#10B981", c2: "#065F46", rim: "#86EFAC" }
-                ]
+                ])
                 delegate: Rectangle {
                     required property var modelData
                     Layout.fillWidth: true
@@ -197,22 +270,53 @@ Rectangle {
 
                     ColumnLayout {
                         anchors.centerIn: parent; width: parent.width - 24; spacing: 6
-                        Text { Layout.alignment: Qt.AlignHCenter; text: modelData.icon; font.pixelSize: 52 }
+                        Canvas {
+                            visible: !modelData.icon && !modelData.image
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: Math.max(32, Math.min(108, (arcade.height - 112) / 3 - 68))
+                            onPaint: {
+                                if (visible && (modelData.key === "jensen" || modelData.retro)) {
+                                    const ctx = getContext("2d")
+                                    const z = Math.min(width / 384, height / 216)
+                                    ctx.save()
+                                    ctx.translate((width - 384 * z) / 2, 0)
+                                    ctx.scale(z, z)
+                                    if(modelData.retro) Retro.retroGame(modelData.key,WorldArt.jensenArt(),WorldFont.jensenFont,{},1).paint(ctx,0,true)
+                                    else WorldView.jensenView(ctx, WorldArt.jensenArt(), WorldFont.jensenFont)()
+                                    ctx.restore()
+                                } else if (visible) Twin.createArcade(modelData.key).frame(getContext("2d"), width, height, 0, true)
+                            }
+                        }
+                        Image {
+                            visible: !!modelData.image
+                            source: modelData.image
+                            Layout.fillWidth: true; Layout.preferredHeight: Math.max(32,Math.min(90,(arcade.height-112)/3-68))
+                            fillMode: Image.PreserveAspectFit
+                        }
+                        Text { visible: !!modelData.icon && !modelData.image; Layout.alignment: Qt.AlignHCenter; text: modelData.icon || ""; font.pixelSize: 52 }
                         Text {
                             Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter
+                            maximumLineCount: 1; elide: Text.ElideRight
                             text: modelData.title; color: "#FFFFFF"; font.family: Theme.display; font.pixelSize: 21; font.bold: true
                             wrapMode: Text.WordWrap
                         }
                         Text {
                             Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter
+                            maximumLineCount: 2; elide: Text.ElideRight
                             text: modelData.sub; color: Qt.rgba(1, 1, 1, 0.90); font.pixelSize: 13
                             wrapMode: Text.WordWrap
                         }
                     }
+                    Rectangle {
+                        visible: modelData.score>0
+                        anchors.right: parent.right; anchors.top: parent.top; anchors.margins: 7
+                        width: bestLabel.width+14; height: 22; radius: 10; color: "#16172e"
+                        Text { id: bestLabel; anchors.centerIn: parent; text: "★ "+modelData.score+"   ◆ "+modelData.badges; color: "#ffde64"; font.bold: true; font.pixelSize: 12 }
+                    }
                     KidsTapFeedback {
                         pressedScale: 0.93
                         onTapped: {
-                            arcade.activeGame = modelData.key
+                            arcade.launch(modelData.key)
                             if (modelData.key === "monster") monsterGame.reset()
                             if (modelData.key === "racer") racerGame.reset()
                             else if (modelData.key === "rocket") rocketGame.reset()
@@ -1009,6 +1113,62 @@ Rectangle {
                     onPressed: mouse => bubbleGame.popAt(mouse.x, mouse.y)
                     onPositionChanged: mouse => { if (pressed) bubbleGame.popAt(mouse.x, mouse.y) }
                 }
+            }
+        }
+    }
+
+    Loader {
+        anchors.fill: parent
+        focus: active
+        id: worldLoader
+        active: arcade.activeGame === "jensen"
+        sourceComponent: JensenWorld { session: arcade.session; onLeave: arcade.activeGame = "hub" }
+    }
+
+    Loader {
+        anchors.fill: parent
+        id: retroLoader
+        focus: active
+        active: arcade.activeGame!=="hub" && arcade.retroPage && !!arcade.session
+        sourceComponent: RetroArcade {
+            cabinet: arcade.playing
+            session: arcade.session
+            onLeave: arcade.activeGame="hub"
+        }
+    }
+
+    Loader {
+        id: twinLoader
+        anchors.fill: parent
+        active: arcade.activeGame === "bugatti" || arcade.activeGame === "crusher"
+        sourceComponent: Canvas {
+            id: surface
+            property var game: Twin.createArcade(arcade.activeGame, playCue, leave)
+            function leave() { arcade.activeGame = "hub" }
+            function playCue(name) {
+                for (let i = 0; i < cues.count; ++i) {
+                    const cue = cues.objectAt(i)
+                    if (cue && cue.cueName === name) cue.play()
+                }
+            }
+            Instantiator {
+                id: cues
+                model: ["star", "jump", "boost", "thump", "rip", "pop", "win"]
+                delegate: SoundEffect {
+                    required property string modelData
+                    property string cueName: modelData
+                    source: "../astra_core/kids_web/arc_" + cueName + ".wav"
+                }
+            }
+            FrameAnimation { running: surface.visible; onTriggered: surface.requestPaint() }
+            onPaint: game.frame(getContext("2d"), width, height, Date.now(), false)
+            MouseArea {
+                anchors.fill: parent
+                preventStealing: true
+                onPressed: mouse => surface.game.down(mouse.x * 1000 / width, mouse.y * 560 / height)
+                onPositionChanged: mouse => surface.game.move(mouse.x * 1000 / width, mouse.y * 560 / height)
+                onReleased: surface.game.up()
+                onCanceled: surface.game.up()
             }
         }
     }

@@ -147,6 +147,7 @@
       const panel=el("div",{class:"kids-panel adventure"});
       const head=el("div",{class:"panel-head"}, el("h2",{class:"panel-title"},"Explore"),
         button(practice?"Practice on · Exit":"Practice",()=>{practice=!practice;renderHub();},practice?"amber":""),
+        button("Field guide",()=>K().navigate("explore")),
         button("Museum",()=>K().launchExperience({type:"open_universe",tab:"discoveries"}),"purple active"));
       const grid=el("div",{class:"exp-grid"});
       panel.append(head,el("strong",{class:"exp-tip"},!worlds.length?"Explore is paused.":practice?
@@ -953,5 +954,182 @@
     return () => { active = false; stopLoop(); stage.textContent=""; };
   }
 
-  window.KidsWeb.register("explore", renderExplore);
+  // Fourteen fixed keys, no arbitrary URLs or unbounded picture downloads.
+  async function fieldPictures() {
+    const db = await new Promise((resolve,reject) => {
+      const req = indexedDB.open("JuniorFieldArt",1);
+      req.onupgradeneeded = () => req.result.createObjectStore("plates");
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+    return async index => {
+      const load = await new Promise((resolve,reject) => {
+        const req = db.transaction("plates").objectStore("plates").get(index);
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+      if (load) return load;
+      const response = await fetch("/kids/field"+index+".jpg");
+      if (!response.ok) throw Error();
+      const blob = await response.blob();
+      if (blob.type !== "image/jpeg" || blob.size > 2*1024*1024) throw Error();
+      db.transaction("plates","readwrite").objectStore("plates").put(blob,index);
+      return blob;
+    };
+  }
+
+  function renderField(stage) {
+    const k=K(), el=k.el, child=fieldChild(k.state.data.profile?.child_name);
+    const request=k.state.pendingExplore;
+    if (request?.world && !request.discovery) return renderExplore(stage);
+    k.state.pendingExplore=null;
+    let active=true, group="", entry=null, busy=false, data, events=[], timer, sound, oldCleanup;
+    const cacheKey="kids.field.1", photos=new Map(), urls=[];
+    const db=fieldPictures().catch(()=>null);
+    const save=()=>{try{localStorage.setItem(cacheKey,JSON.stringify({data,events}));}catch{}};
+    const panel=el("section",{class:"kids-panel",style:"background:linear-gradient(150deg,#183965,#091935);color:white"});
+    const button=(text,label,onClick,style="")=>el("button",{type:"button","aria-label":label,title:label,
+      class:"pill-btn active",style:"font-size:23px;min-width:58px;min-height:54px;padding:7px 14px;"+style,onClick},text);
+    const say=text=>{sound?.pause();if(data?.narration) k.speak(text);};
+    function picture(i,style="") {
+      const box=el("div",{style:"border-radius:18px;background-color:#214373;background-size:408% 408%;background-position:"+
+        (i.tile%4*100/3)+"% "+(Math.floor(i.tile/4)*100/3)+"%;"+style});
+      if (!photos.has(i.plate)) photos.set(i.plate,db.then(async get=>{
+        if (!get) throw Error();
+        const file=await get(i.plate);
+        if (!active) return "";
+        const url=URL.createObjectURL(file);
+        urls.push(url);
+        return url;
+      }).catch(()=>"/kids/field"+i.plate+".jpg"));
+      photos.get(i.plate).then(url=>{if(active)box.style.backgroundImage="url("+url+")";});
+      return box;
+    }
+    function stop() {
+      active=false;
+      clearInterval(periodic);clearTimeout(timer);
+      k.stopSpeech();sound?.pause();
+      urls.forEach(u=>URL.revokeObjectURL(u));
+    }
+    function track(event) {
+      fieldEvent(data,event);
+      events=events.concat([event]).slice(-64);
+      save();clearTimeout(timer);timer=setTimeout(sync,450);
+    }
+    function open(item,jump=true) {
+      if(!item)return;
+      if(jump)group=item.category;
+      entry=item;
+      track({id:item.id,op:"visit"});
+      draw();say(item.name+". "+item.fact);
+    }
+    function browse(id,label) {
+      group=id;entry=null;draw();say(label);
+    }
+    function step(n) {
+      const rows=fieldRows(data,group);
+      open(rows[(rows.findIndex(i=>i.id===entry.id)+n+rows.length)%rows.length],false);
+    }
+    function draw() {
+      if(!active||!data)return;
+      const name=data.categories.find(c=>c.id===group)?.name||({stars:"Favorites",recent:"Recent"})[group]||"Explore";
+      const row="display:flex;align-items:center;gap:9px;";
+      const header=el("div",{style:row},
+        button("‹","Back",()=>entry?browse(group,name):group?browse("","Explore"):k.navigate("home")),
+        el("strong",{style:"font-size:clamp(16px,2.4vw,28px);flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap",onClick:()=>say(entry?.name||name)},entry?.name||name),
+        button("☀","Today",()=>open(fieldPick(data,true))),
+        button("🎲","Surprise",()=>open(fieldPick(data,false,entry?.id))),
+        button("★","Favorites",()=>browse("stars","Your favorites"),"background:#975813"),
+        button("◷","Recent",()=>browse("recent","Recent discoveries")),
+        button("🗺️","Adventure worlds",()=>{stop();oldCleanup=renderExplore(stage);}));
+      panel.replaceChildren(header);
+      if(!entry) {
+        const grid=el("div",{style:"display:grid;grid-template-columns:repeat(auto-fit,minmax(172px,1fr));gap:13px;overflow-y:auto;min-height:0;align-content:start"});
+        const rows=group?fieldRows(data,group):fieldCategories(data);
+        if(!rows.length)grid.append(el("p",{},"Explore to fill this page!"));
+        for(const i of rows) {
+          const tile=el("button",{type:"button",style:"padding:0;border-radius:20px;border:2px solid #6387ae;background:#142e50;position:relative;color:white;overflow:hidden",
+            onClick:()=>group?open(i,false):browse(i.id,i.name)},
+            picture(i,"aspect-ratio:1"),el("strong",{style:"position:absolute;bottom:0;left:0;right:0;background:#081832db;font-size:18px;padding:10px"},i.name));
+          grid.append(tile);
+        }
+        panel.append(grid);
+        return;
+      }
+      const i=entry, liked=data.favorites.includes(i.id), spot=fieldSpot(i), tone=fieldSound(i);
+      const hero=picture(i,"position:relative;aspect-ratio:1;max-height:100%;max-width:49%;flex:1;touch-action:pan-y");
+      let start;
+      hero.onpointerdown=e=>{start=e.clientX;hero.setPointerCapture(e.pointerId);};
+      hero.onpointerup=e=>{
+        if(start==null)return;
+        const dx=e.clientX-start;start=null;
+        if(Math.abs(dx)>45)step(dx<0?1:-1);else say(i.name);
+      };
+      if(spot) {
+        const pin=button("+","Look closer",()=>say(spot[2]),"position:absolute;background:#bd5b13;border:3px solid white;transform:translate(-50%,-50%);left:"+spot[0]+"%;top:"+spot[1]+"%");
+        pin.onpointerdown=e=>e.stopPropagation();
+        hero.append(pin);
+      }
+      const side=el("div",{style:"flex:1;min-width:0;overflow:auto;max-height:100%"},
+        el("div",{style:row+"flex-wrap:wrap"},
+          button("🔊","Read aloud",()=>say(i.name+". "+i.fact)),
+          button(liked?"★":"☆","Favorite",()=>{track({op:"star",id:i.id,on:!liked});if(group==="stars")entry=null;draw();}),
+          tone&&data.sound?button("♫","Sound",()=>{k.stopSpeech();sound?.pause();sound=new Audio("/kids/field"+tone+".wav");sound.play().catch(()=>{});}):null,
+          button("‹","Previous",()=>step(-1)),button("›","Next",()=>step(1))),
+        el("p",{style:"font-size:clamp(18px,2.1vw,26px);line-height:1.32;margin:12px 0"},i.fact));
+      const scales=fieldScale(data,i);
+      for(const r of scales) {
+        const percent=100*r.value/Math.max(...scales.map(x=>x.value));
+        side.append(button(r.name+" ≈ "+r.value+" "+r.unit,"Compare",()=>say(fieldSize(r)),
+          "display:block;width:100%;margin:5px 0;font-size:16px;min-height:40px;background:linear-gradient(90deg,#147673 "+percent+"%,#203d65 "+percent+"%)"));
+      }
+      const more=el("div",{style:row+"margin-top:12px"});
+      for(const other of fieldRelated(data,i))more.append(el("button",{type:"button","aria-label":other.name,onClick:()=>open(other),style:"border:none;background:none;padding:0"},picture(other,"width:86px;height:86px")));
+      side.append(more);
+      panel.append(el("div",{style:row+"flex:1;min-height:0;gap:18px"},hero,side));
+    }
+    let requested=request?.discovery;
+    async function sync() {
+      if(busy||!active)return;
+      if(data && Date.now()>=data.expires){k.navigate("home");return;}
+      busy=true;
+      const count=events.length;
+      try {
+        const next=await k.api("/kids-api/explore",count?{method:"POST",body:{child,events}}:{});
+        if(!active)return;
+        if(next.child!==child)throw Error("Profile changed");
+        events=events.slice(count);
+        for(const e of events)fieldEvent(next,e);
+        const changed=!data||JSON.stringify(next.items)!==JSON.stringify(data.items)||JSON.stringify(next.favorites)!==JSON.stringify(data.favorites);
+        data=next;
+        if(entry) {
+          entry=data.items.find(i=>i.id===entry.id);
+          if(!entry){group="";k.stopSpeech();sound?.pause();}
+        }
+        save();
+        if(changed)draw();
+        if(requested){const choice=data.items.find(i=>i.id===requested);requested="";open(choice);}
+      }catch(err){
+        if(!active)return;
+        if(!(err instanceof TypeError)) {
+          try{localStorage.removeItem(cacheKey);}catch{}
+          k.navigate("home");return;
+        }
+        if(!data) {
+          try{const snapshot=JSON.parse(localStorage.getItem(cacheKey));
+            if(snapshot.data.child===child&&snapshot.data.expires>Date.now()){data=snapshot.data;draw();return;}
+          }catch{}
+          panel.replaceChildren(button("↻","Retry",sync),"Connect to ASTRA to start");
+        }
+      }finally{busy=false;}
+    }
+    try{const snapshot=JSON.parse(localStorage.getItem(cacheKey));if(snapshot?.data.child===child)events=snapshot.events;}catch{}
+    stage.replaceChildren(panel);
+    panel.textContent="Loading Explore…";
+    const periodic=setInterval(sync,30000);
+    sync();
+    return ()=>{stop();oldCleanup?.();};
+  }
+
+  window.KidsWeb.register("explore", renderField);
 })();

@@ -8,6 +8,20 @@ import Astra
 Item {
     id: screen
     signal audioRequested()
+    property alias channelsOpen: channels.visibleGuide
+    function channelCommand(command) {
+        if (command === "over" && playbackOpen) {
+            channels.liveKey = ""
+            resumePosition = 0
+            movie.position = 0
+            movie.play()
+            return
+        }
+        if (playbackOpen && (command === "next" || command === "tv" || command.startsWith("tune:")))
+            closePlayback()
+        channels.visibleGuide = true
+        channels.command(command)
+    }
     readonly property var core: VoiceController.core
     readonly property var page: trail[trail.length - 1]
     property var trail: [{title: "Library", path: "/v1/media/plex", offset: 0}]
@@ -220,13 +234,13 @@ Item {
     function applyResume() {
         if (resumePosition > 0 && movie.seekable && movie.duration > 0 && movie.position > 0
                 && movie.playbackState === MediaPlayer.PlayingState) {
-            const target = Math.min(resumePosition, movie.duration - 1)
+            const target = Math.min(channels.liveKey ? channels.livePosition() : resumePosition, movie.duration - 1)
             resumePosition = 0
             movie.position = target
         }
     }
     function sendProgress(state, position) {
-        if (hasPlayed && !resumePosition && movie.duration > 0 && playingEntry?.source !== "youtube")
+        if (!playingEntry?.broadcast && hasPlayed && !resumePosition && movie.duration > 0 && playingEntry?.source !== "youtube")
             core.reportCinemaProgress(movie.source, position ?? movie.position, movie.duration, state)
     }
     Timer {
@@ -245,6 +259,8 @@ Item {
     }
     function playTitle(position) { startPlayback(page.item, position) }
     function playYouTubeVideo(item, keepFloating) {
+        channels.liveKey = ""
+        channels.visibleGuide = false
         if (!item?.id) return
         if (VoiceController.media && VoiceController.media.stop) VoiceController.media.stop()
         pausedForVoice = false
@@ -272,6 +288,7 @@ Item {
     function startPlayback(item, position, keepFloating, keepShuffle) {
         if (!item?.id) return
         if (VoiceController.media && VoiceController.media.stop) VoiceController.media.stop()
+        if (!item.broadcast) { channels.liveKey = ""; channels.visibleGuide = false }
         sentinelSuspended = false
         if (!keepShuffle) { shuffleQueue = []; shuffleIndex = -1 }
         pausedForVoice = false
@@ -508,7 +525,29 @@ Item {
         onActivated: screen.back()
     }
 
+    ChannelsGuide {
+        id: channels
+        suspended: screen.sentinelSuspended || !screen.playbackOpen || screen.core.kidsMode
+        Connections {
+            target: screen.core
+            function onJuniorChanged() {
+                if (screen.core.kidsMode) {
+                    if (screen.playingEntry?.broadcast) screen.closePlayback()
+                    channels.liveKey = ""
+                    channels.visibleGuide = false
+                    channels.rows = []
+                    channels.titles = ({})
+                    channels.pending = ""
+                }
+            }
+        }
+        anchors.fill: parent
+        visible: visibleGuide
+        onPlay: (item, position) => screen.startPlayback(item, position)
+        onStopLive: screen.closePlayback()
+    }
     ColumnLayout {
+        visible: !channels.visibleGuide
         anchors.fill: parent
         anchors.margins: 6
         spacing: 6
@@ -851,10 +890,13 @@ Item {
         id: playerPanel
         player: movie
         entry: screen.playbackContext.item || screen.playingEntry
-        nextEpisode: screen.shuffleQueue.length > 0
+        live: !!channels.liveKey
+        onSurf: delta => channels.surf(delta)
+        onRestart: screen.channelCommand("over")
+        nextEpisode: screen.playingEntry?.broadcast ? null : screen.shuffleQueue.length > 0
             ? screen.shuffleQueue[(screen.shuffleIndex + 1) % screen.shuffleQueue.length]
             : (screen.playbackContext.next || null)
-        previousEpisode: screen.shuffleQueue.length > 1 && screen.shuffleIndex > 0
+        previousEpisode: screen.playingEntry?.broadcast ? null : screen.shuffleQueue.length > 1 && screen.shuffleIndex > 0
             ? screen.shuffleQueue[screen.shuffleIndex - 1]
             : (screen.playbackContext.previous || null)
         chapters: screen.playbackContext.chapters || []
@@ -878,6 +920,7 @@ Item {
             screen.finishDiscoveryAction("failed")
             screen.sendProgress("stopped")
             screen.hasPlayed = false
+            channels.liveKey = ""
             screen.playbackId = ""
             screen.pausedForVoice = false
             screen.playingEntry = null

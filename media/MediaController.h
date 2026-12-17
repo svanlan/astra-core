@@ -76,6 +76,7 @@ public:
     void setRepeat(const QString &mode);
     bool acquireVoiceFocus();
     void cancelVoiceResume() {m_voiceSuspended=false;m_voiceActive=false;}
+    void setSpeechDucking(bool enabled);
     void suspendForVoice();
     void resumeAfterVoice();
     void processBuffer(const QAudioBuffer &buffer);
@@ -84,6 +85,7 @@ signals:
     void spectrumChanged();
     void voiceFocusLost();
 private:
+    friend class VoiceTest;
     QVariantList frames() const { return m_current.value("frames").toList(); }
     void setState(const QString &state, const QString &message);
     void prepareSequence();
@@ -108,6 +110,8 @@ private:
     int m_volume = 40, m_frame = 0, m_generation = 0, m_attempts = 0, m_sampleRate = 0;
     qint64 m_resumePosition = 0;
     qreal m_speed = 1;
+    void applyMediaVolume();
+    bool m_speechDucking = false, m_volumeOverridden = false;
     bool m_voiceActive = false, m_videoFresh = false;
     bool m_wantPlay = false, m_shuffle = false, m_voiceSuspended = false, m_loadingLoop = false;
     QSet<QString> m_readyFrames, m_pendingFrames;

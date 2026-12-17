@@ -8,6 +8,17 @@ import Astra
 ApplicationWindow {
     id: window
 
+    readonly property string audioEndpointRoom: Qt.platform.os === "android"
+        ? (DashboardRegistry.settings(VoiceController.core.terminalId).room || "") : ""
+    readonly property int roomMicState: VoiceController.handsFree.enabled && VoiceController.handsFree.active
+        && !automaticCamera && !VoiceController.relay.active && Qt.application.state === Qt.ApplicationActive
+        ? (VoiceController.handsFree.echoCancellation ? 2 : 1) : 0
+    function advertiseAudio() {
+        VoiceController.core.setAudioEndpointRoom(audioEndpointRoom, roomMicState > 0, roomMicState === 2)
+    }
+    onAudioEndpointRoomChanged: advertiseAudio()
+    onRoomMicStateChanged: advertiseAudio()
+
     width: 1280
     height: 800
     minimumWidth: Qt.platform.os === "android" ? 0 : 540
@@ -145,6 +156,14 @@ ApplicationWindow {
                 window.closePreview()
         }
     }
+    function openChannels(command) {
+        if (window.kidsActive) return
+        if (window.sectionKey !== "cinema") window.route("cinema")
+        Qt.callLater(() => {
+            if (!window.kidsActive && window.sectionKey === "cinema")
+                cinemaLoader.item?.channelCommand(command)
+        })
+    }
     function openCinemaRecommendation(item, play, id) {
         if (!item?.id) return
         compactAi.close()
@@ -164,6 +183,7 @@ ApplicationWindow {
     }
     Connections {
         target: VoiceController
+        function onChannelsRequested(command) { window.openChannels(command) }
         function onCinemaRequested(item, play, id) { window.openCinemaRecommendation(item, play, id) }
         function onDisplayCommand(action, value) {
             if (action === "clock") window.enterClock()
@@ -428,7 +448,13 @@ ApplicationWindow {
             } else if (data.kind === "announcement") {
                 if (VoiceController.busy || VoiceController.recording || VoiceController.relay.active) { VoiceController.relay.control(id, "failed"); return }
                 relayAnnouncementPending = id
-                VoiceController.speakResponse(data.text)
+                const duck = data.duck_music === true
+                if (!VoiceController.speakResponse(data.text, duck)) {
+                    relayAnnouncementPending = ""
+                    VoiceController.relay.control(id, "failed")
+                } else if (duck && relayAnnouncementPending === id) {
+                    VoiceController.relay.control(id, "speaking")
+                }
             } else if (data.kind === "playback") {
                 VoiceController.pauseForHandoff()
                 const payload = data.payload
@@ -746,6 +772,7 @@ ApplicationWindow {
         if (mediaExpanded || previewKind !== "") { closePreview(); return }
         if (window.sectionKey === "lighting" && window.currentPage?.detailOpen) { window.currentPage.backToRooms(); return }
         if (window.sectionKey === "cinema" && window.currentPage?.playbackOpen && !window.currentPage.playbackFloating) { window.currentPage.closePlayback(); return }
+        if (window.sectionKey === "cinema" && window.currentPage?.channelsOpen) { window.currentPage.channelsOpen = false; return }
         if (window.sectionKey === "cinema" && window.currentPage?.trail.length > 1) { window.currentPage.back(); return }
         navigation.back()
         voiceSettings = false
@@ -908,8 +935,17 @@ ApplicationWindow {
                     visible: window.sectionKey === "cinema" || window.sectionKey === "audio"
                     text: "Cinema & Video"
                     glyphName: "media"
-                    selected: window.sectionKey === "cinema"
-                    onClicked: window.route("cinema")
+                    selected: window.sectionKey === "cinema" && !cinemaLoader.item?.channelsOpen
+                    onClicked: {
+                        if (cinemaLoader.item) cinemaLoader.item.channelsOpen = false
+                        window.route("cinema")
+                    }
+                }
+                TerminalButton {
+                    visible: window.sectionKey === "cinema" || window.sectionKey === "audio"
+                    text: "Channels"
+                    selected: window.sectionKey === "cinema" && !!cinemaLoader.item?.channelsOpen
+                    onClicked: window.openChannels("tv")
                 }
                 TerminalButton {
                     visible: window.sectionKey === "cinema" || window.sectionKey === "audio"

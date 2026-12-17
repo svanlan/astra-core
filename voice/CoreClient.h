@@ -171,6 +171,7 @@ public:
                                   const QString &token);
     Q_INVOKABLE QString forgetCredentials();
     Q_INVOKABLE void chooseVoice(const QString &voice);
+    Q_INVOKABLE void setAudioEndpointRoom(const QString &room, bool available = false, bool aec = false);
     Q_INVOKABLE void reconnect();
     Q_INVOKABLE void watchHome(bool active);
     Q_INVOKABLE void refreshHome();
@@ -200,6 +201,7 @@ public:
     QVariantMap juniorState() const { return m_juniorState; }
     QVariantMap juniorChallenges() const { return m_juniorChallenges; }
     bool juniorBusy() const { return m_juniorBusy; }
+    Q_INVOKABLE void reportForge(const QVariantMap &fields);
     Q_INVOKABLE void refreshJuniorState(bool force = false);
     Q_INVOKABLE void refreshJuniorChallenges(bool markDadAnnounced = false);
     Q_INVOKABLE void juniorChallengeAction(const QString &action, const QVariantMap &fields = {});
@@ -213,6 +215,7 @@ public:
     Q_INVOKABLE void transformJuniorArtwork(const QString &title, const QString &style, const QString &pngBase64);
     Q_INVOKABLE void deleteJuniorArtwork(const QString &artId);
     Q_INVOKABLE void verifyJuniorPin(const QString &pin);
+    Q_INVOKABLE void exploreKids(const QVariantMap &patch);
     Q_INVOKABLE void checkJuniorVoiceCommand(const QString &text);
     Q_INVOKABLE QString juniorFullUrl(const QString &path) const;
     Q_INVOKABLE void speakKids(const QString &text);
@@ -287,6 +290,8 @@ signals:
     void juniorChanged();
     void juniorChallengesChanged();
     void juniorChallengeResult(const QVariantMap &result);
+    void exploreReady(const QVariantMap &data);
+    void exploreRequested(const QString &id);
     void juniorChallengeVoiceOpen(const QString &tab, const QString &challengeId);
     void juniorPinResult(bool ok);
     void juniorStoryPlayRequested(const QVariantMap &story);
@@ -387,6 +392,8 @@ private:
     QUrl m_base;
     QString m_id;
     QString m_name;
+    QString m_audioEndpointRoom;
+    QJsonObject m_roomMicrophone;
     QString m_profile;
     QByteArray m_token;
     bool m_savedAuthentication = false;

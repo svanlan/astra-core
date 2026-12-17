@@ -1,4 +1,4 @@
-/* ASTRA-KIDS Web — Games Arcade (6 60fps Touch Games for 9.7" iPad)
+/* ASTRA-KIDS Web — Games Arcade (Touch Games for 9.7" iPad)
  * Includes fixed Supercar Turbo Dash (iPad touch/drag + big steering buttons)
  * and brand-new MONSTER TRUCK VOLCANO STUNT ARENA!
  */
@@ -79,26 +79,131 @@
     let rafId = 0;
     let timers = [];
     let keyHandler = null;
+    let stopWorld = null, retroPage=false, session=null, clock=0, peak=0, elapsed=0;
+    let sample=()=>({}), running=()=>true;
+    const retro=retroList();
+    const isRetro=k=>retro.some(r=>r[0]===k);
+    const config=k=>K().state.data?.forge?.games?.[k] || {};
+    function flush(){
+      if(!session)return;
+      const current=sample();
+      session.save(Math.max(peak,current.score||0,current.stars||0),1,elapsed);
+      elapsed=0;
+    }
+    function begin(){
+      const forge=K().state.data?.forge||{};
+      session=forgeSession(forge,activeGame,k=>localStorage.getItem("forge."+k),
+        (k,v)=>localStorage.setItem("forge."+k,v),body=>{
+          K().api("/kids-api/universe/progress",{method:"POST",body:{forge:body}}).then(data=>{
+            if(K().state.data?.forge?.child===data.child)K().state.data.forge=data;
+          }).catch(()=>{});
+        },()=>localStorage.getItem("kids.jensens-world.v1"));
+      peak=session.data.score;
+      clock=setInterval(()=>{
+        if(!document.hidden && running() && ++elapsed>=15)flush();
+      },1000);
+      window.addEventListener("pagehide",flush);
+      window.addEventListener("kids-catalog",checkCatalog);
+    }
+    function checkCatalog(){
+      const current=K().state.data?.forge;
+      if(session && current && (session.data.child!==current.child || config(activeGame).enabled===false || session.data.epoch!==config(activeGame).epoch)){
+        activeGame="hub";draw();
+      }
+    }
     const cleanup = () => {
+      window.removeEventListener("kids-catalog",checkCatalog);
+      clearInterval(clock);
+      window.removeEventListener("pagehide",flush);
+      flush();
+      session=null;sample=()=>({});running=()=>true;
+      if (stopWorld) { stopWorld(); stopWorld = null; }
       cancelAnimationFrame(rafId);
       timers.forEach((t) => clearTimeout(t));
       timers = [];
       if (keyHandler) { window.removeEventListener("keydown", keyHandler); keyHandler = null; }
     };
 
+    function cover(key) {
+      const canvas = el("canvas", {width: 600, height: 240, style: "width:100%;height:118px;border-radius:12px"});
+      if (key === "jensen" || isRetro(key)) {
+        canvas.width = 384;
+        canvas.height = 216;
+        canvas.style.cssText = "height:118px;max-width:100%;image-rendering:pixelated;border-radius:10px";
+        if(isRetro(key))retroGame(key,jensenArt(),jensenFont,{},1).paint(canvas.getContext("2d"),0,true);
+        else jensenView(canvas.getContext("2d"), jensenArt(), jensenFont)();
+        return canvas;
+      }
+      createArcade(key).frame(canvas.getContext("2d"),600,240,0,true);
+      return canvas;
+    }
+
+    function playArcade(key) {
+      const canvas = el("canvas", {style: "width:100%;height:100%;min-height:0;touch-action:none;user-select:none"});
+      const holder = el("div", {style:"flex:1;min-height:0;overflow:hidden;border-radius:18px"},canvas);
+      stage.appendChild(holder);
+      const ctx = canvas.getContext("2d");
+      const sounds = {};
+      const AC = window.AudioContext || window.webkitAudioContext;
+      const audio = AC && (window._kidsAC || (window._kidsAC = new AC()));
+      if (audio) for (const name of ["star","jump","boost","thump","rip","pop","win"]) {
+        fetch("/kids/arc_"+name+".wav").then(r=>r.arrayBuffer())
+          .then(data=>audio.decodeAudioData(data)).then(buffer=>sounds[name]=buffer).catch(()=>{});
+      }
+      function sound(name) {
+        if (!sounds[name]) return playSfx(name==="star"?"star":"crush");
+        const source=audio.createBufferSource();
+        source.buffer=sounds[name];
+        source.playbackRate.value=.96+Math.random()*.08;
+        source.connect(audio.destination);
+        source.start();
+      }
+      const game=createArcade(key,sound,()=>{activeGame="hub";draw()});
+      sample=game.state;
+      let pointer=null;
+      function input(e,action) {
+        const r=canvas.getBoundingClientRect();
+        action((e.clientX-r.left)*1000/r.width,(e.clientY-r.top)*560/r.height);
+      }
+      canvas.onpointerdown=e=>{
+        if(pointer!==null)return;
+        pointer=e.pointerId;
+        canvas.setPointerCapture(pointer);
+        if(audio?.state==="suspended")audio.resume().catch(()=>{});
+        input(e,game.down);
+      };
+      canvas.onpointermove=e=>{if(pointer===e.pointerId)input(e,game.move)};
+      canvas.onlostpointercapture=canvas.onpointercancel=canvas.onpointerup=e=>{
+        if(pointer===e.pointerId){pointer=null;game.up()}
+      };
+      function loop(now) {
+        if(!canvas.isConnected)return;
+        const scale=Math.min(1.5,window.devicePixelRatio||1);
+        const w=Math.round(holder.clientWidth*scale),h=Math.round(holder.clientHeight*scale);
+        if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
+        if(w&&h)game.frame(ctx,w,h,now,false);
+        rafId=requestAnimationFrame(loop);
+      }
+      rafId=requestAnimationFrame(loop);
+    }
+
     function draw() {
       cleanup();
       stage.textContent = "";
       const panel = el("div", { class: "kids-panel" });
 
+      if(config(activeGame).enabled===false)activeGame="hub";
       if (activeGame === "hub") {
         panel.appendChild(
           el("div", { class: "panel-head" },
             el("h2", { class: "panel-title", style: "color:#DDD6FE" }, "🎮 ASTRA-KIDS GAMES ARCADE"),
-            el("span", { style: "color:#A5B4FC;font-size:13px;margin-left:auto" }, "6 Awesome Games — Tap to Play!")
+            el("button",{class:"pill-btn active",style:"margin-left:auto",onClick:()=>{retroPage=!retroPage;draw();}},retroPage?"All Games":"Retro Arcade ▶")
           )
         );
-        const cards = [
+        const cards = retroPage ? retro.map(r=>({k:r[0],title:r[1],sub:r[2],c1:r[4],c2:"#100e28"})) : [
+          { k: "jensen", title: "Jensen's World", sub: "Nine adventures with Digger!", c1: "#276fa1", c2: "#21184d" },
+          { k: "bugatti", title: "Bugatti Rainbow", sub: "Drift, jump and race for stars!", c1: "#146cbe", c2: "#151652" },
+          { k: "crusher", title: "Cardboard Crusher", sub: "Smash towers with three tools!", c1: "#bf5724", c2: "#411835" },
           { k: "monster", icon: "🛻", title: "Monster Truck Volcano!", sub: "Mega jumps, backflips & crush junk cars!", c1: "#EF4444", c2: "#7C2D12", badge: "🔥 NEW!" },
           { k: "racer",   icon: "🏎️", title: "Supercar Turbo Dash",   sub: "Steer, dodge cones & hit NITRO BOOST!",   c1: "#F59E0B", c2: "#78350F" },
           { k: "rocket",  icon: "🚀", title: "Rocket Star Collector", sub: "Fly through the cosmic nebula!",        c1: "#3B82F6", c2: "#1E1B4B" },
@@ -108,7 +213,12 @@
         ];
         panel.appendChild(
           el("div", { class: "scroll-grid", style: "grid-template-columns:repeat(3,1fr);gap:14px" },
-            ...cards.map((c) =>
+            ...cards.filter(c=>config(c.k).enabled!==false).map(c=>{
+              const info=config(c.k);
+              const image=K().state.data?.artworks?.find(a=>a.id===info.art);
+              return {...c,title:info.title||c.title,sub:info.description||c.sub,image:image?.image_url,
+                badge:info.score ? "★ "+info.score+" · "+info.badges.length+" awards" : c.badge};
+            }).map((c) =>
               el("button", {
                 type: "button",
                 class: "media-card",
@@ -116,7 +226,7 @@
                 onClick: () => { activeGame = c.k; draw(); },
               },
                 ...(c.badge ? [el("span", { style: "position:absolute;top:10px;right:10px;background:#FDE047;color:#1E1B4B;font-weight:900;font-size:11px;padding:3px 9px;border-radius:999px" }, c.badge)] : []),
-                el("div", { style: "font-size:54px" }, c.icon),
+                c.image ? el("img",{src:c.image,alt:"",style:"height:110px;max-width:95%;object-fit:contain"}) : c.icon ? el("div", { style: "font-size:54px" }, c.icon) : cover(c.k),
                 el("div", { style: "font-size:19px;font-weight:900" }, c.title),
                 el("div", { style: "font-size:12.5px;color:rgba(255,255,255,0.88)" }, c.sub)
               )
@@ -127,6 +237,33 @@
         return;
       }
 
+      begin();
+      if (activeGame === "jensen" || isRetro(activeGame)) {
+        const canvas = el("canvas", { "aria-label": config(activeGame).title||"Arcade", style: "display:block;aspect-ratio:16/9;width:100%;max-height:100%;user-select:none" });
+        const holder = el("div", { style: "display:flex;align-items:center;justify-content:center;flex:1;min-width:0;min-height:0;overflow:hidden;background:#100f28;border-radius:16px" }, canvas);
+        stage.appendChild(holder);
+        const resize = () => {
+          const width = Math.min(holder.clientWidth, holder.clientHeight * 16 / 9);
+          canvas.style.width = width + "px";
+          canvas.style.height = width * 9 / 16 + "px";
+        };
+        const observer = new ResizeObserver(resize);
+        observer.observe(holder);
+        resize();
+        const exit=()=>{activeGame="hub";draw();};
+        if(isRetro(activeGame)){
+          const game=mountRetro(canvas,activeGame,session,exit);
+          sample=()=>game.state;
+          running=()=>game.state.mode==="play";
+          stopWorld=()=>{observer.disconnect();game.stop();};
+        }else{
+          const stop=mountJensen(canvas,"/kids/",exit,"kids.jensens-world.v1",session);
+          running=()=>stop.game.mode==="play";
+          stopWorld=()=>{observer.disconnect();stop();};
+        }
+        return;
+      }
+      if (activeGame === "bugatti" || activeGame === "crusher") return playArcade(activeGame);
       if (activeGame === "monster") return mountMonsterStunt(panel);
       if (activeGame === "racer") return mountRacer(panel);
       if (activeGame === "rocket") return mountRocket(panel);
@@ -159,7 +296,7 @@
       const updateScore = (pts, label, col, px, py) => {
         const gain = pts * combo;
         score += gain;
-        if (score > best) best = score;
+        if (score > best) best = score; peak=Math.max(peak,score);
         combo = Math.min(5, combo + 1);
         comboTimer = 150;
         popups.push({ x: px, y: py, txt: `${label} +${gain}${combo > 2 ? ` (x${combo - 1}!)` : ""}`, col, life: 42 });
@@ -585,7 +722,7 @@
             if (it.kind === "star") { score += 10; popups.push({ x: px, y: carY - 28, txt: "+10", col: "#FDE047", life: 28 }); playSfx("tone", 660, 0.12); }
             else if (it.kind === "turbo") { score += 25; turbo = 130; popups.push({ x: px, y: carY - 28, txt: "TURBO +25!", col: "#38BDF8", life: 36 }); playSfx("nitro"); }
             else { bounce = 24; popups.push({ x: px, y: carY - 28, txt: "BONK!", col: "#FB923C", life: 28 }); playSfx("crush"); }
-            if (score > best) best = score;
+            if (score > best) best = score; peak=Math.max(peak,score);
             scoreBadge.textContent = `★ ${score} (Best ${best})`;
             continue;
           }
@@ -712,7 +849,7 @@
             if (o.kind === "star") { score += 10; playSfx("tone", 680, 0.10); bursts.push({ x: o.x, y: o.y, txt: "+10 ★", col: "#FDE047", life: 26 }); }
             else if (o.kind === "rainbow") { score += 30; playSfx("tone", 980, 0.16); bursts.push({ x: o.x, y: o.y, txt: "RAINBOW +30!", col: "#38BDF8", life: 32 }); }
             else { playSfx("crush"); bursts.push({ x: o.x, y: o.y, txt: "BOOP!", col: "#C4B5FD", life: 24 }); }
-            if (score > best) best = score;
+            if (score > best) best = score; peak=Math.max(peak,score);
             badge.textContent = `★ ${score} (Best ${best})`;
             return false;
           }
@@ -794,7 +931,7 @@
                 moves++; status.textContent = `Moves: ${moves}`;
                 const [a, b] = flipped;
                 if (deck[a] === deck[b]) {
-                  matched.add(a); matched.add(b); flipped = []; playSfx("tone", 820, 0.16); renderGrid();
+                  matched.add(a); matched.add(b); peak=Math.max(peak,matched.size*5); flipped = []; playSfx("tone", 820, 0.16); renderGrid();
                   if (matched.size === deck.length) { K().speak("Woohoo! You matched all the cosmic cards!"); K().toast("🎉 You matched them all!"); }
                 } else {
                   locked = true;
@@ -857,6 +994,7 @@
               if (seq[step] === i) {
                 step++;
                 if (step === seq.length) {
+                peak=Math.max(peak,seq.length*10);
                   badge.textContent = `★ Awesome! Level ${seq.length + 1}!`;
                   timers.push(setTimeout(nextRound, 680));
                 }
@@ -898,7 +1036,7 @@
         const x = cx - r.left, y = cy - r.top;
         bubbles = bubbles.filter((b) => {
           if (Math.hypot(b.x - x, b.y - y) <= b.r + 22) {
-            score++; badge.textContent = `🫧 ${score} Popped`;
+            score++; peak=Math.max(peak,score); badge.textContent = `🫧 ${score} Popped`;
             playSfx("tone", 480 + Math.random() * 440, 0.09);
             pops.push({ x: b.x, y: b.y, r: b.r * 0.6, col: b.col, life: 16 });
             return false;

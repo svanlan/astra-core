@@ -266,13 +266,13 @@ void CoreClient::prepareMediaAudio(const QString &source, bool force)
 
 void CoreClient::fetchCinema(const QString &path)
 {
-    static const QRegularExpression route("^/v1/media/plex(?:/browse/(?:library|children|recent|picks)/[0-9]{1,12}/[0-9]{1,9}|/(?:details|playback-context|episodes)/[0-9]{1,12})?$");
+    static const QRegularExpression route("^/v1/media/plex(?:/channels|/browse/(?:library|children|recent|picks)/[0-9]{1,12}/[0-9]{1,9}|/(?:details|playback-context|episodes)/[0-9]{1,12})?$");
     if (!route.match(path).hasMatch() || !connected()) {
         emit cinemaPageReady(path, {{"status", "unavailable"}});
         return;
     }
     const auto origin = address();
-    send(path, {}, {}, 15000, 256 * 1024, [this, path, origin](const QByteArray &body, const QString &error) {
+    send(path, {}, {}, 15000, path.endsWith("/channels") ? 12 * 1024 * 1024 : 256 * 1024, [this, path, origin](const QByteArray &body, const QString &error) {
         if (origin != address()) return;
         emit cinemaPageReady(path, error.isEmpty() ? QJsonDocument::fromJson(body).object().toVariantMap()
                                                    : QVariantMap{{"status", "unavailable"}});

@@ -421,15 +421,37 @@ void MediaController::favorite(const QVariantMap &source) {
     if (m_favorites.size() < 100) m_favorites.prepend(source);
     emit changed(); persist();
 }
-void MediaController::setVolume(int volume) { m_volume=qBound(0,volume,100); m_output.setVolume(m_volume/100.0); webCommand("volume",m_volume); emit changed(); }
+void MediaController::applyMediaVolume()
+{
+    // Keep the persisted slider and the independent speech/monitor outputs untouched.
+    const int level = m_speechDucking && !m_volumeOverridden ? m_volume / 4 : m_volume;
+    m_output.setVolume(level / 100.0);
+    webCommand("volume", level);
+}
+
+void MediaController::setSpeechDucking(bool enabled)
+{
+    if (m_speechDucking == enabled) return;
+    m_speechDucking = enabled;
+    m_volumeOverridden = false;
+    applyMediaVolume();
+}
+
+void MediaController::setVolume(int volume)
+{
+    m_volume = qBound(0, volume, 100);
+    m_volumeOverridden = m_speechDucking;
+    applyMediaVolume();
+    emit changed();
+}
 void MediaController::setSpeed(qreal value) { m_speed=qBound(0.25,value,4.0); emit changed(); }
 void MediaController::setShuffle(bool value) { m_shuffle=value; emit changed(); persist(); }
 void MediaController::setRepeat(const QString &mode) { if (QStringList{"off","one","all"}.contains(mode)) { m_repeat=mode; emit changed(); persist(); } }
 QStringList MediaController::outputs() const { QStringList names; for(const auto &device:QMediaDevices::audioOutputs()) names << device.description(); return names; }
 int MediaController::outputIndex() const { return QMediaDevices::audioOutputs().indexOf(m_output.device()); }
 void MediaController::selectOutput(int index) { const auto devices=QMediaDevices::audioOutputs(); if(index>=0&&index<devices.size()) {m_output.setDevice(devices[index]); emit changed();} }
-void MediaController::suspendForVoice() { m_voiceActive = true; if (playing()) { pause(); m_voiceSuspended=true; } }
-void MediaController::resumeAfterVoice() { if(!m_voiceActive)return; abandonFocus(); m_voiceActive = false; if (m_voiceSuspended) { m_voiceSuspended=false; resume(); } }
+void MediaController::suspendForVoice() { m_voiceActive = true; if (!m_speechDucking && playing()) { pause(); m_voiceSuspended=true; } }
+void MediaController::resumeAfterVoice() { if(!m_voiceActive)return; if(!playing())abandonFocus(); m_voiceActive = false; if (m_voiceSuspended) { m_voiceSuspended=false; resume(); } }
 bool MediaController::handleVoiceCommand(const QString &text) {
     const auto command=text.trimmed().toLower();
     if (QStringList{"pause media","pause playback","pause radio"}.contains(command)) {pause(); return true;}
@@ -466,14 +488,14 @@ void MediaController::pollAndroid() {
             if (m_state != "Error") {m_wantPlay=false;setState("Error",error+tr(". Provider restrictions are not bypassed. Retry or select another source."));}
             return;
         }
-        if ((m_voiceActive || QGuiApplication::applicationState() != Qt::ApplicationActive) && (state == 1 || state == 3)) {
+        if (((m_voiceActive && !m_speechDucking) || QGuiApplication::applicationState() != Qt::ApplicationActive) && (state == 1 || state == 3)) {
             webCommand("pause"); return;
         }
         if (data.value("ready").toBool() && (state == -1 || state == 5) && m_state == "Preparing") {
             m_videoDeadline.stop(); m_wantPlay=false;setState("Ready",tr("Tap Play inside the provider player to begin."));
         } else if (state==1 && m_state!="Playing") {
             if (!requestFocus()) {webCommand("pause");return;}
-            m_videoDeadline.stop();m_wantPlay=true;setState("Playing",tr("Official embedded player is playing"));webCommand("volume",m_volume);
+            m_videoDeadline.stop();m_wantPlay=true;setState("Playing",tr("Official embedded player is playing"));applyMediaVolume();
         } else if (state==2 && (m_state=="Playing" || m_state=="Buffering" || m_state=="Preparing")) {
             m_videoDeadline.stop();m_wantPlay=false;setState("Paused",tr("Provider player paused"));
         } else if (state==3 && m_state!="Buffering") {
@@ -519,6 +541,7 @@ void MediaController::processBuffer(const QAudioBuffer &buffer) {
 }
 
 bool MediaController::acquireVoiceFocus() {
+    if (m_speechDucking && playing()) return true; // Keep the current media focus.
 #ifdef Q_OS_ANDROID
     const auto context=QNativeInterface::QAndroidApplication::context();
     return QJniObject::callStaticMethod<jboolean>(bridge,"requestFocus","(Landroid/content/Context;)Z",context.object());

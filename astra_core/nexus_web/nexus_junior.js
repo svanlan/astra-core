@@ -25,7 +25,141 @@
     return `${m}:${String(r).padStart(2, "0")}`;
   }
 
-  function renderJuniorHub(main) {
+  const grid = "display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:14px;align-items:end;margin:12px 0";
+  const field = (value, attrs={}) => el("input",{class:"apex-input",value,...attrs});
+  const check = checked => field("",{type:"checkbox",class:"",checked});
+  const label = (s,x) => el("label",{},s," ",x);
+  const num = (v,max=999999999) => field(v,{type:"number",min:0,max});
+  function commit(title, send, reload) {
+    return el("button",{type:"button",class:"btn-primary btn-sm",onClick:async e=>{
+      const button=e.currentTarget;
+      button.disabled=true;
+      try { await send(); N().toast("FORGE saved"); await reload(); }
+      catch(err){button.disabled=false;N().toast(err.message || "Save failed",true);}
+    }},title);
+  }
+  function mediaEditor(s,load) {
+    const title=field(s.title), desc=field(s.description), cover=field("",{type:"file",accept:"image/png,image/jpeg,image/webp"});
+    const targets=field(s.assigned_terminals.join(", "),{placeholder:"All terminals"});
+    return el("details",{style:"flex-basis:100%"},el("summary",{},"Edit details and artwork"),
+      el("div",{style:grid},label("Title",title),label("Description",desc),label("Terminal names, comma separated",targets),label("Replace cover",cover),
+        commit("Save media",async()=>{
+          const body={title:title.value,description:desc.value,assigned_terminals:targets.value.split(",").map(x=>x.trim()).filter(Boolean)};
+          const file=cover.files[0];
+          if(file){body.cover_base64=await fileToBase64(file);body.cover_filename=file.name;}
+          return N().api("/nexus-api/junior/stories/"+encodeURIComponent(s.id),{method:"POST",body});
+        },load)));
+  }
+
+  function forgePanel(root,d,load,selection) {
+    const f=d.forge, games=Object.entries(f.games);
+    const targets=new Map(d.terminals.map(t=>[t.id,t.name]));
+    targets.set("IPAD-KIDS","iPad");
+    const select=el("select",{class:"apex-input","aria-label":"Game",onChange:draw},
+      ...games.map(([k,g])=>el("option",{value:k},g.title+(g.enabled?"":" · Hidden"))));
+    select.value=selection.key || games[0][0];
+    const panel=el("section",{class:"glass-card"}),body=el("div",{});
+    root.appendChild(panel);
+    panel.append(el("div",{class:"card-head"},el("h3",{class:"card-title"},"Game library"),
+      N().statusPill(games.filter(([,g])=>g.enabled).length+" of "+games.length+" enabled","ok")),select,body);
+    function draw(){
+      const game=selection.key=select.value,g=f.games[game];
+      const post=patch=>N().api("/nexus-api/junior/forge",{method:"POST",body:{child:f.child,game,epoch:g.epoch,...patch}});
+      const title=field(g.title,{maxlength:64}),desc=field(g.description,{maxlength:180}),enabled=check(g.enabled);
+      const art=el("select",{class:"apex-input"},el("option",{value:""},"Original cover"),
+        ...d.artworks.map(a=>el("option",{value:a.id},a.title)));
+      art.value=g.art;
+      const assigned=field(g.assigned.join(", "),{placeholder:"All terminals"});
+      const score=num(g.score),stage=num(g.stage,99);
+      const seconds=Object.entries(g.seconds).map(([id,v])=>[id,num(v)]);
+      const badges=f.badges.map(b=>[b,check(g.badges.includes(b))]);
+      const levels=game==="jensen"?f.levels.map(k=>{
+        const r=g.records[k]||{};
+        return [k,check(r.cleared),check(r.bone),num(r.best||0,999)];
+      }):[];
+      const total=seconds.reduce((sum,[,v])=>sum+Number(v.value),0);
+      body.replaceChildren(
+        el("div",{style:grid},label("Title",title),label("Description",desc),label("Gallery artwork",art),label("Available",enabled)),
+        el("div",{class:"mono-muted"},"Terminal IDs • "+[...targets].map(([id,name])=>name+" = "+id).join(" · ")),
+        el("div",{style:grid},label("Restrict to IDs, comma separated",assigned),
+          commit("Save game",()=>post({title:title.value,description:desc.value,art:art.value,enabled:enabled.checked,assigned:assigned.value.split(",").map(t=>t.trim()).filter(Boolean)}),load)),
+        el("h3",{class:"card-title"},d.profile.child_name+" · "+fmtDur(total)+" played"),
+        el("div",{class:"mono-muted"},"Shared best and unlocks · Time in seconds by terminal · "+g.badges.length+" achievements"),
+        el("div",{style:grid},label("High score",score),label("Unlocked stage",stage),...seconds.map(([id,v])=>label(targets.get(id)||id,v))),
+        el("div",{style:grid},...badges.map(([b,v])=>label(b,v))),
+        ...(levels.length?[el("details",{},el("summary",{},"Jensen’s World • level saves"),
+          ...levels.map(([id,c,b,v])=>el("div",{style:grid},id,label("Cleared",c),label("Golden bone",b),label("Gems",v))))]:[]),
+        commit("Apply progress changes",()=>{
+          if(!window.confirm("Replace this game’s saved statistics for the current child on all terminals?"))throw Error("No changes saved");
+          return post({score:Number(score.value),stage:Number(stage.value),seconds:Object.fromEntries(seconds.map(([k,v])=>[k,Number(v.value)])),
+            badges:badges.filter(([,v])=>v.checked).map(([k])=>k),
+            records:Object.fromEntries(levels.map(([k,c,b,v])=>[k,{cleared:c.checked,bone:b.checked,best:Number(v.value)}]))});
+        },load));
+    }
+    draw();
+  }
+
+  function explorePanel(root) {
+    const path="/nexus-api/junior/explore";
+    const card=el("details",{class:"glass-card"},el("summary",{class:"card-title",style:"cursor:pointer"},"Explore · Illustrated library"));
+    const body=el("div",{});
+    card.append(body);root.append(card);
+    let loaded=false;
+    card.ontoggle=async()=>{
+      if(!card.open||loaded)return;
+      try{draw(await N().api(path));loaded=true;}
+      catch(err){body.textContent=err.message;}
+    };
+    function draw(d,category,selection) {
+      const hidden=new Set(d.hidden), index=new Map(d.items.map(i=>[i.id,i]));
+      const cat=category||d.categories[0].id;
+      const list=d.items.filter(i=>i.category===cat);
+      const pick=list.find(r=>r.id===selection)||list[0];
+      const btn=(name,fn)=>el("button",{type:"button",class:"btn-ghost btn-sm",onClick:fn},name);
+      const save=async patch=>{
+        try{
+          const next=await N().api(path,{method:"POST",body:{...patch,child:d.child}});
+          draw(next,cat,patch.op==="publish"&&!patch.id?next.items.at(-1).id:pick.id);
+          N().toast("Explore saved");
+        }catch(err){N().toast(err.message,true);}
+      };
+      const visibility=(id,what)=>btn((hidden.has(id)?"Show ":"Hide ")+what,
+        ()=>save({op:"visibility",id,visible:hidden.has(id)}));
+      const select=(items,value,onChange)=>{
+        const input=el("select",{class:"apex-input",onChange:e=>onChange(e.target.value)},
+          ...items.map(i=>el("option",{value:i.id},(hidden.has(i.id)?"Hidden · ":"")+i.name)));
+        input.value=value;return input;
+      };
+      const name=field(pick.art?pick.name:"",{placeholder:"Discovery title",maxlength:64});
+      const text=el("textarea",{class:"apex-input",rows:4,maxlength:900,placeholder:"Approved facts in plain text",value:pick.art?pick.fact:""});
+      const art=select(list.filter(i=>!i.art),pick.art||pick.id,preview);
+      const image=el("div",{style:"width:150px;height:150px;border-radius:14px;background-size:408% 408%"});
+      function preview(id) {
+        const i=index.get(id);
+        image.style.backgroundImage="url(/kids/field"+i.plate+".jpg)";
+        image.style.backgroundPosition=(i.tile%4*100/3)+"% "+(Math.floor(i.tile/4)*100/3)+"%";
+      }
+      preview(art.value);
+      const publish=id=>save({op:"publish",id,name:name.value,fact:text.value,art:art.value});
+      body.replaceChildren(
+        el("p",{},d.child+" · "+d.items.length+" discoveries · Parent locks and paused adventure worlds still apply."),
+        el("div",{style:grid},select(d.categories,cat,id=>draw(d,id)),visibility(cat,"category"),
+          select(list,pick.id,id=>draw(d,cat,id)),visibility(pick.id,"entry")),
+        el("p",{},pick.fact),
+        el("h4",{},pick.art?"Edit your discovery":"Add an approved discovery"),
+        el("div",{style:grid},image,label("Illustration",art),label("Title",name),label("Narration",text)),
+        btn("Publish new",()=>publish("")),
+        ...(pick.art?[btn("Save edits",()=>publish(pick.id)),btn("Delete",()=>{if(confirm("Delete this custom discovery?"))save({op:"delete",id:pick.id});})]:[]),
+        el("h4",{},"Favorites · tap to remove"),
+        ...d.favorites.map(id=>btn("★ "+index.get(id).name,()=>save({op:"unstar",id}))),
+        el("h4",{},"Last 40 discoveries"),
+        el("div",{style:"max-height:190px;overflow:auto"},...d.history.map(h=>el("p",{},h.time+" · "+index.get(h.id).name))),
+        btn("Clear history",()=>{if(confirm("Clear Explore history for this child?"))save({op:"clear"});}));
+    }
+  }
+
+  function renderJuniorHub(main, forgeMode=false) {
+    const selection={};
     const root = el("section", { class: "view-wrap" });
     main.appendChild(root);
 
@@ -51,8 +185,8 @@
       root.appendChild(
         el("div", { class: "view-header" },
           el("div", {},
-            el("h2", { class: "view-title" }, "ASTRA-KIDS (PROJECT JUNIOR)"),
-            el("p", { class: "view-sub" }, "Remote Kids Mode switching, JUNIOR parental controls, and local Media Upload & Library (Bedtime, Listen & Watch)")
+            el("h2", { class: "view-title" }, forgeMode ? "PROJECT FORGE" : "ASTRA-KIDS (PROJECT JUNIOR)"),
+            el("p", { class: "view-sub" }, forgeMode ? "ASTRA-KIDS · Games, saves, audiobooks, music and artwork" : "Remote Kids Mode switching, JUNIOR parental controls, and local Media Upload & Library (Bedtime, Listen & Watch)")
           ),
           el("div", { class: "view-header-actions" },
             el("button", { type: "button", class: "btn-ghost btn-sm", onClick: () => N().navigate("junior-challenges") }, "🏆 Challenges & Rewards"),
@@ -61,6 +195,9 @@
         )
       );
 
+      if (forgeMode) forgePanel(root,d,load,selection);
+      else {
+      explorePanel(root);
       // 1. Live Terminal Operating Mode Control
       const fleetCard = el("section", { class: "glass-card" },
         el("div", { class: "card-head" },
@@ -256,9 +393,10 @@
         )
       );
 
+      }
       // 3. Unified Media Upload & Library (Bedtime Stories, Listen Music/Songs & Watch Movies/Videos)
       const MEDIA_TYPES = [
-        { value: "bedtime", label: "🌙 Bedtime Story (Bedtime)", short: "Bedtime", icon: "📖", pill: "warn" },
+        { value: "bedtime", label: "🌙 Audiobook / Bedtime Story", short: "Bedtime", icon: "📖", pill: "warn" },
         { value: "music",   label: "🎵 Music / Song (Listen)",   short: "Listen (Music)", icon: "🎵", pill: "ok" },
         { value: "video",   label: "🎬 Movie / Video (Watch)",   short: "Watch (Movie)", icon: "🎬", pill: "ok" },
       ];
@@ -450,7 +588,7 @@
                     load();
                   },
                 }, "Delete")
-              )
+              ), forgeMode ? mediaEditor(s,load) : null
             );
           }))
         );
@@ -458,7 +596,7 @@
 
       const filterBtns = [
         { k: "all",     l: `All (${stories.length})` },
-        { k: "bedtime", l: `🌙 Bedtime (${countByType("bedtime")})` },
+        { k: "bedtime", l: `🌙 Audiobooks (${countByType("bedtime")})` },
         { k: "music",   l: `🎵 Music (${countByType("music")})` },
         { k: "video",   l: `🎬 Movies (${countByType("video")})` },
       ];
@@ -501,6 +639,7 @@
         )
       );
 
+      if (!forgeMode) {
       // 4. Approved Plex Movies & Shows Picker (Watch Screen)
       const approvedPlex = Array.isArray(d.approved_plex) ? d.approved_plex : [];
       const plexQueryIn = el("input", { class: "apex-input", placeholder: "Search Plex movies & TV shows (e.g. Cars, Toy Story, Bluey)..." });
@@ -599,6 +738,7 @@
       );
 
       // 5. Saved Kids Art Gallery (with Download & Print)
+      }
       const artworks = Array.isArray(d.artworks) ? d.artworks : [];
       function printArtwork(imgUrl, title) {
         const w = window.open("", "_blank", "width=900,height=700");
@@ -648,7 +788,8 @@
 
   function init() {
     if (!window.NEXUS) return;
-    window.NEXUS.registerView("junior-hub", renderJuniorHub, { group: "ASTRA MANAGEMENT", title: "ASTRA-KIDS (JUNIOR)" });
+    window.NEXUS.registerView("forge", main=>renderJuniorHub(main,true), { group:"ASTRA MANAGEMENT",title:"FORGE · Kids Library" });
+    window.NEXUS.registerView("junior-hub", main=>renderJuniorHub(main), { group: "ASTRA MANAGEMENT", title: "ASTRA-KIDS (JUNIOR)" });
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
   else init();

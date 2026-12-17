@@ -362,6 +362,25 @@ void CoreClient::applyJuniorPayload(const QVariantMap &payload)
     emit juniorChanged();
 }
 
+void CoreClient::reportForge(const QVariantMap &fields)
+{
+    if (!m_connected || !kidsMode())
+        return;
+    send(QStringLiteral("/v1/junior/forge"),
+         QJsonDocument(QJsonObject::fromVariantMap(fields)).toJson(QJsonDocument::Compact),
+         QByteArray("application/json"), 8000, 256 * 1024,
+         [this](const QByteArray &body, const QString &error) {
+             if (!error.isEmpty())
+                 return;
+             const auto data = QJsonDocument::fromJson(body).object().toVariantMap();
+             const auto current = m_juniorState.value(QStringLiteral("forge")).toMap();
+             if (!data.isEmpty() && data.value(QStringLiteral("child")) == current.value(QStringLiteral("child"))) {
+                 m_juniorState.insert(QStringLiteral("forge"), data);
+                 emit juniorChanged();
+             }
+         });
+}
+
 void CoreClient::refreshJuniorState(bool force)
 {
     if (!m_connected)
@@ -634,6 +653,18 @@ void CoreClient::verifyJuniorPin(const QString &pin)
          });
 }
 
+void CoreClient::exploreKids(const QVariantMap &patch)
+{
+    if (!kidsMode() || !connected()) { emit exploreReady({}); return; }
+    const auto origin = address();
+    const auto body = patch.isEmpty() ? QByteArray{} : QJsonDocument::fromVariant(patch).toJson(QJsonDocument::Compact);
+    send("/v1/junior/explore", body, body.isEmpty() ? QByteArray{} : QByteArray("application/json"),
+         10000, 1024 * 1024, [this, origin](const QByteArray &bytes, const QString &error) {
+        if (origin != address() || !kidsMode()) { emit exploreReady({}); return; }
+        emit exploreReady(error.isEmpty() ? QJsonDocument::fromJson(bytes).object().toVariantMap() : QVariantMap{});
+    });
+}
+
 void CoreClient::checkJuniorVoiceCommand(const QString &text)
 {
     if (!m_connected || text.trimmed().isEmpty())
@@ -651,6 +682,10 @@ void CoreClient::checkJuniorVoiceCommand(const QString &text)
                  return;
              const auto action = obj.value(QStringLiteral("action")).toObject();
              const QString atype = action.value(QStringLiteral("type")).toString();
+             if (atype == QStringLiteral("launch_explore") && kidsMode() && action.contains("discovery")) {
+                 emit exploreRequested(action.value("discovery").toString());
+                 return;
+             }
              if (atype == QStringLiteral("play_bedtime_story")) {
                  emit juniorStoryPlayRequested(action.value(QStringLiteral("story")).toObject().toVariantMap());
              } else if (atype == QStringLiteral("open_challenges")) {
@@ -681,7 +716,7 @@ QString CoreClient::juniorFullUrl(const QString &path) const
 
 void CoreClient::speakKids(const QString &text)
 {
-    const QString clean = text.trimmed().left(280);
+    const QString clean = text.trimmed();
     if (clean.isEmpty())
         return;
 
@@ -729,14 +764,14 @@ void CoreClient::speakKids(const QString &text)
         return;
     }
 
-    if (!m_connected) {
+    if (!m_connected || clean.size() > 6000) {
         fallbackTts(clean);
         return;
     }
 
     m_kidsTtsReply = send(
         QStringLiteral("/v1/junior/tts?text=") + QString::fromUtf8(QUrl::toPercentEncoding(clean)),
-        {}, {}, 10000, 4 * 1024 * 1024,
+        {}, {}, clean.size() > 480 ? 90000 : 15000, 32 * 1024 * 1024,
         [this, seq, cachePath, clean, playLocalWav, fallbackTts](const QByteArray &body, const QString &error) {
             if (seq != m_kidsSpeechSeq)
                 return;
@@ -748,6 +783,13 @@ void CoreClient::speakKids(const QString &text)
                     f.close();
                     QFile::remove(cachePath);
                     QFile::rename(tmpPath, cachePath);
+                    QDir cache(QFileInfo(cachePath).absolutePath());
+                    qint64 retained = 0;
+                    for (const auto &file : cache.entryInfoList({"*.wav"}, QDir::Files, QDir::Time)) {
+                        retained += file.size();
+                        if (retained > 64 * 1024 * 1024 && file.absoluteFilePath() != cachePath)
+                            QFile::remove(file.absoluteFilePath());
+                    }
                     playLocalWav(cachePath);
                     return;
                 }

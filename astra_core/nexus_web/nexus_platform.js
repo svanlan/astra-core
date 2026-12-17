@@ -1174,15 +1174,21 @@
     try {
       const data = await N().api("/nexus-api/relay");
       card.appendChild(el("p", {}, data.audio_policy));
+      if (data.ducking) card.appendChild(el("p", {}, `Music Assistant ducking · ${data.ducking.active_outputs} active outputs · ${data.ducking.failures} failures since restart`));
       card.appendChild(el("p", {}, `${data.wake_arbitration.status} · ${data.wake_arbitration.active_leases} active leases`));
       card.appendChild(el("button", {class: "btn btn-ghost btn-sm", onClick: () => renderRelayAdmin(container)}, "Refresh RELAY status"));
       for (const terminal of data.terminals || []) {
         const s = terminal.settings;
         const controls = {};
         const fields = [["enabled", "Enable RELAY"], ["conversation", "Conversation handoff"], ["content", "Display handoff"],
-          ["playback", "Playback handoff"], ["intercom", "Push-to-talk intercom"], ["announcements", "Announcements"], ["shared_timers", "Share timers"], ["quiet_enabled", "Quiet hours"]];
+          ["playback", "Playback handoff"], ["intercom", "Push-to-talk intercom"], ["announcements", "Announcements"], ["duck_music", "Lower media and matching Music Assistant speakers during room announcements"], ["shared_timers", "Share timers"], ["quiet_enabled", "Quiet hours"]];
         const row = el("div", {class: "device-card"}, el("h4", {}, terminal.name),
           el("p", {}, `${terminal.online ? "Online" : "Offline / RELAY APK required"} · build ${terminal.status.build || "unknown"} · ${terminal.status.sentinel ? "SENTINEL active" : terminal.status.activity || "idle"}`));
+        const mic = terminal.microphone;
+        if (mic?.room) {
+          const state = !mic.online ? "Offline" : mic.blocked ? "Reserved by RELAY or SENTINEL" : mic.available ? "Available" : "Unavailable";
+          row.appendChild(el("p", {}, `Room microphone · ${mic.room} · ${state} · AEC ${mic.aec ? "active" : "unconfirmed"}`));
+        }
         for (const [key, label] of fields) {
           controls[key] = el("input", {type: "checkbox", checked: s[key]});
           row.appendChild(el("label", {}, controls[key], " " + label));

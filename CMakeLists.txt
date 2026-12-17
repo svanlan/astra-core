@@ -74,6 +74,7 @@ qt_add_qml_module(appAstra
         widgets/SystemWidget.qml
         screens/AdultBrowserScreen.qml
         screens/CinemaScreen.qml
+        screens/ChannelsGuide.qml
         screens/CinemaLanding.qml
         screens/CinemaDetail.qml
         screens/CinemaPlayback.qml
@@ -136,9 +137,12 @@ qt_add_qml_module(appAstra
         screens/KidsListenScreen.qml
         screens/KidsWatchScreen.qml
         screens/KidsGamesScreen.qml
+        screens/JensenWorld.qml
+        screens/RetroArcade.qml
         screens/KidsMonsterStuntGame.qml
         screens/KidsCreateScreen.qml
         screens/KidsLearnScreen.qml
+        screens/KidsExploreScreen.qml
         screens/KidsBuildScreen.qml
         screens/KidsHypercar3DStudio.qml
         screens/KidsExtremeBuildStudio.qml
@@ -146,6 +150,54 @@ qt_add_qml_module(appAstra
         screens/KidsChallengesScreen.qml
         screens/KidsModeShell.qml
     RESOURCES
+        astra_core/kids_web/field0.jpg
+        astra_core/kids_web/field1.jpg
+        astra_core/kids_web/field2.jpg
+        astra_core/kids_web/field3.jpg
+        astra_core/kids_web/field4.jpg
+        astra_core/kids_web/field5.jpg
+        astra_core/kids_web/field6.jpg
+        astra_core/kids_web/field7.jpg
+        astra_core/kids_web/field8.jpg
+        astra_core/kids_web/field9.jpg
+        astra_core/kids_web/field10.jpg
+        astra_core/kids_web/field11.jpg
+        astra_core/kids_web/field12.jpg
+        astra_core/kids_web/field13.jpg
+        astra_core/kids_web/field1.wav
+        astra_core/kids_web/field2.wav
+        astra_core/kids_web/field3.wav
+        astra_core/kids_web/field4.wav
+        astra_core/kids_web/field5.wav
+        astra_core/kids_web/field6.wav
+        astra_core/kids_web/field7.wav
+        astra_core/kids_web/field8.wav
+        astra_core/kids_web/field_guide.js
+        astra_core/kids_web/retro.js
+        astra_core/kids_web/jw_art.js
+        astra_core/kids_web/jw_engine.js
+        astra_core/kids_web/jw_font.js
+        astra_core/kids_web/jw_input.js
+        astra_core/kids_web/jw_levels.js
+        astra_core/kids_web/jw_save.js
+        astra_core/kids_web/jw_view.js
+        astra_core/kids_web/jw_0.wav
+        astra_core/kids_web/jw_1.wav
+        astra_core/kids_web/jw_2.wav
+        astra_core/kids_web/jw_bounce.wav
+        astra_core/kids_web/jw_flag.wav
+        astra_core/kids_web/jw_gem.wav
+        astra_core/kids_web/jw_hurt.wav
+        astra_core/kids_web/jw_jump.wav
+        astra_core/kids_web/jw_win.wav
+        astra_core/kids_web/twin_arcade.js
+        astra_core/kids_web/arc_star.wav
+        astra_core/kids_web/arc_jump.wav
+        astra_core/kids_web/arc_boost.wav
+        astra_core/kids_web/arc_thump.wav
+        astra_core/kids_web/arc_rip.wav
+        astra_core/kids_web/arc_pop.wav
+        astra_core/kids_web/arc_win.wav
         astra_core/kids_web/garage_drive.js
         assets/heliopause.jpg
         assets/kids/kids_night_bg.jpg
@@ -178,7 +230,7 @@ target_link_libraries(appAstra
 )
 
 target_include_directories(appAstra PRIVATE voice media ui)
-set(ASTRA_BUILD_CODE 141)
+set(ASTRA_BUILD_CODE 146)
 target_compile_definitions(appAstra PRIVATE ASTRA_VERSION="${PROJECT_VERSION}" ASTRA_BUILD_CODE=${ASTRA_BUILD_CODE})
 
 if(ANDROID)

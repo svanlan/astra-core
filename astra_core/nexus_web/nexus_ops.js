@@ -31,6 +31,104 @@
   // =========================================================================
   // 1. MEDIA & TRANSFERS CONSOLE (Dedicated route: media-hub)
   // =========================================================================
+  function channelEditor(panel, data, selected = "", message = "") {
+    const rows = data.channels;
+    const row = rows.find(r => r.key === selected);
+    const rule = row?.rule || { number: Math.max(99, ...rows.map(r => r.number || 0)) + 1,
+      enabled: true, kind: "all", hour: 18, hours: 3, month: 0 };
+    const status = el("p", { role: "status", class: "mono-muted" },
+      message || (data.status === "loading" ? "Indexing Plex. Refresh for listings." :
+        data.status === "ok" ? rows.length + " channels · " + data.zone : "Plex unavailable. Check the connection."));
+    const button = (label, fn) => el("button", { type: "button", class: "btn-ghost btn-sm", onClick: fn }, label);
+    const picker = el("select", { "aria-label": "Channel", class: "form-control",
+      onChange: e => channelEditor(panel, data, e.target.value) },
+      el("option", { value: "" }, "+ New channel"),
+      ...rows.map(r => el("option", { value: r.key }, (r.deleted ? "Hidden" : r.number) + " · " + r.name)));
+    picker.value = selected;
+    const form = el("form", { class: "glass-card", style: "display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(210px,1fr))" });
+    const fields = {};
+    let logo = rule.logo || "";
+    let saving = false;
+    async function submit(op) {
+      if (saving) return;
+      if (op === "delete" && !confirm("Remove " + row.name + " from the guide?")) return;
+      if (op === "regenerate" && !confirm("Refresh Plex and rotate all schedules now? Live programming may change.")) return;
+      const body = { op, key: selected };
+      if (op === "save") {
+        body.rule = { logo };
+        for (const [key, field] of Object.entries(fields))
+          body.rule[key] = field.type === "checkbox" ? field.checked : field.type === "number" ? field.valueAsNumber : field.value;
+      }
+      saving = true;
+      status.textContent = "Updating guide…";
+      try {
+        const result = await N().api("/nexus-api/channels", { method: "POST", body, timeoutMs: 135000 });
+        const key = op === "delete" ? "" : selected || result.channels.find(r => r.number === body.rule?.number)?.key;
+        channelEditor(panel, result, key, "Guide updated · " + result.zone);
+      } catch (err) {
+        status.textContent = err.message || "Update failed. Check connection and retry.";
+      } finally { saving = false; }
+    }
+    panel.replaceChildren(el("div", { class: "card-head" }, picker, button("Regenerate guide", () => submit("regenerate"))), status);
+    if (row?.deleted) {
+      panel.append(button("Restore automatic channel", () => submit("reset")));
+      return;
+    }
+    function field(key, label, type = "text", extra = {}) {
+      const control = type === "select" ? el("select", {},
+        ...["all","movie","episode"].map(k => el("option", { value:k }, k))) :
+        el("input", { type, ...extra });
+      if (type === "checkbox") control.checked = !!rule[key];
+      else control.value = rule[key] ?? "";
+      control.className = "form-control";
+      fields[key] = control;
+      form.append(el("label", { style: "display:grid;gap:5px" }, label, control));
+    }
+    field("name", "Channel name", "text", { required:true, maxlength:80 });
+    field("number", "Number", "number", { min:1, max:99999, required:true });
+    field("kind", "Content type", "select");
+    field("match", "Include any title, genre or collection", "text", { placeholder:"Comma-separated, blank for all" });
+    field("exclude", "Exclude terms", "text", { placeholder:"Comma-separated" });
+    field("ratings", "Allowed ratings only", "text", { placeholder:"G, TV-G or blank for all" });
+    field("month", "Seasonal month · 0 for all", "number", { min:0, max:12 });
+    field("block", "Block themes within channel", "text", { placeholder:"Title or genre, comma-separated" });
+    field("date", "Block date · blank for daily", "date");
+    field("hour", "Local start hour · 0–23", "number", { min:0, max:23 });
+    field("hours", "Block length in hours", "number", { min:1, max:24 });
+    field("marathon", "Movie marathon in release order", "checkbox");
+    field("enabled", "Available on terminals", "checkbox");
+    field("children", "Future Kids approval · G, TV-G, TV-Y, TV-Y7 only", "checkbox");
+    const image = el("img", { width:60, alt:"" });
+    if (logo) image.src = logo;
+    const upload = el("input", { type:"file", accept:"image/png,image/jpeg,image/webp" });
+    upload.onchange = async () => {
+      const file = upload.files[0];
+      if (!file) return;
+      try {
+        if (file.size > 5000000) throw Error();
+        const bitmap = await createImageBitmap(file);
+        const canvas = el("canvas", { width:72, height:72 });
+        const scale = 72 / Math.max(bitmap.width, bitmap.height);
+        const w = bitmap.width*scale, h = bitmap.height*scale;
+        canvas.getContext("2d").drawImage(bitmap, (72-w)/2, (72-h)/2, w, h);
+        bitmap.close();
+        image.src = logo = canvas.toDataURL("image/png");
+      } catch { status.textContent = "Choose an image under 5 MB."; }
+    };
+    form.append(el("label", {}, "Channel logo", upload, image, button("Clear", () => { logo = ""; image.removeAttribute("src"); upload.value = ""; })));
+    form.append(el("div", {}, el("button", { class:"btn-primary btn-sm", type:"submit" }, "Save channel"),
+      ...(row ? [button("Delete", () => submit("delete"))] : []),
+      ...(selected.startsWith("a") ? [button("Reset rules", () => submit("reset"))] : [])));
+    form.onsubmit = e => { e.preventDefault(); submit("save"); };
+    panel.append(form);
+    if (!row) return;
+    const format = new Intl.DateTimeFormat(undefined, { timeZone:data.zone, hour:"numeric", minute:"2-digit" });
+    panel.append(el("section", { class:"glass-card" },
+      el("h3", { class:"card-title" }, "Guide preview · " + (row.group || "Custom") + " · " + row.count + " titles"),
+      ...(row.slots.length ? row.slots.map(s => el("p", {}, format.format(s.start) + " – " + format.format(s.end) + "   " + data.titles[s.id].name)) :
+        [el("p", {}, "Off air or no matching titles. Check availability, month and filters.")])));
+  }
+
   function renderMediaHub(main) {
     const root = el("section", { class: "view-wrap", "data-view-marker": "media-hub" });
     main.appendChild(root);
@@ -38,6 +136,7 @@
     const selectedHashes = new Set();
 
     const tabs = [
+      { id: "channels", label: "Channels" },
       { id: "radarr", label: "Radarr" },
       { id: "sonarr", label: "Sonarr" },
       { id: "prowlarr", label: "Prowlarr" },
@@ -79,6 +178,8 @@
       root.appendChild(panel);
 
       try {
+        if (mediaTab === "channels")
+          return channelEditor(panel, await N().api("/nexus-api/channels", { timeoutMs: 20000 }));
         const [d, cov] = await Promise.all([
           N().api(`/nexus-api/media-ops/${encodeURIComponent(mediaTab)}`),
           N().api("/nexus-api/backups/coverage").catch(() => null),

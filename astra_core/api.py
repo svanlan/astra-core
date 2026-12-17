@@ -18,6 +18,7 @@ from pydantic import BaseModel, Field, ValidationError, field_validator
 from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException
 
+from .audio_endpoints import AudioEndpoint, AudioEndpoints
 from .config import Config
 from .nexus_admin import AdminStore, install_admin_routes
 from .speech_text import clean_response, normalize_wake_prefix
@@ -45,6 +46,7 @@ class ApiError(Exception):
 
 
 class Terminal(BaseModel):
+    audio: AudioEndpoint | None = None
     id: UUID
     name: str = Field(min_length=1, max_length=60)
     profile: str = Field(pattern=r"^(Command|Media|Lighting|Bedside|Primary Command|Secondary Command)$")
@@ -171,6 +173,7 @@ def create_app(config=None, recognizer=None, synthesizer=None, router=None, ligh
     app = FastAPI(title="ASTRA Core", version=VERSION, docs_url=None, redoc_url=None,
                   openapi_url=None, lifespan=lifespan)
     terminals = {}
+    app.state.audio_endpoints = AudioEndpoints()
     speech_gate = asyncio.Lock()
     synthesis_gate = asyncio.Lock()
 
@@ -274,10 +277,15 @@ def create_app(config=None, recognizer=None, synthesizer=None, router=None, ligh
         if terminal.id not in terminals and len(terminals) >= 256:
             raise ApiError(503, "registry_full", "This Core has reached its terminal limit.")
         proof = request.headers.get("x-astra-terminal-secret")
+        if terminal.audio is not None and proof is None:
+            raise ApiError(403, "terminal_auth", "Audio registration requires a terminal credential.")
         if proof is not None:
             await claim_terminal(str(terminal.id), proof)
-        terminals[terminal.id] = terminal, datetime.now(timezone.utc)
-        return {"status": "registered", **terminal.model_dump(mode="json")}
+        seen = datetime.now(timezone.utc)
+        terminals[terminal.id] = terminal, seen
+        if proof is not None:
+            app.state.audio_endpoints.register(terminal, seen)
+        return {"status": "registered", **terminal.model_dump(mode="json", exclude_none=True)}
 
     @app.post("/v1/stt")
     async def transcribe(request: Request):

@@ -79,7 +79,7 @@
   let speechSeq = 0;
   let speechAudio = null;
 
-  function fallbackSpeak(clean) {
+  function fallbackSpeak(clean, done) {
     if (!("speechSynthesis" in window)) return;
     try {
       window.speechSynthesis.cancel();
@@ -87,46 +87,47 @@
       u.rate = 0.98;
       u.pitch = 1.04;
       u.onstart = () => setOrbState("speaking");
-      u.onend = () => setOrbState("idle");
+      u.onend = done || (() => setOrbState("idle"));
       u.onerror = () => setOrbState("idle");
       window.speechSynthesis.speak(u);
     } catch (_) {}
   }
 
   function speak(text) {
-    const clean = String(text || "").trim().slice(0, 280);
-    if (!clean) return;
-    const seq = ++speechSeq;
-    if (speechAudio) {
-      try { speechAudio.pause(); speechAudio.src = ""; } catch (_) {}
+    let rest = String(text || "").trim();
+    if (!rest) return;
+    stopSpeech();
+    const seq = speechSeq;
+    function next() {
+      if (seq !== speechSeq) return;
       speechAudio = null;
-    }
-    if ("speechSynthesis" in window) {
-      try { window.speechSynthesis.cancel(); } catch (_) {}
-    }
-    try {
-      const a = new Audio(`/kids-api/tts?text=${encodeURIComponent(clean)}`);
-      speechAudio = a;
-      a.onplay = () => { if (seq === speechSeq) setOrbState("speaking"); };
-      a.onended = () => { if (seq === speechSeq) { speechAudio = null; setOrbState("idle"); } };
-      a.onerror = () => {
-        if (seq !== speechSeq) return;
-        speechAudio = null;
-        setOrbState("idle");
-        fallbackSpeak(clean);
-      };
-      const p = a.play();
-      if (p && typeof p.catch === "function") {
-        p.catch(() => {
-          if (seq !== speechSeq) return;
-          speechAudio = null;
-          setOrbState("idle");
-          fallbackSpeak(clean);
-        });
+      if (!rest) { setOrbState("idle"); return; }
+      let cut = Math.min(480, rest.length);
+      if (rest.length > cut) {
+        const end = Math.max(...[". ", "! ", "? "].map(mark=>rest.lastIndexOf(mark,cut-1)+1));
+        const space = rest.lastIndexOf(" ",cut);
+        cut = end > 170 ? end : space > 0 ? space : cut;
+        if (/[\uD800-\uDBFF]/.test(rest[cut-1])) cut--;
       }
-    } catch (_) {
-      fallbackSpeak(clean);
+      const part = rest.slice(0,cut);
+      rest = rest.slice(cut).trimStart();
+      let failed = false;
+      function fallback() {
+        if (seq !== speechSeq || failed) return;
+        failed = true;
+        speechAudio = null;
+        fallbackSpeak(part, next);
+      }
+      try {
+        const a = new Audio("/kids-api/tts?text="+encodeURIComponent(part));
+        speechAudio = a;
+        a.onplay = () => { if (seq === speechSeq) setOrbState("speaking"); };
+        a.onended = () => { if (!failed) next(); };
+        a.onerror = fallback;
+        a.play()?.catch(fallback);
+      } catch (_) { fallback(); }
     }
+    next();
   }
 
   function stopSpeech() {
@@ -195,6 +196,7 @@
     try {
       const d = await api(`/kids-api/state${force ? "?force=1" : ""}`);
       state.data = d;
+      if(state.view==="games")window.dispatchEvent(new Event("kids-catalog"));
       if (["mystuff","saved","build","games","create","explore","challenges"].includes(state.view) &&
           (d.entertainment_locked || d.profile?.entertainment_locked ||
            (!["mystuff","saved"].includes(state.view) && !d.profile?.enabled_apps?.includes(state.view)))) {
@@ -1003,7 +1005,7 @@
       const reply = res.response || "That's awesome!";
       state.chatHistory.push({ who: "astra", text: reply });
       state.bannerMsg = reply;
-      speak(reply);
+      if (!res.action?.discovery) speak(reply);
       if (["launch_game","open_universe","launch_explore"].includes(res.action?.type)) {
         await launchExperience(res.action);
         return;
@@ -1462,7 +1464,7 @@
       state.pendingUniverse = action;
       navigate("mystuff");
     } else if (type === "launch_explore") {
-      if (state.universe && !state.universe.worlds.some(w => w.id === world))
+      if (!action.discovery && state.universe && !state.universe.worlds.some(w => w.id === world))
         return toast("That world is paused.");
       state.pendingExplore = action;
       navigate("explore");

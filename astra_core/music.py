@@ -15,6 +15,7 @@ from fastapi import Request
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
 
+from .audio_endpoints import RoomList
 from .infrastructure import configured_endpoint
 
 LOG = logging.getLogger("astra_core.music")
@@ -25,6 +26,7 @@ class PlayRequest(BaseModel):
     title: str = Field(default="", max_length=200)
     artist: str = Field(default="", max_length=200)
     player_id: str = Field(default="tablet", max_length=200)
+    rooms: RoomList | None = None
     media_type: str = Field(default="", max_length=40)
     shuffle: bool = False
     start_index: int = Field(default=0, ge=0, le=500)
@@ -463,6 +465,137 @@ async def _ma_command(client, url, token, command, args=None):
     return data.get("result", data) if isinstance(data, dict) else data
 
 
+def _player_room(player):
+    return " ".join(str(player.get("display_name") or player.get("name") or "").split())
+
+
+def _room_player(players, room):
+    matches = [pid for pid, player in players.items()
+               if player.get("type", "player") == "player"
+               and _player_room(player).casefold() == room.casefold()]
+    return matches[0] if len(matches) == 1 and _available(players[matches[0]]) else None
+
+
+def _members(player):
+    members = set(player.get("group_members") or []) | set(player.get("static_group_members") or [])
+    if members and player.get("type", "player") == "player":
+        # A sync leader is itself an output, unlike a dedicated group queue.
+        members.add(player["player_id"])
+    return members
+
+
+def _available(player):
+    return player.get("enabled", True) and player.get("available") is True
+
+
+def _room_queues(players, rooms, preferred=None):
+    """Only use an existing group when its entire output set is authorized."""
+    outputs, skipped = {}, []
+    for room in rooms:
+        pid = _room_player(players, room)
+        if not pid:
+            skipped.append(f"{room}: no unique available Music Assistant player.")
+            continue
+        outputs[pid] = room
+
+    def safe_output(pid, leader):
+        player = players[pid]
+        return (not (_members(player) - {pid}) or pid == leader) and all(
+            not player.get(key) or player[key] == leader for key in ("synced_to", "active_group"))
+
+    if len(outputs) > 1:
+        for pid in sorted(players, key=lambda key: (key != preferred, key)):
+            player = players[pid]
+            if (_available(player) and _members(player) == set(outputs)
+                    and not player.get("synced_to") and not player.get("active_group")
+                    and all(safe_output(child, pid) for child in outputs)):
+                return {pid: list(outputs.values())}, skipped
+    queues = {}
+    for pid, room in outputs.items():
+        if safe_output(pid, None):
+            queues[pid] = [room]
+        else:
+            skipped.append(f"{room}: player belongs to another group.")
+    return queues, skipped
+
+
+async def _play_speakers(app, source, body, client, url, token):
+    async def command(name, args=None):
+        result = await _ma_command(client, url, token, name, args)
+        if isinstance(result, dict) and ("error" in result or "error_code" in result):
+            raise ValueError("Music Assistant rejected the command.")
+        return result
+
+    async def play(queue, destinations=None):
+        if body.shuffle:
+            try:
+                await command("player_queues/shuffle", {"queue_id": queue, "shuffle_enabled": True})
+            except (httpx.HTTPError, ValueError):
+                pass
+        if destinations:
+            # Shuffle can take time. Never redirect to newly registered recipients.
+            relay.eligible(source, "playback")
+            current, _ = relay.audio_targets(source, destinations, "playback")
+            if current != {tid: room for tid, room in selected.items() if room in destinations}:
+                raise ValueError("Room eligibility changed.")
+        await command("player_queues/play_media", {"queue_id": queue, "media": [body.uri]})
+
+    rows = await command("players/all")
+    if not isinstance(rows, list):
+        raise ValueError("Player discovery failed.")
+    players = {p["player_id"]: p for p in rows if isinstance(p, dict) and p.get("player_id")}
+    # Providers may report a follower before the leader refreshes its member list.
+    # Include both directions so an apparently standalone queue cannot reach extra rooms.
+    for pid, player in players.items():
+        for key in ("synced_to", "active_group"):
+            leader = player.get(key)
+            if leader in players and leader != pid:
+                parent = players[leader]
+                players[leader] = {**parent, "group_members": list(_members(parent) | {pid})}
+    rooms = body.rooms
+    if rooms is None:
+        player = players.get(body.player_id)
+        if not player:
+            raise ValueError("Unknown player.")
+        members = _members(player)
+        if (not members or members == {body.player_id}) and player.get("type") != "group":
+            if player.get("synced_to") or player.get("active_group"):
+                raise ValueError("Choose the group instead of a grouped player.")
+            await play(body.player_id)
+            return JSONResponse({"ok": True, "mode": "speaker", "message": f"Playing {body.title or 'music'} on speaker."})
+        # Existing Android clients select a group by its Music Assistant player id.
+        if not members or len(members) > 16 or not members <= players.keys():
+            raise ValueError("Unknown group membership.")
+        rooms = [_player_room(players[pid]) for pid in sorted(members)]
+        if not all(rooms) or len({room.casefold() for room in rooms}) != len(rooms):
+            raise ValueError("Ambiguous group membership.")
+
+    relay = app.state.relay
+    try:
+        relay.eligible(source, "playback")
+        selected, skipped = relay.audio_targets(source, rooms, "playback")
+    except ValueError as exc:
+        return JSONResponse({"ok": False, "message": str(exc)}, status_code=409)
+    queues, unavailable = _room_queues(players, selected.values(), body.player_id)
+    skipped.extend(unavailable)
+    results = await asyncio.gather(
+        *(play(queue, destinations) for queue, destinations in queues.items()), return_exceptions=True
+    )
+    delivered = []
+    for destinations, result in zip(queues.values(), results):
+        if isinstance(result, Exception):
+            skipped.extend(f"{room}: playback failed." for room in destinations)
+        else:
+            delivered.extend(destinations)
+    message = "Playing in " + ", ".join(delivered) + "." if delivered else "No rooms started playback."
+    if skipped:
+        message += " " + " ".join(skipped)
+    return JSONResponse({"ok": bool(delivered), "mode": "speaker", "rooms": delivered,
+                         "grouped": len(delivered) > 1 and len(queues) == 1,
+                         "skipped": skipped, "message": message},
+                        status_code=200 if delivered else (502 if queues else 409))
+
+
 def _parse_uri(uri):
     parts = uri.split("://", 1)
     provider = parts[0] if len(parts) == 2 else ""
@@ -578,7 +711,116 @@ MAX_ACTIVE_STREAMS = 16
 MAX_ACTIVE_STREAMS_PER_TERMINAL = 4
 
 
+class SpeechDucking:
+    """Temporary per-output attenuation. Never write a group's master volume."""
+
+    def __init__(self, vault):
+        self.vault = vault
+        self.lock = asyncio.Lock()
+        self.outputs = {}
+        self.sessions = {}
+        self.failures = 0
+
+    async def _players(self, client, url, token):
+        rows = await _ma_command(client, url, token, "players/all")
+        if not isinstance(rows, list):
+            raise ValueError("Player list unavailable.")
+        return {p["player_id"]: p for p in rows if isinstance(p, dict) and p.get("player_id")}
+
+    async def _set(self, client, url, token, pid, level):
+        result = await _ma_command(client, url, token, "players/cmd/volume_set",
+                                   {"player_id": pid, "volume_level": level})
+        if isinstance(result, dict) and ("error" in result or "error_code" in result):
+            raise ValueError("Volume change rejected.")
+
+    async def begin(self, session, eligible):
+        sid = session["id"]
+        if sid in self.sessions:
+            return
+        stop = asyncio.Event()
+        ready = asyncio.Event()
+        task = asyncio.create_task(self._run(session, eligible, stop, ready))
+        self.sessions[sid] = (stop, task)
+        await ready.wait()
+
+    def finish(self, sid):
+        if sid in self.sessions:
+            stop, task = self.sessions[sid]
+            stop.set()
+            return task
+
+    async def shutdown(self):
+        await asyncio.gather(*(self.finish(sid) for sid in list(self.sessions)))
+
+    async def _run(self, session, eligible, stop, ready):
+        sid = session["id"]
+        key = None
+        try:
+            url, token, error = await _ma_config(self.vault)
+            if error:
+                self.failures += 1
+                return
+            async with httpx.AsyncClient(timeout=2, trust_env=False) as client:
+                try:
+                    async with self.lock:
+                        players = await self._players(client, url, token)
+                        pid = _room_player(players, session["audio_room"])
+                        if not pid or stop.is_set() or not eligible():
+                            return
+                        player = players[pid]
+                        key = (url, pid)
+                        if key in self.outputs:
+                            self.outputs[key]["owners"].add(sid)
+                        else:
+                            level = player.get("volume_level")
+                            playing = any(p.get("playback_state", p.get("state")) == "playing"
+                                          and (other == pid or pid in _members(p)
+                                               or other in (player.get("active_group"), player.get("synced_to")))
+                                          for other, p in players.items())
+                            if not playing or type(level) is not int or not 1 < level <= 100:
+                                return
+                            reduced = max(1, level // 4)
+                            # A transport error can occur after the speaker accepted the write.
+                            self.outputs[key] = dict(original=level, reduced=reduced, owners={sid}, overridden=False)
+                            await self._set(client, url, token, pid, reduced)
+                    ready.set()
+                    try:
+                        await asyncio.wait_for(stop.wait(), max(0, session["expires"] - time.monotonic()))
+                    except asyncio.TimeoutError:
+                        pass  # Recover even if the terminal never acknowledges completion.
+                finally:
+                    if key is not None:
+                        async with self.lock:
+                            state = self.outputs.get(key)
+                            if state:
+                                state["owners"].discard(sid)
+                                if not state["owners"]:
+                                    self.outputs.pop(key)
+                                    if not state["overridden"]:
+                                        await self._restore(client, url, token, pid, state)
+        except (httpx.HTTPError, ValueError, TypeError, asyncio.TimeoutError):
+            self.failures += 1
+        finally:
+            ready.set()
+            self.sessions.pop(sid, None)
+
+    async def _restore(self, client, url, token, pid, state):
+        for attempt in range(3):
+            try:
+                player = (await self._players(client, url, token)).get(pid)
+                if not player or not _available(player) or player.get("volume_level") is None:
+                    raise ValueError("Player unavailable.")
+                if player.get("volume_level") == state["reduced"]:
+                    await self._set(client, url, token, pid, state["original"])
+                return
+            except (httpx.HTTPError, ValueError):
+                if attempt == 2:
+                    raise
+                await asyncio.sleep(0.2 * (attempt + 1))
+
+
 def install_music_routes(app, identity, vault=None):
+    ducking = app.state.speech_ducking = SpeechDucking(vault)
     tickets = OrderedDict()
     active_streams = {}
     terminal_queues = OrderedDict()
@@ -680,6 +922,7 @@ def install_music_routes(app, identity, vault=None):
         }
 
     async def _shutdown():
+        await ducking.shutdown()
         if loveline.task and not loveline.task.done():
             loveline.task.cancel()
             await asyncio.gather(loveline.task, return_exceptions=True)
@@ -1021,22 +1264,13 @@ def install_music_routes(app, identity, vault=None):
         url, token, error = await _ma_config(vault)
         if error:
             return JSONResponse({"ok": False, "message": error}, status_code=502)
-        if body.player_id and body.player_id != "tablet":
+        speaker = body.player_id and body.player_id != "tablet"
+        if body.rooms and speaker:
+            return JSONResponse({"ok": False, "message": "Choose rooms or a player."}, status_code=422)
+        if body.rooms or speaker:
             try:
                 async with httpx.AsyncClient(timeout=10, follow_redirects=False, trust_env=False) as client:
-                    if body.shuffle:
-                        try:
-                            await _ma_command(client, url, token, "player_queues/shuffle", {
-                                "queue_id": body.player_id,
-                                "shuffle_enabled": True,
-                            })
-                        except (httpx.HTTPError, ValueError):
-                            pass
-                    await _ma_command(client, url, token, "player_queues/play_media", {
-                        "queue_id": body.player_id,
-                        "media": [body.uri],
-                    })
-                return JSONResponse({"ok": True, "mode": "speaker", "message": f"Playing {body.title or 'music'} on speaker."})
+                    return await _play_speakers(app, terminal, body, client, url, token)
             except (httpx.HTTPError, ValueError):
                 return JSONResponse({"ok": False, "message": "Could not start playback on speaker."}, status_code=502)
 
@@ -1169,7 +1403,14 @@ def install_music_routes(app, identity, vault=None):
         cmd, args = cmd_map[body.command]
         try:
             async with httpx.AsyncClient(timeout=8, follow_redirects=False, trust_env=False) as client:
-                await _ma_command(client, url, token, cmd, args)
+                if body.command == "volume_set":
+                    async with ducking.lock:
+                        await _ma_command(client, url, token, cmd, args)
+                        state = ducking.outputs.get((url, body.player_id))
+                        if state:
+                            state["overridden"] = True
+                else:
+                    await _ma_command(client, url, token, cmd, args)
             return JSONResponse({"ok": True})
         except (httpx.HTTPError, ValueError):
             return JSONResponse({"ok": False, "message": "Player command failed."}, status_code=502)

@@ -326,6 +326,22 @@ void CoreClient::connectionFailed(const QString &message)
     }
 }
 
+void CoreClient::setAudioEndpointRoom(const QString &room, bool available, bool aec)
+{
+    // Invalid preferences must never prevent ordinary terminal registration.
+    static const QRegularExpression invalid(QStringLiteral(R"(\p{C})"));
+    QString normalized = room.simplified();
+    if (normalized.size() > 60 || normalized.contains(invalid))
+        normalized.clear();
+    const QJsonObject microphone{{"available", available}, {"aec", available && aec}};
+    if (m_audioEndpointRoom == normalized && m_roomMicrophone == microphone)
+        return;
+    m_audioEndpointRoom = normalized;
+    m_roomMicrophone = microphone;
+    if (m_connected)
+        reconnect();
+}
+
 void CoreClient::reconnect()
 {
     if (m_base.isEmpty() || m_registration || m_credentialsBlocked)
@@ -333,9 +349,14 @@ void CoreClient::reconnect()
     m_retry.stop();
     if (!m_connected)
         m_network.clearConnectionCache();
+    const QString room = m_audioEndpointRoom;
+    const auto microphone = m_roomMicrophone;
+    QJsonObject registration{{"id", m_id}, {"name", m_name}, {"profile", m_profile}};
+    if (!room.isEmpty())
+        registration.insert("audio", QJsonObject{{"room", room}, {"available", true}, {"microphone", microphone}});
     m_registration = send(QStringLiteral("/v1/terminals"),
-        json({{"id", m_id}, {"name", m_name}, {"profile", m_profile}}), "application/json",
-        7000, 8192, [this](const QByteArray &body, const QString &message) {
+        json(registration), "application/json",
+        7000, 8192, [this, room, microphone](const QByteArray &body, const QString &message) {
         m_registration = nullptr;
         const auto data = QJsonDocument::fromJson(body).object();
         if (!message.isEmpty() || data.value("status") != QJsonValue("registered") ||
@@ -345,7 +366,8 @@ void CoreClient::reconnect()
         }
         const bool wasConnected = m_connected;
         m_retryDelay = 1000;
-        m_retry.start(30000);
+        // Serialize changes behind the outstanding heartbeat so the newest room wins.
+        m_retry.start(room == m_audioEndpointRoom && microphone == m_roomMicrophone ? 30000 : 0);
         connection(true, tr("Connected to ASTRA Core"));
         refreshVoices();
         refreshAdultBrowser();

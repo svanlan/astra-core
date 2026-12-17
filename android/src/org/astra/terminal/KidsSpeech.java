@@ -30,6 +30,21 @@ public final class KidsSpeech {
         }
     }
 
+    private static void readAll(String text) {
+        int limit = TextToSpeech.getMaxSpeechInputLength() - 1;
+        for (int start = 0; start < text.length();) {
+            int end = Math.min(text.length(), start + limit);
+            if (end < text.length()) {
+                int space = text.lastIndexOf(' ', end - 1);
+                if (space > start) end = space + 1;
+                if (Character.isHighSurrogate(text.charAt(end - 1))) --end;
+            }
+            tts.speak(text.substring(start, end), start == 0 ? TextToSpeech.QUEUE_FLUSH : TextToSpeech.QUEUE_ADD,
+                    null, "kids_" + System.currentTimeMillis() + "_" + start);
+            start = end;
+        }
+    }
+
     private static void ensureInit(Context context) {
         if (tts != null || context == null) return;
         Context app = context.getApplicationContext();
@@ -42,7 +57,7 @@ public final class KidsSpeech {
                 if (pendingText != null) {
                     String toSpeak = pendingText;
                     pendingText = null;
-                    tts.speak(toSpeak, TextToSpeech.QUEUE_FLUSH, null, "kids_" + System.currentTimeMillis());
+                    readAll(toSpeak);
                 }
             }
         });
@@ -96,7 +111,7 @@ public final class KidsSpeech {
             releasePlayerLocked();
             ensureInit(context);
             if (ready && tts != null) {
-                tts.speak(clean, TextToSpeech.QUEUE_FLUSH, null, "kids_" + System.currentTimeMillis());
+                readAll(clean);
             } else {
                 pendingText = clean;
             }

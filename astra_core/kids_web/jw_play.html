@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Jensen's World</title>
+<style>
+body{margin:0;background:#100f28;height:100vh;height:100dvh;display:grid;place-items:center;overflow:hidden}
+canvas{width:min(100vw,177.77vh);width:min(100vw,177.77dvh);aspect-ratio:16/9}
+button{padding:1em 2em;background:#ffdc56;color:#181633;border:0;font:bold 22px monospace}
+</style>
+<canvas aria-label="Jensen's World. Arrows to move, space to jump, Escape to pause."></canvas>
+<button hidden>Play Jensen's World</button>
+<script src="jw_levels.js"></script>
+<script src="jw_save.js"></script>
+<script src="jw_input.js"></script>
+<script src="jw_engine.js"></script>
+<script src="jw_art.js"></script>
+<script src="jw_font.js"></script>
+<script src="jw_view.js"></script>
+<script src="jw_web.js"></script>
+<script>
+const canvas=document.querySelector("canvas"),button=document.querySelector("button")
+function run(){
+    button.hidden=true
+    canvas.hidden=false
+    const stop=mountJensen(canvas,"",()=>{stop();canvas.hidden=true;button.hidden=false;button.focus()})
+}
+button.onclick=run
+run()
+</script>
+</html>

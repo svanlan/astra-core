@@ -24,6 +24,8 @@ DELETE = re.compile(r"/kids-api/universe/creations/jcr_[0-9a-f]{12}")
 
 
 def allowed(method, path):
+    if path == "/kids-api/explore":
+        return method in ("GET", "POST")
     rule = {"GET": READ, "HEAD": READ, "POST": WRITE, "DELETE": DELETE}.get(method)
     return bool(rule and ".." not in path and "//" not in path and rule.fullmatch(path))
 

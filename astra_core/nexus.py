@@ -10,6 +10,7 @@ from fastapi import Request
 from fastapi.responses import FileResponse, JSONResponse, Response
 
 from .aegis import HomeDiscovery
+from .audio_endpoints import terminal_online
 from .infrastructure import classify_infrastructure
 
 WEB = Path(__file__).with_name("nexus_web")
@@ -150,7 +151,7 @@ def install_nexus(app, terminals, router, config, version, synthesis_gate, ready
         local = router.local.diagnostics() if hasattr(router.local, "diagnostics") else {}
         node = local.get("active_node")
         rows = [{"id": str(tid), "name": terminal.name, "profile": terminal.profile, "seen": seen.isoformat(),
-                 "online": (datetime.now(timezone.utc) - seen).total_seconds() < 45}
+                 "online": terminal_online(seen, datetime.now(timezone.utc))}
                 for tid, (terminal, seen) in terminals.items()]
         rows.sort(key=lambda row: row["name"])
         health = "degraded" if not ready or local.get("primary_available") is False else "operational"

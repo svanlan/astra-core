@@ -108,7 +108,7 @@ public:
     Q_INVOKABLE void confirmWakeTranscript();
     Q_INVOKABLE void confirmAction(const QString &id, bool accepted);
     Q_INVOKABLE void completeNavigation(const QString &id, bool success);
-    Q_INVOKABLE void speakResponse(const QString &text);
+    Q_INVOKABLE bool speakResponse(const QString &text, bool duckMedia = false);
     Q_INVOKABLE bool acceptCortexTurn(const QVariantMap &turn);
     Q_INVOKABLE void cancelCortexAction();
     Q_INVOKABLE void cancel();
@@ -125,6 +125,7 @@ signals:
     void meterChanged();
     void historyChanged();
     void preferencesChanged();
+    void channelsRequested(const QString &command);
     void cinemaRequested(const QVariantMap &item, bool play, const QString &id);
     void observatoryRequested(const QString &category, const QString &id);
 
@@ -192,6 +193,7 @@ private:
     QString m_synthesisText, m_prefetchedText;
     bool m_firstSpeechChunk = true;
     bool m_allowCloud = false;
+    bool m_duckMedia = false;
     bool m_spoken = false;
     int m_volume = 65;
     qreal m_rate = 1.0;

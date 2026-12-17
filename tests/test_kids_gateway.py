@@ -8,6 +8,13 @@ from deployment.mobile.kids_gateway import KidsHandler, allowed
 
 
 class KidsGatewayTests(TestCase):
+    def test_explore(self):
+        for method in ("GET", "POST"):
+            self.assertTrue(allowed(method, "/kids-api/explore"))
+            for path in ("/kids-api/explore/admin", "/v1/junior/explore", "/nexus-api/junior/explore"):
+                self.assertFalse(allowed(method, path))
+        self.assertFalse(allowed("DELETE", "/kids-api/explore"))
+
     def test_routes(self):
         for url in ("/kids/", "/kids/adventure.jpg", "/kids-api/universe/state",
                     "/v1/junior/stories/demo/audio", "/kids-api/plex/stream/example"):

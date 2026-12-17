@@ -136,6 +136,10 @@ VoiceController::VoiceController(QObject *parent)
     connect(&m_actionDeadline,&QTimer::timeout,this,[this]{finishAction("failed");});
     connect(&m_media,&MediaController::changed,this,&VoiceController::processAction);
     connect(&m_core,&CoreClient::mediaChanged,this,&VoiceController::processAction);
+    connect(this, &VoiceController::responseSpeechFinished, this, [this] {
+        m_duckMedia = false;
+        m_media.setSpeechDucking(false);
+    });
     connect(&m_media,&MediaController::voiceFocusLost,this,[this]{if(busy())cancel();});
     m_timerPoll.setInterval(5000);
     connect(&m_timerPoll,&QTimer::timeout,this,[this]{
@@ -476,6 +480,25 @@ void VoiceController::submitTurn(const QString &text, const QString &language, b
 {
     if(StopCommands::matches(text)){cancel();return;}
     const auto command = text.trimmed().toLower().remove(QRegularExpression("[.!?]+$"));
+    if (spoken && m_core.kidsMode() && QRegularExpression(
+            "^(?:astra[, ]+)?(?:show me (?:a |the )?(?:bugatti|lamborghini|biggest animal|largest animal|dinosaur|monster truck)"
+            "|how big (?:is|was) (?:a |the )?t[ -]?rex|tell me something cool|what does a volcano do|surprise me)$")
+            .match(command).hasMatch()) {
+        m_wakeCapture = false;
+        transition(Idle, tr("Explore"));
+        m_core.checkJuniorVoiceCommand(command);
+        return;
+    }
+    const auto tv = QRegularExpression(
+        "^(?:astra[, ]+)?(?:(?:put on|tune to|watch) (?:the )?(.{1,80}) channel|what(?:['’]s| is) on (tv|next)|"
+        "(change (?:the )?channel|next channel|previous channel)|start (?:this|the) (?:movie|show|program) (over))$").match(command);
+    if (spoken && m_pendingConfirmation.isEmpty() && tv.hasMatch()) {
+        m_wakeCapture = false;
+        transition(Idle, tr("Channels"));
+        emit channelsRequested(tv.captured(1).isEmpty() ? tv.captured(2)+tv.captured(3)+tv.captured(4)
+                                                       : "tune:" + tv.captured(1));
+        return;
+    }
     const auto brightness = QRegularExpression("^(?:set (?:the )?(?:screen )?brightness to )([1-9][0-9]?|100) ?(?:percent|%)$").match(command);
     if (spoken && m_pendingConfirmation.isEmpty() &&
         (brightness.hasMatch() || command == "enter clock mode" || command == "exit clock mode"
@@ -566,10 +589,11 @@ void VoiceController::receiveTurn(const QVariantMap &turn)
     }
 }
 
-void VoiceController::speakResponse(const QString &text)
+bool VoiceController::speakResponse(const QString &text, bool duckMedia)
 {
     if (priorityBlocked() || recording() || busy() || m_requesting || m_core.aiBusy() || text.trimmed().isEmpty())
-        return;
+        return false;
+    m_duckMedia = duckMedia;
     m_turnId.clear();
     m_turnText.clear();
     m_spoken=true;m_streaming=false;m_turnClock.start();
@@ -577,6 +601,7 @@ void VoiceController::speakResponse(const QString &text)
     m_remainingSpeech = m_speechText;
     m_firstSpeechChunk=true;m_prefetchedSpeech.clear();
     nextSpeech();
+    return true;
 }
 
 bool VoiceController::acceptCortexTurn(const QVariantMap &turn)
@@ -697,6 +722,7 @@ void VoiceController::playback(const QByteArray &wav)
     }
     m_playbackDeadline.start(12000);
     m_player.setSourceDevice(&m_playback, QUrl(QStringLiteral("memory.wav")));
+    if (m_duckMedia) m_media.setSpeechDucking(true);
     m_media.suspendForVoice();
     if(!m_media.acquireVoiceFocus()){fail(tr("Android audio focus is unavailable."));return;}
     m_handsFree.setPlaybackText(m_synthesisText);

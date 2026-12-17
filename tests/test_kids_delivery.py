@@ -33,6 +33,20 @@ class KidsDeliveryTests(unittest.TestCase):
         install_kids_web_routes(app, None, None, terminals, None, error)
         self.client = TestClient(app, client=("127.0.0.1", 5000))
 
+    def test_jensen_world_assets(self):
+        index = self.client.get("/kids/").text
+        root = Path(__file__).parents[1] / "astra_core" / "kids_web"
+        for asset in sorted(root.glob("jw_*")):
+            if asset.suffix not in {".js", ".wav"}:
+                continue
+            route = "/kids/" + asset.name
+            if asset.suffix == ".js":
+                self.assertIn(route, index)
+            response = self.client.get(route)
+            self.assertEqual(response.status_code, 200, route)
+            self.assertEqual(response.content, asset.read_bytes(), route)
+        self.assertEqual(self.client.get("/kids/jw_play.html").status_code, 404)
+
     def test_voice_delivery(self):
         with self.store._db() as db:
             db.execute("CREATE TABLE IF NOT EXISTS terminal_commands(id,terminal_id,command,args_json,status,created_at,expires_at)")

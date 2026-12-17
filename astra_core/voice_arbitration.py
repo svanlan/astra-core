@@ -27,7 +27,8 @@ class Round:
  candidates:dict=field(default_factory=dict)
  lease:Lease|None=None
 class Coordinator:
- def __init__(self,window=.25,lifetime=195):
+ def __init__(self,window=.25,lifetime=195,microphone=lambda tid: None):
+  self.microphone=microphone
   self.window,self.lifetime=window,lifetime;self.rounds={};self.leases={};self.events={}
  def prune(self):
   now=time.monotonic()
@@ -38,16 +39,32 @@ class Coordinator:
   self.prune();key=(terminal,str(event.event))
   if key in self.events:return self.events[key][1]
   if len(self.events)>=256:return {'accepted':False,'reason':'capacity'}
+  mic=self.microphone(terminal)
+  if mic and not mic['available']:return {'accepted':False,'reason':'microphone_unavailable'}
   existing=next((x for x in self.leases.values() if x.group==event.group),None)
   if existing:return {'accepted':False,'reason':'another_terminal_responding'}
   if event.group not in self.rounds and len(self.rounds)>=32:return {'accepted':False,'reason':'capacity'}
   r=self.rounds.setdefault(event.group,Round(time.monotonic()+self.window))
   if key not in r.candidates and len(r.candidates)>=16:return {'accepted':False,'reason':'capacity'}
-  r.candidates[key]=(terminal,event,time.monotonic())
+  r.candidates[key]=(terminal,event,time.monotonic(),mic and mic["room"].casefold())
   await asyncio.sleep(max(0,r.closes-time.monotonic()))
+  if r.lease is None and self.rounds.get(event.group) is not r:
+   return {'accepted':False,'reason':'microphone_unavailable'}
   if r.lease is None:
-   strongest=max(x[1].level_dbfs for x in r.candidates.values())
-   candidates=[x for x in r.candidates.values() if x[1].level_dbfs>=strongest-3]
+   # Recheck ownership, freshness and room after the contention window.
+   eligible=[]
+   for candidate in r.candidates.values():
+    current=self.microphone(candidate[0])
+    if current and not current['available']:continue
+    if (current and current['room'].casefold())==candidate[3]:eligible.append(candidate)
+   if not eligible:
+    self.rounds.pop(event.group)
+    return {'accepted':False,'reason':'microphone_unavailable'}
+   # Only real detections compete. Retain priority within 3 dB in the
+   # strongest detector's room, and original arbitration for legacy leads.
+   lead=max(eligible,key=lambda x:x[1].level_dbfs)
+   candidates=[x for x in eligible if x[1].level_dbfs>=lead[1].level_dbfs-3
+               and (lead[3] is None or x[3]==lead[3])]
    winner=min(candidates,key=lambda x:(-x[1].priority,x[2],x[0]))
    r.lease=Lease(str(uuid4()),event.group,winner[0],str(winner[1].event),time.monotonic()+self.lifetime)
    self.leases[r.lease.token]=r.lease
@@ -69,7 +86,13 @@ class Coordinator:
   self.leases.pop(token);self.rounds.pop(lease.group,None);return True
 
 def install_voice_routes(app,identity,read_json,ApiError):
- coordinator=Coordinator()
+ def microphone(tid):
+  mic=app.state.audio_endpoints.microphone(tid)
+  relay=getattr(app.state,'relay',None)
+  if relay and relay.microphone_blocked(tid):
+   return {**(mic or {}),'available':False,'blocked':True}
+  return mic
+ coordinator=Coordinator(microphone=microphone)
  @app.post('/v1/voice/claim')
  async def claim(request:Request):
   terminal=await identity(request);event=await read_json(request,Detection)

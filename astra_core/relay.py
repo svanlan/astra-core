@@ -1,7 +1,7 @@
 """RELAY: consent-based handoffs and live push-to-talk in the existing Core process.
 
 Payloads and intercom audio are RAM-only; persistent activity contains metadata only.
-No relay operation changes terminal volume or enables a microphone remotely.
+No relay operation changes system volume or enables a microphone remotely.
 """
 from __future__ import annotations
 import asyncio
@@ -12,14 +12,15 @@ import json
 import re
 import sqlite3
 import time
-from typing import Literal
-from uuid import uuid4
+from typing import Annotated, Literal
+from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo
 
 from fastapi import Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
+from .audio_endpoints import Destination, RoomGroup, RoomRequest
 from .nexus_actions import ActionSpec
 from .providers import Answer
 
@@ -33,6 +34,7 @@ class Permissions(BaseModel):
     intercom: bool = True
     instant_intercom: bool = True
     announcements: bool = True
+    duck_music: bool = False
     shared_timers: bool = True
     room: str = Field(default='', max_length=60)
     quiet_enabled: bool = True
@@ -44,14 +46,15 @@ class RelayRequest(BaseModel):
     model_config = ConfigDict(extra='forbid')
     id: str = Field(pattern=r'^[a-zA-Z0-9_-]{8,80}$')
     kind: Literal['conversation', 'content', 'playback', 'intercom', 'announcement']
-    target: str = Field(min_length=1, max_length=80)
+    # String targets retain RELAY fan-out. Structured targets select one audio endpoint per room.
+    target: Annotated[str, Field(min_length=1, max_length=80)] | RoomRequest | RoomGroup
     text: str = Field(default='', max_length=600)
     instant: bool = True
 
 
 class RelayControl(BaseModel):
     model_config = ConfigDict(extra='forbid')
-    action: Literal['accept', 'decline', 'disconnect', 'mute', 'unmute', 'talk_start', 'talk_stop', 'delivered', 'completed', 'failed']
+    action: Literal['accept', 'decline', 'disconnect', 'mute', 'unmute', 'talk_start', 'talk_stop', 'speaking', 'delivered', 'completed', 'failed']
 
 
 class RelaySettings(BaseModel):
@@ -93,6 +96,12 @@ class Relay:
     def profile(self, tid):
         return self.admin.effective(tid)[1].profile
 
+    def microphone_blocked(self, tid):
+        if self.peers.get(tid, {}).get('sentinel'):
+            return True
+        return any(s['kind'] == 'intercom' and s['status'] in ('offered', 'active')
+                   and tid in (s['source'], s['target']) for s in self.sessions.values())
+
     def eligible(self, tid, kind, incoming=False):
         p, peer = self.permission(tid), self.peers.get(tid)
         field = 'announcements' if kind == 'announcement' else kind
@@ -121,6 +130,8 @@ class Relay:
             db.execute('INSERT OR REPLACE INTO relay_activity VALUES(?,?,?,?,?,?)', (session['id'], session['source'], session['target'], session['kind'], status, stamp()))
             db.execute('DELETE FROM relay_activity WHERE id IN (SELECT id FROM relay_activity ORDER BY updated_at DESC LIMIT -1 OFFSET 1000)')
         if status in ('completed', 'declined', 'disconnected', 'failed', 'expired', 'interrupted'):
+            if session.get('audio_room'):
+                self.app.state.speech_ducking.finish(session['id'])
             session.pop('payload', None)
             self.audio.pop(session['id'], None)
 
@@ -150,6 +161,26 @@ class Relay:
                 command_id or 'tcmd_' + uuid4().hex[:12], tid, command, json.dumps(args), stamp(),
                 datetime.fromtimestamp(time.time() + 90, timezone.utc).isoformat(timespec='seconds')))
 
+    def check_recipient(self, source, target, kind):
+        self.eligible(target, kind, incoming=True)
+        if kind != 'intercom' and self.profile(source) == 'adult' and self.profile(target) != 'adult':
+            raise ValueError('Adult-profile content cannot be sent to a family-profile terminal.')
+
+    def audio_targets(self, source, rooms, kind):
+        selected, skipped = {}, []
+        matches = self.app.state.audio_endpoints.resolve_rooms(UUID(source), rooms)
+        for room, match in matches.items():
+            if not match:
+                skipped.append(f"{room or 'Local room'}: no available audio endpoint.")
+                continue
+            target, assigned = match
+            try:
+                self.check_recipient(source, target, kind)
+                selected[target] = assigned
+            except ValueError as exc:
+                skipped.append(f"{assigned}: {exc}")
+        return selected, skipped
+
     async def request(self, source, request):
         self.sweep()
         sid = source + ':' + request.id
@@ -159,18 +190,24 @@ class Relay:
                 raise ValueError('RELAY request ID was reused for different content.')
             return old
         self.eligible(source, request.kind)
-        targets = self.targets(source, request.target, request.kind == 'announcement')
-        available, skipped = [], []
-        for target in targets:
-            try:
-                self.eligible(target, request.kind, incoming=True)
-                if request.kind != 'intercom' and self.profile(source) == 'adult' and self.profile(target) != 'adult':
-                    raise ValueError('Adult-profile content cannot be sent to a family-profile terminal.')
-                available.append(target)
-            except ValueError as exc:
-                if request.kind != 'announcement': raise
-                skipped.append(str(exc))
-        targets=available
+        audio_rooms = {}
+        skipped = []
+        if isinstance(request.target, (RoomRequest, RoomGroup)):
+            if request.kind != 'announcement':
+                raise ValueError('Audio destinations require an announcement.')
+            rooms = request.target.rooms if isinstance(request.target, RoomGroup) else [request.target.room]
+            audio_rooms, skipped = self.audio_targets(source, rooms, request.kind)
+            targets = list(audio_rooms)
+        else:
+            targets = []
+            for target in self.targets(source, request.target, request.kind == 'announcement'):
+                try:
+                    self.check_recipient(source, target, request.kind)
+                    targets.append(target)
+                except ValueError as exc:
+                    if request.kind != 'announcement':
+                        raise
+                    skipped.append(str(exc))
         if not targets:raise ValueError('No eligible announcement recipients: '+'; '.join(skipped))
         if len(self.sessions) + len(targets) > 128:
             raise ValueError('RELAY capacity reached; wait for previous requests to expire.')
@@ -185,6 +222,8 @@ class Relay:
                        'source_profile':self.profile(source),'text': request.text, 'recipient_count':len(targets),'skipped':skipped,
                        'expires': time.monotonic()+(1800 if instant_call else 90), 'updated':time.monotonic(),
                        'muted':[], 'talker':'', 'sequence':0, 'instant': instant_call}
+            if target in audio_rooms:
+                session['audio_room'] = audio_rooms[target]
             self.sessions[key] = session
             if request.kind == 'conversation':
                 session['payload'] = await self.app.state.relay_export(source)
@@ -211,8 +250,46 @@ class Relay:
         if session['kind']!='intercom' and session.get('source_profile')=='adult' and self.profile(session['target'])!='adult':
             raise ValueError('Adult-profile content cannot be sent to a family-profile terminal.')
 
+    def check_audio_endpoint(self, session):
+        # Never redirect an accepted or queued message if the room changes.
+        if room := session.get('audio_room'):
+            pinned = Destination(terminal=UUID(session['target']), room=room)
+            if not self.app.state.audio_endpoints.resolve(pinned):
+                self.log(session, 'failed')
+                raise ValueError('The selected audio endpoint is no longer available.')
+
+    def stop_ducking(self, tid):
+        for session in self.sessions.values():
+            if session['target'] == tid and session.get('audio_room'):
+                self.app.state.speech_ducking.finish(session['id'])
+
+    def can_duck(self, session):
+        target = session['target']
+        if (session['status'] != 'delivering' or not session.get('audio_room')
+                or not self.permission(target).duck_music or time.monotonic() >= session['expires']):
+            return False
+        try:
+            self.eligible(session['source'], 'announcement')
+            self.check_recipient(session['source'], target, 'announcement')
+            self.check_profile(session)
+            self.check_audio_endpoint(session)
+            return True
+        except ValueError:
+            return False
+
     async def control(self, tid, sid, action):
         s = self.session(sid, tid)
+        if action == 'speaking':
+            if tid != s['target'] or not self.can_duck(s):
+                raise ValueError('No eligible room announcement.')
+            await self.app.state.speech_ducking.begin(s, lambda: self.can_duck(s))
+            return s
+        if s.get('audio_room') and (action == 'disconnect' or
+                (tid == s['target'] and action in ('failed', 'completed', 'delivered'))):
+            # Restore even when permissions or priority changed during speech.
+            task = self.app.state.speech_ducking.finish(sid)
+            if task:
+                await asyncio.shield(task)
         if action in ('decline','disconnect'):
             if action == 'decline' and (tid != s['target'] or s['status'] != 'offered'):
                 raise ValueError('Only the recipient can decline an incoming request.')
@@ -238,6 +315,7 @@ class Relay:
                 self.command(s['source'],'relay_stop',{'id':sid,'kind':'conversation'})
                 self.log(s,'delivering')
             elif s['kind'] == 'announcement':
+                self.check_audio_endpoint(s)
                 self.command(tid,'relay_apply',{'id':sid,'kind':'announcement'})
                 self.log(s,'delivering')
             else:
@@ -266,7 +344,7 @@ class Relay:
     def public(self,s,tid):
         return {k:s.get(k) for k in ('id','source','target','kind','status','muted','talker','instant')} | {
             'source_name':self.name(s['source']),'target_name':self.name(s['target']),
-            'incoming':s['target']==tid,'recipient_count':s.get('recipient_count',1),'skipped':s.get('skipped',[]),'text':s['text'] if s['kind']=='announcement' and tid==s['target'] else ''}
+            'incoming':s['target']==tid,'recipient_count':s.get('recipient_count',1),'skipped':s.get('skipped',[]),'text':s['text'] if s['kind']=='announcement' and tid==s['target'] and not s.get('audio_room') else ''}
 
     async def voice(self, tid, text, request_id):
         clean=text.strip().rstrip('.!?')
@@ -284,7 +362,16 @@ class Relay:
             found=re.fullmatch(r'(?:announce|announcement|broadcast) to '+re.escape(name)+r'(?:\s*:\s*|\s+)(.+)',clean,re.I)
             if found:
                 announcement=(name,found[1]);break
-        if announcement:
+        routed = re.fullmatch(r'announce (?:here|in (.+?))\s*:\s*(.+)', clean, re.I)
+        if routed:
+            try:
+                rooms = routed[1]
+                target = (RoomGroup(rooms=[part.strip() for part in rooms.split(',')])
+                          if rooms and ',' in rooms else RoomRequest(room=rooms))
+            except ValueError:
+                return Answer('Choose a valid room name.', 'core', 'RELAY')
+            spoken, kind = routed[2], 'announcement'
+        elif announcement:
             target, spoken=announcement;kind='announcement'
         elif match:
             target,spoken=match[1],''
@@ -324,6 +411,8 @@ def install_relay(app, store, terminals, admin, memory, identity, read_json, Api
         relay.peers[tid]={'seen':time.monotonic(),'sentinel':bool(data.get('sentinel',True)), 'busy':bool(data.get('busy',True)),
                           'activity':str(data.get('activity',''))[:60],'build':int(data.get('build',0))}
         relay.sweep()
+        if relay.peers[tid]['sentinel']:
+            relay.stop_ducking(tid)
         roster=[]
         for key,(terminal,seen) in terminals.items():
             other=str(key)
@@ -387,7 +476,15 @@ def install_relay(app, store, terminals, admin, memory, identity, read_json, Api
             if tid!=s['target'] or s['status']!='delivering':raise ValueError('No incoming delivery belongs to this terminal.')
             relay.eligible(tid,s['kind'],incoming=s['kind']=='announcement')
             relay.check_profile(s)
-            return {'id':sid,'kind':s['kind'],'payload':{} if s['kind']=='conversation' else s.get('payload',{}),'text':s['text'] if s['kind']=='announcement' else ''}
+            if s.get('audio_room'):
+                relay.eligible(s['source'], 'announcement')
+            relay.check_audio_endpoint(s)
+            result = {'id': sid, 'kind': s['kind'],
+                      'payload': {} if s['kind'] == 'conversation' else s.get('payload', {}),
+                      'text': s['text'] if s['kind'] == 'announcement' else ''}
+            if s.get('audio_room') and relay.permission(tid).duck_music:
+                result['duck_music'] = True
+            return result
         except ValueError as exc:raise ApiError(409,'relay_unavailable',str(exc)) from None
 
     @app.post('/v1/relay/session/{sid}/audio', include_in_schema=False)
@@ -420,8 +517,11 @@ def install_relay(app, store, terminals, admin, memory, identity, read_json, Api
 
     async def settings(params,target,request):
         tid=params['terminal_id'];value=Permissions.model_validate(params['settings'])
-        relay.settings[tid]=value
-        with relay.db() as db:db.execute('INSERT OR REPLACE INTO relay_settings VALUES (?,?)',(tid,value.model_dump_json()))
+        with relay.db() as db:
+            db.execute('INSERT OR REPLACE INTO relay_settings VALUES (?,?)', (tid, value.model_dump_json()))
+        relay.settings[tid] = value
+        if not value.enabled or not value.announcements or not value.duck_music:
+            relay.stop_ducking(tid)
         relay.sweep()
         return {'verified':True,'summary':'RELAY permissions and quiet hours saved.'}
     app.state.nexus_actions.register(ActionSpec('relay.settings.save','astra','sensitive',True,8,'Set terminal RELAY permissions and quiet hours',RelaySettings,settings))
@@ -434,8 +534,11 @@ def install_relay(app, store, terminals, admin, memory, identity, read_json, Api
             db.row_factory=sqlite3.Row
             history=[dict(r) for r in db.execute('SELECT * FROM relay_activity ORDER BY updated_at DESC LIMIT 100')]
         return {'terminals':[{'id':str(tid),'name':term.name,'settings':relay.permission(str(tid)).model_dump(),
+                'microphone':app.state.voice_coordinator.microphone(str(tid)),
                 'online':time.monotonic()-relay.peers.get(str(tid),{}).get('seen',0)<12,
                 'status':{k:v for k,v in relay.peers.get(str(tid),{}).items() if k!='seen'}} for tid,(term,_) in terminals.items()],
-                'history':history,'wake_arbitration':{'active_leases':len(app.state.voice_coordinator.leases),'status':'Existing strongest-signal arbitration active'},
+                'ducking':{'active_outputs':len(app.state.speech_ducking.outputs),
+                           'failures':app.state.speech_ducking.failures},
+                'history':history,'wake_arbitration':{'active_leases':len(app.state.voice_coordinator.leases),'status':'Strongest signal selects room · one wake lease per group'},
                 'audio_policy':'Push-to-talk; audio is never recorded or sent to AI; SENTINEL preempts calls; system volume is never changed.'}
     return relay

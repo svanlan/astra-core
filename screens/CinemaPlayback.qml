@@ -10,6 +10,9 @@ Popup {
     id: cinema
     required property MediaPlayer player
     property var entry
+    property bool live: false
+    signal surf(int delta)
+    signal restart()
     property var nextEpisode
     property var previousEpisode
     property var chapters: []
@@ -214,6 +217,21 @@ Popup {
                 Flow {
                     Layout.fillWidth: true
                     spacing: 8
+                    TerminalButton {
+                        visible: cinema.live
+                        text: "CH −"
+                        onClicked: cinema.surf(-1)
+                    }
+                    TerminalButton {
+                        visible: cinema.live
+                        text: "CH +"
+                        onClicked: cinema.surf(1)
+                    }
+                    TerminalButton {
+                        visible: cinema.live
+                        text: "Restart"
+                        onClicked: cinema.restart()
+                    }
                     TerminalButton {
                         id: previousControl
                         text: "Previous"; glyphName: "previous"

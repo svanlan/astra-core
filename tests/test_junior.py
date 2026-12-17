@@ -304,6 +304,12 @@ class JuniorStoreTests(unittest.TestCase):
         self.assertEqual(r2.headers.get("X-Kids-TTS-Cache"), "hit")
         self.assertEqual(r1.body, wav)
         self.assertEqual(r2.body, wav)
+        calls.clear()
+        long_text = "The train crosses a bridge. " * 48 + "Last stop!"
+        response = asyncio.run(app.state.kids_tts(long_text))
+        self.assertEqual(" ".join(calls), long_text)
+        with wave.open(io.BytesIO(response.body)) as full, wave.open(io.BytesIO(wav)) as part:
+            self.assertEqual(full.getnframes(), part.getnframes() * len(calls))
 
 
 if __name__ == "__main__":

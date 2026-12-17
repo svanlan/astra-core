@@ -5,6 +5,7 @@ import asyncio
 from datetime import datetime, timezone, timedelta
 import hashlib
 import hmac
+import io
 import json
 from pathlib import Path
 import re
@@ -642,6 +643,7 @@ class JuniorStore:
             "profile": profile,
             "in_bedtime_window": in_bedtime,
             "entertainment_locked": bool(profile.get("entertainment_locked")) or in_bedtime,
+            "forge": self.forge(terminal_id) if hasattr(self, "forge") else {},
             "stories": stories,
             "calming_sounds": self.calming_catalog(),
             "approved_plex": self.enriched_approved_plex(),
@@ -667,9 +669,11 @@ def install_junior_routes(
     tts_inflight: dict[str, asyncio.Lock] = {}
 
     async def kids_tts_response(text: str):
-        clean = " ".join(str(text or "").strip().split())[:280]
+        clean = " ".join(str(text or "").strip().split())
         if not clean:
             raise ApiError(400, "empty_text", "Text is required.")
+        if len(clean) > 6000:
+            raise ApiError(413, "speech_request", "Split long narration into smaller requests.")
         if synthesize is None:
             raise ApiError(503, "tts_unavailable", "Voice synthesis is unavailable.")
         voice_sig = "default"
@@ -695,8 +699,33 @@ def install_junior_routes(
                     "Cache-Control": "public, max-age=86400",
                     "X-Kids-TTS-Cache": "hit",
                 })
-            resp = await synthesize(clean)
+            # Keep each model call small. Concatenate PCM frames, never WAV headers.
+            parts = []
+            rest = clean
+            while len(rest) > 480:
+                cut = max(rest.rfind(mark, 0, 480) for mark in (". ", "! ", "? ")) + 1
+                if cut < 180:
+                    cut = rest.rfind(" ", 0, 480)
+                if cut <= 0:
+                    cut = 480
+                parts.append(rest[:cut])
+                rest = rest[cut:].lstrip()
+            parts.append(rest)
+            resp = await synthesize(parts[0])
             wav = bytes(getattr(resp, "body", b"") or b"")
+            if len(parts) > 1:
+                output = io.BytesIO()
+                with wave.open(output, "wb") as dst:
+                    for index, part in enumerate(parts):
+                        raw = wav if not index else bytes((await synthesize(part)).body)
+                        with wave.open(io.BytesIO(raw), "rb") as src:
+                            fmt = src.getparams()[:3]
+                            if not index:
+                                dst.setparams(src.getparams())
+                            if dst.getparams()[:3] != fmt:
+                                raise ApiError(502, "tts_format", "Voice format changed during speech.")
+                            dst.writeframes(src.readframes(src.getnframes()))
+                wav = output.getvalue()
             if len(wav) < 64:
                 raise ApiError(502, "tts_empty", "Synthesizer returned empty audio.")
             tmp = tts_cache_dir / f".{key}.{uuid4().hex[:6]}.tmp"
@@ -781,6 +810,11 @@ def install_junior_routes(
             ch_res = ch_store.handle_voice_command(raw)
             if ch_res:
                 return ch_res
+
+        if caller_tid == "IPAD-KIDS" or junior.get_mode(caller_tid) == "kids":
+            guide = getattr(app.state, "explore", None)
+            if guide and (match := guide.voice(raw)):
+                return match
 
         # 4. Deterministic Connected Universe voice commands (creations, Explore worlds, discoveries, gallery)
         uni_store = getattr(app.state, "junior_universe", None)
@@ -1211,6 +1245,7 @@ def install_junior_routes(
         return JSONResponse({
             "terminals": fleet,
             "profile": junior.get_profile(include_pin=False),
+            "forge": junior.forge(),
             "stories": junior.list_stories(),
             "approved_plex": junior.enriched_approved_plex(for_nexus=True),
             "artworks": junior.list_artworks(),
@@ -1619,9 +1654,13 @@ def install_junior_routes(
         raise ApiError(403, "lan_only", "ASTRA-KIDS Web is only available on the local home network.")
 
     ch_store = install_challenge_routes(app, junior, identity, require_admin, _require_lan, ApiError, tz_name=tz_name)
+    from .forge import install_forge
+    install_forge(app, junior, ch_store, identity, require_admin, push_kids_terminals, ApiError)
     from .junior_messages import install_junior_message_routes
     install_junior_message_routes(app, junior, terminals, identity, _require_lan, ApiError)
     from .junior_universe import install_junior_universe_routes
     install_junior_universe_routes(app, junior, ch_store, terminals, identity, require_admin, _require_lan, ApiError)
+    from .junior_explore import install_explore
+    install_explore(app, junior, app.state.junior_universe, identity, require_admin, _require_lan, ApiError)
 
     return junior

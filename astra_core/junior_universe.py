@@ -836,8 +836,11 @@ def install_junior_universe_routes(app, junior, challenges, terminals, identity,
     @app.post("/kids-api/universe/progress", include_in_schema=False)
     async def kids_web_uni_progress(request: Request):
         require_lan(request)
-        check_access('explore')
         body = await request.json()
+        if isinstance(body, dict) and "forge" in body:
+            check_access("games")
+            return app.state.forge_play(body["forge"], "IPAD-KIDS")
+        check_access('explore')
         try:
             return JSONResponse(uni.save_progress(
                 str(body.get("world") or ""),

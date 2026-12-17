@@ -129,6 +129,7 @@ Item {
         if (tile.key === "create") { activeView = "create"; return }
         if (tile.key === "learn") { activeView = "learn"; return }
         if (tile.key === "build") { activeView = "build"; return }
+        if (tile.key === "explore") { activeView = "explore"; return }
         if (tile.key === "discover") { activeView = "discover"; return }
         if (tile.key === "challenges") { activeView = "challenges"; return }
         placeholderKey = tile.key
@@ -149,6 +150,12 @@ Item {
         }
         function onJuniorStoryPlayRequested(story) {
             kids.openStoryInBedtime(story)
+        }
+        function onExploreRequested(id) {
+            if (!kids.visible || kids.entertainmentLocked || !kids.enabledApps.includes("explore")) return
+            fieldGuide.requested = id
+            if (kids.activeView === "explore") fieldGuide.sync()
+            else kids.activeView = "explore"
         }
         function onJuniorChallengeVoiceOpen(tab, challengeId) {
             kids.activeView = "challenges"
@@ -706,6 +713,7 @@ Item {
 
                 // ---- 5B. GAMES ARCADE VIEW (5 Native 60fps Touch Games) ----
                 KidsGamesScreen {
+                    core: kids.core
                     anchors.fill: parent
                     visible: kids.activeView === "games"
                     onBackRequested: kids.activeView = "home"
@@ -736,6 +744,14 @@ Item {
                     onBackRequested: kids.activeView = "home"
                 }
 
+                KidsExploreScreen {
+                    id: fieldGuide
+                    anchors.fill: parent
+                    visible: kids.activeView === "explore" && !kids.entertainmentLocked && kids.enabledApps.includes("explore")
+                    core: kids.core
+                    childName: kids.childName
+                    onBackRequested: kids.activeView = "home"
+                }
                 // ---- 5F. DISCOVER DECK VIEW (Living Solar System, NASA Space, Dinos & Animals) ----
                 KidsDiscoverScreen {
                     anchors.fill: parent

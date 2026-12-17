@@ -525,6 +525,14 @@ def install_admin_routes(app, store, config, router, allowed, headers, read_json
         await commit(store.set_adult_policy, form.enabled)
         return await state()
 
+    @app.post("/nexus-admin/audio/preview")
+    async def audio_preview(request: Request):
+        from pydantic import RootModel
+        from .audio_endpoints import Destination, RoomGroup
+        await require(request)
+        target = (await read_json(request, RootModel[Destination | RoomGroup])).root
+        return JSONResponse(app.state.audio_endpoints.preview(target), headers=headers)
+
     @app.put("/nexus-admin/personality/devices/{terminal}")
     async def device_profile(request: Request, terminal: str):
         await require(request)
@@ -601,6 +609,9 @@ def install_admin_routes(app, store, config, router, allowed, headers, read_json
         app, store, router, headers, ApiError, check_origin, require,
         lighting, terminals, app.state.infrastructure,
     )
+    from .channels import install_channels
+    install_channels(app, router.config.db.with_name("channels.sqlite3"), config.household_timezone,
+                     identity, require, read_json, ApiError, headers)
     from .nexus_media_ops import install_nexus_media_ops
     install_nexus_media_ops(
         app, media_mgr, headers, ApiError, check_origin, require,

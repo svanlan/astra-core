@@ -19,6 +19,8 @@ public:
     QString pendingPath;
     bool cloud = true;
     bool acceptingRegistration = true;
+    QJsonObject registration;
+    bool authenticatedRegistration = false;
     int registrations = 0, homeReads = 0;
     QString mode = "AUTO";
     int turns = 0, speech = 0, claims = 0, transcriptions = 0;
@@ -52,6 +54,9 @@ public:
                 else if(path=="/v1/home"){++homeReads;response={{"status","connected"}};}
                 else if(path=="/v1/terminals"){
                     ++registrations;
+                    registration = QJsonDocument::fromJson(body).object();
+                    authenticatedRegistration = head.toLower().contains("authorization: bearer only-for-testing")
+                        && head.toLower().contains("x-astra-terminal-secret: ");
                     if(!acceptingRegistration){socket->abort();return;}
                     response={{"status","registered"},{"id",QJsonDocument::fromJson(body).object().value("id")}};
                 }
@@ -254,6 +259,30 @@ private slots:
         QCOMPARE(pages.first().at(0).toString(),path);
         QCOMPARE(pages.first().at(1).toMap().value("status").toString(),QString("connected"));
     }
+    void audioEndpointRegistration(){
+        Server server;
+        CoreClient core;
+        core.setAudioEndpointRoom("  Living   Room ");
+        QVERIFY(core.configure(server.url(),"Fixture","Command","only-for-testing").isEmpty());
+        QTRY_VERIFY(core.connected());
+        QVERIFY(server.authenticatedRegistration);
+        QCOMPARE(server.registration.value("id").toString(), core.terminalId());
+        const QJsonObject audio{{"room","Living Room"},{"available",true},
+                                {"microphone",QJsonObject{{"available",false},{"aec",false}}}};
+        QCOMPARE(server.registration.value("audio").toObject(), audio);
+
+        core.reconnect();
+        core.setAudioEndpointRoom("Office");
+        core.setAudioEndpointRoom("Hall", true, true);
+        QTRY_COMPARE(server.registrations, 3);
+        QCOMPARE(server.registration.value("audio").toObject().value("room").toString(), "Hall");
+        const auto mic = server.registration["audio"].toObject()["microphone"].toObject();
+        QVERIFY(mic["available"].toBool() && mic["aec"].toBool());
+        core.setAudioEndpointRoom("   ");
+        QTRY_COMPARE(server.registrations, 4);
+        QVERIFY(!server.registration.contains("audio"));
+        QVERIFY(server.authenticatedRegistration);
+    }
     void interruptedTurnReconnectsWithoutReplay(){
         Server server;
         VoiceController voice;
@@ -270,8 +299,10 @@ private slots:
         server.pending->abort();
         QTRY_VERIFY(!core->connected());
         QTRY_VERIFY(server.registrations>=2);
+        core->setAudioEndpointRoom("Kitchen");
         server.acceptingRegistration=true;
         QTRY_VERIFY_WITH_TIMEOUT(core->connected(),4500);
+        QCOMPARE(server.registration.value("audio").toObject().value("room").toString(), "Kitchen");
         QTRY_VERIFY(server.homeReads>=2);
         QCOMPARE(server.turns,1);
         QCOMPARE(voice.state(),VoiceController::Error);
@@ -301,6 +332,40 @@ private slots:
         QTRY_VERIFY(voice.core()->ai().contains("preferences"));
         voice.sendText("Debug my program");QTRY_COMPARE(server.turns,1);
         QCOMPARE(server.payload.value("allow_cloud").toBool(),false);voice.cancel();
+    }
+    void roomSpeechDucking(){
+        VoiceController voice;
+        auto *media = voice.media();
+        media->setVolume(80);
+        const auto speech = voice.m_audioOutput.volume();
+        auto start = [&] {
+            media->m_state = "Playing";
+            media->m_wantPlay = true;
+            media->setSpeechDucking(true);
+            voice.transition(VoiceController::Speaking, "Announcement");
+            QVERIFY(media->playing());
+            QCOMPARE(media->volume(), 80);
+            QCOMPARE(media->m_output.volume(), 0.2f);
+            QCOMPARE(voice.m_audioOutput.volume(), speech);
+        };
+        start();
+        voice.nextSpeech();
+        QCOMPARE(media->m_output.volume(), 0.8f);
+        start();
+        voice.fail("Fixture failure");
+        QCOMPARE(media->m_output.volume(), 0.8f);
+        start();
+        voice.cancel();
+        QCOMPARE(media->m_output.volume(), 0.8f);
+        start();
+        media->setVolume(60);
+        media->setSpeechDucking(true);
+        QCOMPARE(media->m_output.volume(), 0.6f);
+        voice.setMonitoringPriority(true);
+        QCOMPARE(media->m_output.volume(), 0.6f);
+        QVERIFY(!voice.speakResponse("Blocked", true));
+        QCOMPARE(voice.state(), VoiceController::Idle);
+        QCOMPARE(voice.m_audioOutput.volume(), speech);
     }
     void cancelledSynthesisDoesNotRestartPlayback(){
         Server server;VoiceController voice;
